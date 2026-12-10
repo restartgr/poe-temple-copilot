@@ -1,0 +1,4 @@
+# Hydra candidate playbook
+Source: https://exile.codex-wiki.com/guides/temple-is-easy-how-to-make-100-divines-per-hour-path-of (Hax video summary, patch 0.5.5).
+Build central access, reserve roughly eleven expendable slots, repeat Smithy / Golem Works / Smithy / Depot, supply power, extend with flags and commanders, avoid Architect adjacency. Target high-tier Smithies. Maintenance: selectively clear valuable rooms and medallion sources, replenish expendable area.
+Implementation: candidate suggestions for chain extensions only. Ranking and cross-link avoidance are conservative implementation heuristics, NOT claims about GGG mechanics. Exact geometry, power, tier transitions, medallion timing, and 1.0 behavior require manual verification. No collapse predictor. Other strategies remain unsupported until evidence is extracted.
