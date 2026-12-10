@@ -1,6 +1,6 @@
 # [Bug] 版本门槛逻辑与设计相反：1.0 默认放行、0.6+ 被拒、advise 不拦 0.4
 
-**位置**: `src/advisor/hydra.ts:13`, `src/shared/model.ts:5`, `src/advisor/index.ts:4`
+**位置**: `src/advisor/hydra.ts:8`, `src/shared/model.ts:5`, `src/advisor/index.ts:4`
 
 - `hydra()` 条件 `!/^0\.5(?:\.|$)/.test(v) && v !== '1.0'`：只放行 `0.5.x` 和 `1.0`。但 RESEARCH.md/HYDRA.md 明确 "0.5.5 不自动视为 1.0 兼容"，而 `initial.board.version` 默认就是 `'1.0'` → 默认状态下就会给出未验证的 1.0 候选。
 - "0.5+" 的目标下 `0.6`、`0.5`以上的其它版本会被直接拒绝。
