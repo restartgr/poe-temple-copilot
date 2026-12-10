@@ -1,0 +1,2 @@
+# Review instructions
+Read DESIGN.md and RESEARCH.md. Never invent room rules, collapse probabilities, or source evidence. Prioritize real in-game construction over simulated layouts. Keep user data and private optimizations out of Git, CI artifacts and releases. No 0.4 strategy. No automation of game actions. Verify Windows ZIP, persistence, history and UI manually. Add regression fixtures with synthetic data only. Do not mark an untested build or playbook verified.

@@ -1,0 +1,11 @@
+# Implementation checklist
+- [x] Electron scaffold and manual state editor
+- [x] Local JSON storage and round snapshots
+- [x] Version/evidence gate for exact-match strategy rules
+- [ ] Audit 0.5+ primary guide footage and extract real rules
+- [ ] Verify actual board topology, room catalog and legality
+- [ ] Implement stage-aware dynamic placements and repair rules
+- [ ] Run typecheck/tests/build and Windows game validation
+- [ ] Windows ZIP CI verification
+- [ ] P1 screenshot/vision and blueprint codec
+- [ ] Private experimental collapse models (out of public repo)
