@@ -1,24 +1,53 @@
-name: Windows preview
+name: Desktop CI
 on:
+  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build:
-    runs-on: windows-latest
+  checks:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - run: npm run build
+  windows-zip:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
       - run: npm run dist:win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Verify Windows ZIP
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem dist -Filter '*.zip' -File)
+          if ($files.Count -ne 1) { throw 'Expected exactly one Windows ZIP' }
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($files[0].FullName)
+          try {
+            if (-not ($archive.Entries | Where-Object { $_.FullName -match '(^|/)TempleCopilot\.exe$' })) { throw 'Executable missing' }
+            if (-not ($archive.Entries | Where-Object { $_.FullName -match '(^|/)strategies/smithy-hydra\.json$' })) { throw 'Strategy missing' }
+            if ($archive.Entries | Where-Object { $_.FullName -match '(^|/)(private|data|logs|screenshots)(/|$)' -or $_.FullName -match '\.local\.json$' }) { throw 'Private path in archive' }
+          } finally { $archive.Dispose() }
       - uses: actions/upload-artifact@v4
         with:
           name: TempleCopilot-Windows-preview

@@ -9,4 +9,4 @@
 7. Unsigned preview: Windows warnings may appear. Build success does not establish game compatibility. Verify checksum and source before running.
 8. Existing Windows preview workflow remains separate and does not publish releases.
 
-Current dependency installation falls back to npm install until a lockfile is committed; commit a reviewed lockfile for reproducibility.
+Windows CI and the release workflow install dependencies from the committed lockfile with `npm ci`.
