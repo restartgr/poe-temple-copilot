@@ -22,7 +22,7 @@ header {
   gap: 12px;
   flex-wrap: wrap;
 }
-section {
+.workspace {
   display: grid;
   grid-template-columns: minmax(400px, 1fr) 340px;
   gap: 20px;
@@ -36,7 +36,7 @@ svg text {
   font-size: 9px;
   pointer-events: none;
 }
-svg g {
+svg .editable-cell {
   cursor: pointer;
 }
 aside {
@@ -76,4 +76,21 @@ pre {
 }
 h2 {
   font-size: 16px;
+}
+
+svg .editable-cell:focus-visible rect {
+  stroke: #e4ba67;
+  stroke-width: 3px;
+}
+button[aria-pressed='true'] {
+  border-color: #e4ba67;
+}
+header p {
+  flex-basis: 100%;
+  margin: 0;
+}
+@media (max-width: 780px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -1,354 +1,383 @@
-import React, { useEffect, useState } from 'react'
+import {
+  Component,
+  useEffect,
+  useReducer,
+  useState,
+  type ReactNode,
+} from 'react'
 import { createRoot } from 'react-dom/client'
+import { advise } from '../../advisor'
+import { hydra, type Candidate } from '../../advisor/hydra'
+import type { TempleApi } from '../../shared/ipc'
 import {
   initial,
+  schemaVersion,
   type Board,
-  type Session,
   type Playbook,
+  type Room,
 } from '../../shared/model'
-import { advise } from '../../advisor'
-import { hydra } from '../../advisor/hydra'
+import { adjacent, isCellInBounds } from '../../shared/rooms'
+import { isSupportedVersion, normalizeVersion } from '../../shared/version'
+import { AdvicePanel } from './components/AdvicePanel'
+import { BoardView } from './components/BoardView'
+import { CardsPanel } from './components/CardsPanel'
+import { HistoryPanel, type Replay } from './components/HistoryPanel'
+import { RoomEditor } from './components/RoomEditor'
+import { useSessionPersistence } from './persistence'
+import { sessionReducer, validGridSize } from './session'
 import './style.css'
+
 declare global {
   interface Window {
-    temple: {
-      load(): Promise<Session>
-      save(s: Session): Promise<void>
-      strategies(): Promise<Playbook[]>
-    }
+    temple: TempleApi
   }
 }
-function App() {
-  const [s, S] = useState<Session>(initial),
-    [packs, P] = useState<Playbook[]>([]),
-    [ready, R] = useState(false),
-    [error, E] = useState(''),
-    [selected, Q] = useState(''),
-    [type, T] = useState('Smithy'),
-    [tier, L] = useState(1),
-    [link, K] = useState(false),
-    [note, N] = useState('')
-  useEffect(() => {
-    Promise.all([window.temple.load(), window.temple.strategies()])
-      .then(([a, b]) => {
-        S(a)
-        P(b)
-        R(true)
-      })
-      .catch((e) => E(String(e)))
-  }, [])
-  useEffect(() => {
-    if (ready) window.temple.save(s).catch((e) => E(String(e)))
-  }, [s, ready])
-  const b = s.board,
-    patch = (p: Partial<Board>) =>
-      S((a) => ({ ...a, board: { ...a.board, ...p } }))
-  const room = b.rooms.find((r) => r.id === selected),
-    rec = advise(b, packs),
-    candidates = hydra(b)
-  const click = (id: string) => {
-    if (
-      link &&
-      selected &&
-      selected !== id &&
-      b.rooms.some((r) => r.id === id) &&
-      room
-    ) {
-      const [x, y] = selected.split(',').map(Number),
-        [u, v] = id.split(',').map(Number)
-      if (Math.abs(x - u) + Math.abs(y - v) !== 1) return
-      const exists = b.edges.some((e) => e.includes(id) && e.includes(selected))
-      patch({
-        edges: exists
-          ? b.edges.filter((e) => !(e.includes(id) && e.includes(selected)))
-          : [...b.edges, [selected, id]],
-      })
-      K(false)
+
+class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <main>
+          <h1>Temple Copilot</h1>
+          <p role="alert">界面出现错误，请关闭窗口后重新启动。</p>
+        </main>
+      )
     }
-    Q(id)
+    return this.props.children
   }
-  const snapshot = () => structuredClone(b)
-  const round = s.history.at(-1)
-  function start() {
-    S((a) => ({
-      ...a,
-      history: [
-        ...a.history,
-        {
-          id: crypto.randomUUID(),
-          before: snapshot(),
-          recommendations: [
-            ...rec,
-            ...candidates.map((c) => c.card + ' → ' + c.cell + ' (candidate)'),
-          ],
-          actualActions: [],
-          strategyVersion:
-            packs.find((p) => p.id === b.strategy)?.version ?? 'none',
-          note: '',
-        },
-      ],
-    }))
+}
+
+function App({
+  loaded,
+  packs,
+  warnings,
+}: {
+  loaded: typeof initial
+  packs: Playbook[]
+  warnings: string[]
+}) {
+  const [session, dispatch] = useReducer(sessionReducer, loaded)
+  const [selected, setSelected] = useState('')
+  const [linking, setLinking] = useState(false)
+  const [suggestedType, setSuggestedType] = useState<string>()
+  const [gridDraft, setGridDraft] = useState(String(loaded.board.size))
+  const [editorMessage, setEditorMessage] = useState('')
+  const [replay, setReplay] = useState<Replay>()
+  const { closing, saveError, retrySave } = useSessionPersistence(session)
+
+  const board = session.board
+  const room = board.rooms.find(({ id }) => id === selected)
+  const active = session.history.find(({ id }) => id === session.activeRoundId)
+  const replayBoard =
+    replay && session.history.find(({ id }) => id === replay.id)?.[replay.stage]
+  const pack = packs.find(({ id }) => id === board.strategy)
+  const recommendations = advise(board, packs)
+  const candidates = hydra(board, packs)
+  const validVersion = isSupportedVersion(board.version, [
+    ...(pack?.supportedVersions ?? []),
+    ...(pack?.candidateVersions ?? []),
+  ])
+
+  function patch(change: Partial<Board>) {
+    dispatch({ type: 'board', patch: change })
   }
-  function mark(key: 'afterPlacement' | 'afterCollapse') {
-    S((a) => ({
-      ...a,
-      history: a.history.map((r, i) =>
-        i === a.history.length - 1
-          ? {
-              ...r,
-              [key]: snapshot(),
-              actualActions: note
-                ? [...r.actualActions, note]
-                : r.actualActions,
-              note,
-            }
-          : r,
-      ),
-    }))
-    N('')
+
+  function commitGrid() {
+    const size = validGridSize(gridDraft, board)
+    if (size === undefined) {
+      setGridDraft(String(board.size))
+      setEditorMessage('请输入 5 到 11 的整数，并保留所有已记录房间。')
+      return
+    }
+    setGridDraft(String(size))
+    if (!isCellInBounds(selected, size)) {
+      setSelected('')
+      setSuggestedType(undefined)
+      setLinking(false)
+    }
+    if (size !== board.size) patch({ size })
+    setEditorMessage('')
   }
-  function pos(id: string) {
-    const [r, c] = id.split(',').map(Number)
-    return [300 + (c - r) * 27, 35 + (c + r) * 27]
+
+  function selectCell(id: string) {
+    if (linking) {
+      setLinking(false)
+      if (
+        room &&
+        id !== selected &&
+        adjacent(id, selected) &&
+        board.rooms.some((item) => item.id === id)
+      ) {
+        const isLink = (edge: string[]) =>
+          edge.includes(id) && edge.includes(selected)
+        patch({
+          edges: board.edges.some(isLink)
+            ? board.edges.filter((edge) => !isLink(edge))
+            : [...board.edges, [selected, id]],
+        })
+        setEditorMessage('')
+      } else {
+        setEditorMessage('连接编辑已取消。请选择相邻的已记录房间。')
+      }
+    } else {
+      setEditorMessage('')
+    }
+    setSelected(id)
+    setSuggestedType(undefined)
   }
+
+  function pickCandidate(candidate: Candidate) {
+    setLinking(false)
+    setSelected(candidate.cell)
+    setSuggestedType(candidate.card)
+    setEditorMessage('')
+  }
+
+  function recordRoom(value: Room) {
+    if (!isCellInBounds(value.id, board.size)) return
+    patch({
+      rooms: [...board.rooms.filter(({ id }) => id !== value.id), value],
+    })
+  }
+
+  function startRound() {
+    dispatch({
+      type: 'start',
+      round: {
+        id: crypto.randomUUID(),
+        schemaVersion,
+        createdAt: new Date().toISOString(),
+        gameVersion: normalizeVersion(board.version) || null,
+        before: board,
+        recommendations: [
+          ...recommendations,
+          ...candidates.map(
+            ({ card, cell }) => `${card} → ${cell}（未实测候选）`,
+          ),
+        ],
+        actualActions: [],
+        roomRemovals: [],
+        strategyVersion: pack?.version ?? 'none',
+        note: '',
+      },
+    })
+  }
+
   return (
-    <main>
+    <main inert={closing}>
       <h1>
         Temple Copilot <small>开发预览</small>
       </h1>
-      {error && <p className="warn">{error}</p>}
-      {!ready ? (
-        <p>读取本地数据…</p>
+      {warnings.map((warning) => (
+        <p key={warning} className="warn" role="status">
+          {warning}
+        </p>
+      ))}
+      {saveError && (
+        <p className="warn" role="alert">
+          {saveError} <button onClick={retrySave}>重试保存</button>
+        </p>
+      )}
+      {replayBoard ? (
+        <p>历史回放 · 游戏版本 {replayBoard.version || '未记录'}</p>
       ) : (
-        <>
-          <header>
-            <label>
-              游戏版本{' '}
-              <input
-                value={b.version}
-                onChange={(e) => patch({ version: e.target.value })}
-              />
-            </label>
+        <header>
+          <label>
+            游戏版本{' '}
+            <input
+              value={board.version}
+              placeholder="例如 0.5.5"
+              onChange={(event) => patch({ version: event.target.value })}
+              onBlur={() => {
+                const version = normalizeVersion(board.version)
+                if (version && version !== board.version) patch({ version })
+              }}
+            />
+          </label>
+          <label>
+            攻略{' '}
             <select
-              value={b.strategy}
-              onChange={(e) => patch({ strategy: e.target.value })}
+              value={board.strategy}
+              onChange={(event) => patch({ strategy: event.target.value })}
             >
               <option value="smithy-hydra">铁匠 Hydra</option>
               <option value="monster-snake">蛇链</option>
               <option value="queen-rush">女王</option>
+              {packs
+                .filter(
+                  ({ id }) =>
+                    !['smithy-hydra', 'monster-snake', 'queen-rush'].includes(
+                      id,
+                    ),
+                )
+                .map(({ id }) => (
+                  <option key={id} value={id}>
+                    {id}
+                  </option>
+                ))}
+              {!['smithy-hydra', 'monster-snake', 'queen-rush'].includes(
+                board.strategy,
+              ) &&
+                !pack && (
+                  <option value={board.strategy}>{board.strategy}</option>
+                )}
             </select>
-            <label>
-              网格{' '}
-              <input
-                type="number"
-                min="5"
-                max="11"
-                value={b.size}
-                onChange={(e) => {
-                  const n = Number(e.target.value)
-                  if (
-                    n >= 5 &&
-                    n <= 11 &&
-                    b.rooms.every((r) =>
-                      r.id.split(',').every((v) => Number(v) < n),
-                    )
-                  )
-                    patch({ size: n })
-                }}
+          </label>
+          <label>
+            网格{' '}
+            <input
+              type="number"
+              min="5"
+              max="11"
+              step="1"
+              value={gridDraft}
+              onChange={(event) => setGridDraft(event.target.value)}
+              onBlur={commitGrid}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur()
+              }}
+            />
+          </label>
+          {!validVersion && (
+            <p className="warn">
+              {board.version
+                ? '当前游戏版本未通过此攻略的版本门槛。'
+                : '填写游戏版本后可查看匹配建议。'}
+            </p>
+          )}
+        </header>
+      )}
+      <section className="workspace">
+        <div>
+          {replayBoard ? (
+            <BoardView board={replayBoard} />
+          ) : (
+            <>
+              {editorMessage && (
+                <p className="warn" role="status">
+                  {editorMessage}
+                </p>
+              )}
+              <BoardView
+                board={board}
+                selected={selected}
+                highlighted={new Set(candidates.map(({ cell }) => cell))}
+                onSelect={selectCell}
               />
-            </label>
-          </header>
-          <section>
-            <svg viewBox="0 0 600 650">
-              {Array.from({ length: b.size * b.size }, (_, i) => {
-                const id = Math.floor(i / b.size) + ',' + (i % b.size),
-                  [x, y] = pos(id),
-                  r = b.rooms.find((v) => v.id === id)
-                return (
-                  <g
-                    key={id}
-                    onClick={() => click(id)}
-                    role="button"
-                    aria-label={id + ' ' + (r?.type ?? '空')}
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') click(id)
-                    }}
-                  >
-                    <rect
-                      x={x - 18}
-                      y={y - 18}
-                      width="36"
-                      height="36"
-                      transform={'rotate(45 ' + x + ' ' + y + ')'}
-                      fill={r ? '#615031' : '#252a30'}
-                      stroke={
-                        id === selected
-                          ? '#e4ba67'
-                          : candidates.some((c) => c.cell === id)
-                            ? '#82cc78'
-                            : '#59616c'
-                      }
-                      strokeWidth={id === selected ? 3 : 1}
-                    />
-                    <text x={x} y={y} textAnchor="middle">
-                      {r ? r.type.slice(0, 5) : id}
-                    </text>
-                    <text x={x} y={y + 12} textAnchor="middle">
-                      {r ? 'T' + r.tier + (r.locked ? ' L' : '') : ''}
-                    </text>
-                  </g>
-                )
-              })}
-              {b.edges.map(([a, c]) => {
-                const [x, y] = pos(a),
-                  [u, v] = pos(c)
-                return (
-                  <line
-                    key={a + c}
-                    x1={x}
-                    y1={y}
-                    x2={u}
-                    y2={v}
-                    stroke="#9bdb8a"
-                    strokeWidth="3"
-                    opacity=".7"
-                    pointerEvents="none"
-                  />
-                )
-              })}
-            </svg>
-            <aside>
-              <h2>房间编辑 {selected}</h2>
-              <input
-                value={type}
-                onChange={(e) => T(e.target.value)}
-                placeholder="房间类型"
-              />
-              <input
-                type="number"
-                min="1"
-                max="4"
-                value={tier}
-                onChange={(e) => L(Number(e.target.value))}
-              />
-              <button
-                disabled={!selected || !type.trim() || tier < 1 || tier > 4}
-                onClick={() =>
+            </>
+          )}
+        </div>
+        <aside>
+          {!replayBoard && (
+            <>
+              <RoomEditor
+                key={JSON.stringify([selected, suggestedType, room?.id])}
+                selected={selected}
+                room={room}
+                suggestedType={suggestedType}
+                linking={linking}
+                canCollapse={!!active?.afterPlacement}
+                onRecord={recordRoom}
+                onToggleLock={() =>
                   patch({
-                    rooms: [
-                      ...b.rooms.filter((r) => r.id !== selected),
-                      {
-                        id: selected,
-                        type: type.trim(),
-                        tier,
-                        locked: room?.locked ?? false,
-                      },
-                    ],
-                  })
-                }
-              >
-                记录房间
-              </button>
-              <button
-                disabled={!room}
-                onClick={() =>
-                  patch({
-                    rooms: b.rooms.filter((r) => r.id !== selected),
-                    edges: b.edges.filter((e) => !e.includes(selected)),
-                  })
-                }
-              >
-                删除 / 坍塌
-              </button>
-              <button
-                disabled={!room}
-                onClick={() =>
-                  patch({
-                    rooms: b.rooms.map((r) =>
-                      r.id === selected ? { ...r, locked: !r.locked } : r,
+                    rooms: board.rooms.map((item) =>
+                      item === room ? { ...item, locked: !item.locked } : item,
                     ),
                   })
                 }
-              >
-                切换锁房
-              </button>
-              <button disabled={!room} onClick={() => K(!link)}>
-                {link ? '选择相邻目标' : '编辑连接'}
-              </button>
-              <h2>本轮房间牌</h2>
-              <textarea
-                value={b.cards.join('\n')}
-                onChange={(e) => patch({ cards: e.target.value.split('\n') })}
+                onToggleLink={() => {
+                  setLinking(!linking)
+                  setEditorMessage('')
+                }}
+                onRemove={(kind) => {
+                  setLinking(false)
+                  dispatch({ type: 'removeRoom', id: selected, kind })
+                }}
               />
-              <label>
-                徽章{' '}
-                <input
-                  value={b.badges}
-                  onChange={(e) => patch({ badges: e.target.value })}
-                />
-              </label>
-              <h2>建议</h2>
-              {rec.length ? (
-                rec.map((x) => <p key={x}>{x}</p>)
-              ) : (
-                <p className="warn">
-                  当前没有经过验证的匹配规则。请手动搭建；不会猜测坍塌。
-                </p>
-              )}
-              <h2>攻略候选（未实测）</h2>
-              {candidates.map((c) => (
-                <button
-                  key={c.cell + c.card + c.anchor}
-                  onClick={() => {
-                    Q(c.cell)
-                    T(c.card)
-                  }}
-                >
-                  {c.card} → {c.cell}（接 {c.anchor}）
-                </button>
-              ))}
-              <p>候选仅供人工确认，不保证游戏合法或 1.0 兼容。</p>
-              <h2>历史记录</h2>
-              <button
-                disabled={!!round && !round.afterCollapse}
-                onClick={start}
-              >
-                开始新一轮
-              </button>
-              <textarea
-                placeholder="实际操作 / 反馈"
-                value={note}
-                onChange={(e) => N(e.target.value)}
+              <CardsPanel board={board} onChange={patch} />
+              <AdvicePanel
+                recommendations={recommendations}
+                candidates={candidates}
+                onPick={pickCandidate}
               />
-              <button
-                disabled={!round || !!round.afterPlacement}
-                onClick={() => mark('afterPlacement')}
-              >
-                记录摆放完成
-              </button>
-              <button
-                disabled={!round?.afterPlacement || !!round.afterCollapse}
-                onClick={() => mark('afterCollapse')}
-              >
-                记录坍塌后
-              </button>
-              <details>
-                <summary>历史 {s.history.length} 轮</summary>
-                {s.history.map((r) => (
-                  <details key={r.id}>
-                    <summary>
-                      {r.id.slice(0, 8)} · {r.afterCollapse ? '完成' : '进行中'}
-                    </summary>
-                    <pre>{JSON.stringify(r, null, 2)}</pre>
-                  </details>
-                ))}
-              </details>
-            </aside>
-          </section>
-        </>
+            </>
+          )}
+          {replayBoard && (
+            <p>
+              房间牌 {replayBoard.cards.join('、') || '无'} · 徽章{' '}
+              {replayBoard.badges || '无'}
+            </p>
+          )}
+          <HistoryPanel
+            history={session.history}
+            active={active}
+            replay={replay}
+            onReplay={(value) => {
+              setLinking(false)
+              setReplay(value)
+            }}
+            onStart={startRound}
+            onMark={(stage, note) => dispatch({ type: 'mark', stage, note })}
+            onImport={(rounds) => dispatch({ type: 'import', rounds })}
+            onDelete={(id) => {
+              setReplay(undefined)
+              dispatch({ type: 'delete', id })
+            }}
+            onNote={(id, note) => dispatch({ type: 'note', id, note })}
+          />
+        </aside>
+      </section>
+    </main>
+  )
+}
+
+function Loader() {
+  const [data, setData] = useState<{
+    session: typeof initial
+    packs: Playbook[]
+    warnings: string[]
+  }>()
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    void Promise.all([window.temple.load(), window.temple.strategies()]).then(
+      ([{ session, warnings }, strategies]) =>
+        setData({
+          session,
+          packs: strategies.packs,
+          warnings: [...warnings, ...strategies.warnings],
+        }),
+      (error: unknown) => setError(`无法读取本地数据：${String(error)}`),
+    )
+  }, [])
+
+  return data ? (
+    <App loaded={data.session} packs={data.packs} warnings={data.warnings} />
+  ) : (
+    <main>
+      <h1>Temple Copilot</h1>
+      {error ? (
+        <p className="warn" role="alert">
+          {error}
+        </p>
+      ) : (
+        <p>读取本地数据…</p>
       )}
     </main>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+
+createRoot(document.getElementById('root')!).render(
+  <ErrorBoundary>
+    <Loader />
+  </ErrorBoundary>,
+)
