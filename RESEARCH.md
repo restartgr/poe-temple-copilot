@@ -23,3 +23,7 @@
 [Temple Solver](https://github.com/superness/poe2templesolver/tree/3472f30)拆分了房型、棋盘、连接检查和 Sulozor 编解码，提交日期 2026-01-07。[Temple Optimizer](https://github.com/akashdeepo/Temple-Optimizer/tree/942a7f5)展示了牌面、徽章和局部候选的交互，提交日期 2025-12-31。两份仓库均未标注授权许可证，且早于 0.5；本实现仅参考数据边界和交互思路，代码、资产、旧版房间连接及锁蛇规则均未引入。[Sulozor](https://sulozor.github.io/#/atziri-temple)可作成品布局的参照，导入导出列为后续任务。
 
 默认九格边长的棋盘在左下标出入口，女王在同一轴线的右上对侧。建筑师仍由玩家按游戏画面标记。参考 [九乘九棋盘与两个外侧地标](https://poe2source.com/learn/poe2/endgame/vaal-building-the-temple)。这些视觉参照不会自动建立连接。
+
+## 房间名称表
+
+2026-12-11 从 PoE2DB 的 [英文](https://poe2db.tw/us/Atziris_Temple#Rooms)、[繁中](https://poe2db.tw/tw/Atziris_Temple#Rooms)和[简中](https://poe2db.tw/cn/Atziris_Temple#Rooms)房间表取得 29 种房型和 77 个阶名，并按页面里的房间图标逐条对齐三种语言。页面没有标注对应的游戏补丁。旧的别名表中有几项与 PoE2DB 不符，已删除，例如「駐軍」（PoE2DB 繁中为衛兵）、「黃金工坊」（为黃金熔爐）、「建築師密室」（为建築師之室），以及 Corridor、走廊、铁匠等表外叫法。升级表确认 Golem Works 升级 Smithy、Smithy 升级 Armoury，Depot 是 Armoury 的第 1 阶。这与 Hydra 的 Smithy → Golem Works → Smithy → Depot 顺序一致。

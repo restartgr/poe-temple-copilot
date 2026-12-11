@@ -1,7 +1,7 @@
 {
   "id": "smithy-hydra",
   "version": "0.0.2-candidate",
-  "candidateVersions": ["0.5.5", "1.0"],
+  "candidateVersions": ["0.5.5", "0.5.5h", "1.0"],
   "hydra": {
     "sourceVersion": "0.5.5",
     "chain": ["Smithy", "Golem Works", "Smithy", "Depot"],

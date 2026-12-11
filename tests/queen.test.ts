@@ -22,7 +22,7 @@ const pack: Playbook = {
     chapters: { architect: '00:01', access: '00:02', atziri: '00:03' },
   },
 }
-const room = (id: string, type = '通道'): Room => ({
+const room = (id: string, type = '路徑'): Room => ({
   id,
   type,
   tier: 1,
@@ -32,8 +32,8 @@ const base: Board = {
   ...initial.board,
   strategy: pack.id,
   version: '1.0.0',
-  cards: ['通道'],
-  rooms: [room('5,4', 'Architect')],
+  cards: ['路徑'],
+  rooms: [room('5,4', '建築師之室')],
 }
 const plan = (board: Board, accessCells: string[] = [], canPlace = true) =>
   queenRoute(board, pack, { accessCells, canPlace })
@@ -109,25 +109,25 @@ describe('queen short route', () => {
     expect(plan(broken).canConfirmAccess).toBeUndefined()
   })
 
-  it('persists foyer and console placements without storing fictional coordinates as board edges', () => {
+  it('only confirms guide placements inside an active round', () => {
     const current = { ...initial, board: base }
     const starting = plan(base).candidates[0]
-    const rooted = sessionReducer(current, {
-      type: 'place',
-      placement: starting,
-      room: room(queenEntrance),
-    })
-    expect(rooted.board.queen?.foyerLinked).toBe(true)
-    expect(rooted.board.edges).toEqual([])
-    const consoleBoard = { ...rooted.board, cards: ['Royal Access Chamber'] }
-    const candidate = plan(consoleBoard, ['1,4'], false).candidates[0]
+    expect(
+      sessionReducer(current, {
+        type: 'place',
+        placement: starting,
+        room: room(queenEntrance),
+      }),
+    ).toBe(current)
+  })
+
+  it('persists foyer and console placements without storing fictional coordinates as board edges', () => {
     const round: Round = {
       id: 'synthetic',
       schemaVersion,
       createdAt: null,
       gameVersion: '1.0',
       before: base,
-      afterPlacement: rooted.board,
       availableCards: [],
       recommendations: [],
       actualActions: [],
@@ -137,12 +137,28 @@ describe('queen short route', () => {
       strategyVersion: pack.version,
       userFeedback: '',
     }
+    const current = {
+      ...initial,
+      board: base,
+      history: [round],
+      activeRoundId: round.id,
+    }
+    const starting = plan(base).candidates[0]
+    const rooted = sessionReducer(current, {
+      type: 'place',
+      placement: starting,
+      room: room(queenEntrance),
+    })
+    expect(rooted.board.queen?.foyerLinked).toBe(true)
+    expect(rooted.board.edges).toEqual([])
+    expect(rooted.history[0].placements).toMatchObject([{ anchor: 'foyer' }])
+    const consoleBoard = { ...rooted.board, cards: ['Royal Access Chamber'] }
+    const candidate = plan(consoleBoard, ['1,4'], false).candidates[0]
     const placed = sessionReducer(
       {
         ...rooted,
         board: consoleBoard,
-        history: [round],
-        activeRoundId: round.id,
+        history: [{ ...rooted.history[0], afterPlacement: rooted.board }],
       },
       {
         type: 'place',
@@ -155,7 +171,7 @@ describe('queen short route', () => {
     expect(persisted.board.rooms).toContainEqual(
       room('1,4', 'Royal Access Chamber'),
     )
-    expect(persisted.history[0].placements[0]).toMatchObject({
+    expect(persisted.history[0].placements.at(-1)).toMatchObject({
       cell: '1,4',
       anchor: 'unlinked',
     })

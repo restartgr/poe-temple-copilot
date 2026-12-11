@@ -227,6 +227,12 @@ function App({
   function recordRoom(value: Room) {
     if (!isCellInBounds(value.id, board.size)) return
     if (selectedPlacement) {
+      if (!active) {
+        setEditorMessage(
+          '请先在历史记录中开始新一轮，再确认攻略摆放，这样摆放来源会写入本轮。也可以改为手动记录。',
+        )
+        return
+      }
       const { anchor, card, cell, source, evidence, timestamp, ruleId, stage } =
         selectedPlacement
       const current = activePlacements.some(
@@ -401,7 +407,7 @@ function App({
           {!validVersion && (
             <p className="warn">
               {board.version
-                ? '此攻略没有适用于当前版本的已验证规则或已声明候选。'
+                ? `此攻略没有适用于 ${normalizeVersion(board.version) || board.version} 的已验证规则或已声明候选。${pack?.candidateVersions?.length ? `已声明的候选版本：${pack.candidateVersions.join('、')}。` : ''}`
                 : '填写游戏版本后可查看匹配建议。'}
             </p>
           )}

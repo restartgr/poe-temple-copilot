@@ -13,7 +13,7 @@ const board: Board = {
   version: '0.5.5',
   rooms: [
     { id: '4,4', type: 'Smithy', tier: 2, locked: true },
-    { id: '4,5', type: 'golemworks', tier: 1, locked: false },
+    { id: '4,5', type: 'Automaton Lab', tier: 1, locked: false },
     { id: '1,1', type: 'Unrelated Room', tier: 1, locked: false },
   ],
   edges: [['4,5', '4,4']],
@@ -28,7 +28,7 @@ const rule: Rule = {
   timestamp: '00:01',
   match: {
     mode: 'pattern',
-    anchor: { type: '铁匠', tier: 2, locked: true },
+    anchor: { type: '铁匠铺', tier: 2, locked: true },
     rooms: [{ id: '0,1', type: 'Golem Works' }],
     edges: [['0,0', '0,1']],
     cards: ['DEPOT'],

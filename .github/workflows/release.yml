@@ -66,6 +66,9 @@ jobs:
           $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
           try {
             if (-not ($archive.Entries | Where-Object { $_.FullName -match '(^|/)TempleCopilot\.exe$' })) { throw 'Executable missing' }
+            foreach ($pack in 'smithy-hydra', 'monster-snake', 'queen-rush') {
+              if (-not ($archive.Entries | Where-Object { $_.FullName -match "(^|/)strategies/$pack\.json$" })) { throw "Strategy $pack missing" }
+            }
             if ($archive.Entries | Where-Object { $_.FullName -match '(^|/)(private|data|logs|screenshots)(/|$)' -or $_.FullName -match '\.local\.json$' }) { throw 'Private path in archive' }
           } finally { $archive.Dispose() }
           $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()

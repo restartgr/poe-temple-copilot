@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Placement, Room, RoomRemoval } from '../../../shared/model'
-import { roomSuggestions } from '../../../shared/rooms'
+import { catalogRoom, roomSuggestions } from '../../../shared/rooms'
 
 type Props = {
   selected: string
@@ -30,6 +30,7 @@ export function RoomEditor({
   const [type, setType] = useState(placement?.card ?? room?.type ?? 'Smithy')
   const [tier, setTier] = useState(String(room?.tier ?? 1))
   const tierValue = Number(tier)
+  const known = catalogRoom(type)
   const valid =
     selected &&
     type.trim() &&
@@ -47,6 +48,19 @@ export function RoomEditor({
           list="room-types"
         />
       </label>
+      {type.trim() &&
+        (known ? (
+          known.tier !== undefined &&
+          known.tier !== tierValue && (
+            <p className="warn" role="status">
+              PoE2DB 房间表中这是第 {known.tier} 阶的名称。
+            </p>
+          )
+        ) : (
+          <p className="warn" role="status">
+            不在 PoE2DB 房间表中。攻略候选不会把它当作已知房型。
+          </p>
+        ))}
       <datalist id="room-types">
         {roomSuggestions.map((name) => (
           <option key={name} value={name} />

@@ -1,6 +1,10 @@
 import type { Board, Playbook, QueenProgress } from '../shared/model'
 import { isCellInBounds, roomKind } from '../shared/rooms'
-import { includesVersion, isSupportedVersion } from '../shared/version'
+import {
+  includesVersion,
+  isSupportedVersion,
+  normalizeVersion,
+} from '../shared/version'
 import {
   adjacentOffsets,
   offsetCell,
@@ -83,7 +87,9 @@ export function queenRoute(
     !isSupportedVersion(board.version, pack.candidateVersions) ||
     !includesVersion(board.version, pack.candidateVersions)
   ) {
-    return status('女王短线目前仅提供 0.5.5 和 1.0 候选。')
+    return status(
+      `女王短线没有为 ${normalizeVersion(board.version) || '未填写的版本'} 声明候选。已声明：${pack?.candidateVersions?.join('、') || '无'}。`,
+    )
   }
   if (board.size !== 9) return status('女王短线需要实机的 9×9 棋盘。')
 
@@ -183,7 +189,7 @@ export function queenRoute(
   const pathCard = board.cards.find((card) => roomKind(card) === 'path')
   if (!pathCard)
     return status(
-      `${checkLink}本轮没有可录入为 Path／通道的牌。先留出通往${target}的路。`,
+      `${checkLink}本轮没有可录入为 Path（路徑／通路）的牌。先留出通往${target}的路。`,
     )
   const distances = distancesTo(board, goals)
   const front = connected.size

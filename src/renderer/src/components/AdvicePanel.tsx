@@ -5,21 +5,11 @@ import type {
   RecordedPlacement,
   SnakeStage,
 } from '../../../shared/model'
+import { isGuideVideoUrl } from '../../../shared/links'
 import { includesVersion, normalizeVersion } from '../../../shared/version'
 
 function label({ card, cell, anchor }: RecordedPlacement) {
   return `${card} → ${cell}（接 ${anchor}）`
-}
-
-function openGuide(url: string): string | undefined {
-  try {
-    const target = new URL(url)
-    return target.protocol === 'https:' && target.hostname === 'www.youtube.com'
-      ? url
-      : undefined
-  } catch {
-    return undefined
-  }
 }
 
 export function AdvicePanel({
@@ -73,7 +63,7 @@ export function AdvicePanel({
           </p>
           <p>
             录像 {guide.timestamp} ·{' '}
-            {openGuide(guide.source) ? (
+            {isGuideVideoUrl(guide.source) ? (
               <a href={guide.source} target="_blank" rel="noreferrer">
                 攻略视频
               </a>
