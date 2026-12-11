@@ -25,7 +25,18 @@ export const ruleSources = {
   wiki: 'https://www.poe2wiki.net/wiki/Atziri%27s_Temple',
 } as const
 
-type Upgrade = { target: string; source: string; max: number }
+/**
+ * Strict counts only what the sources agree on; lenient also counts the contested rules
+ * (ex3ma1 knowledge audit, levels C and D). Advice is chosen in the strict world.
+ */
+export type World = 'strict' | 'lenient'
+
+type Upgrade = {
+  target: string
+  source: string
+  max: number
+  contested?: string
+}
 
 /** PoE2DB Upgrades table: who upgrades whom, with its "xN" caps. */
 export const upgrades: readonly Upgrade[] = [
@@ -37,9 +48,21 @@ export const upgrades: readonly Upgrade[] = [
   { target: 'generator', source: 'thaumaturge', max: 1 },
   { target: 'generator', source: 'sacrificial chamber', max: 1 },
   { target: 'legion barracks', source: 'armoury', max: 1 },
-  { target: 'legion barracks', source: 'spymaster', max: 1 },
+  // PoE2DB lists it; the PoE2 Wiki says a Spymaster does not upgrade it (TIER-11u, D).
+  {
+    target: 'legion barracks',
+    source: 'spymaster',
+    max: 1,
+    contested: 'TIER-11u',
+  },
   { target: 'synthflesh lab', source: 'flesh surgeon', max: 1 },
-  { target: 'transcendent barracks', source: 'synthflesh lab', max: 1 },
+  // PoE2DB lists it; the PoE2 Wiki says it is not upgraded this way (TIER-12u, D).
+  {
+    target: 'transcendent barracks',
+    source: 'synthflesh lab',
+    max: 1,
+    contested: 'TIER-12u',
+  },
   { target: 'alchemy lab', source: 'thaumaturge', max: 2 },
   { target: 'corruption chamber', source: 'thaumaturge', max: 1 },
   { target: 'corruption chamber', source: 'sacrificial chamber', max: 1 },
@@ -66,6 +89,21 @@ const conversions = [
   },
 ]
 
+/**
+ * CONN-7 (C): a second upgrader of the same type beyond the cap may not link. Only the pairs
+ * where it was observed. Strict: none of the upgraders of that type is relied on for links.
+ */
+const capLinks = new Set(
+  [
+    ['garrison', 'armoury'],
+    ['armoury', 'alchemy lab'],
+    ['corruption chamber', 'thaumaturge'],
+    ['legion barracks', 'spymaster'],
+    ['transcendent barracks', 'synthflesh lab'],
+  ].map(([target, source]) => `${target}<${source}`),
+)
+
+/** CONV-4 (C): a Garrison already linked to these may not convert. Strict: it does not. */
 const conversionBlockers: Record<string, string> = {
   spymaster: 'commander',
   'synthflesh lab': 'armoury',
@@ -140,17 +178,34 @@ function stateOf(board: Board): State {
   }
 }
 
-function linked(a: Cell, b: Cell): boolean {
-  // CONN-3: a Path links to a Generator only through an exit facing it.
-  if (a.kind === 'generator' && b.kind === 'path') return faces(b, a.id)
-  if (b.kind === 'generator' && a.kind === 'path') return faces(a, b.id)
+/** More upgraders of one type next to a target than its cap (CONN-7 pairs only). */
+function overCap(state: State, target: Cell, source: string): boolean {
+  if (!capLinks.has(`${target.kind}<${source}`)) return false
+  const max =
+    upgrades.find((u) => u.target === target.kind && u.source === source)
+      ?.max ?? 1
+  return (
+    adjacentKinds(state, target.id).filter(({ kind }) => kind === source)
+      .length > max
+  )
+}
+
+function linked(state: State, a: Cell, b: Cell, world: World): boolean {
+  // CONN-3: a Path links to a Generator only through an exit facing it. Strict: a Path whose
+  // exits were not entered does not count; a link the player recorded always does.
+  if (a.kind === 'generator' && b.kind === 'path') return faces(b, a.id, world)
+  if (b.kind === 'generator' && a.kind === 'path') return faces(a, b.id, world)
   if (a.kind === 'path' || b.kind === 'path') return true
   if (a.kind === 'architect' || b.kind === 'architect') return true
-  return interacts(a.kind, b.kind)
+  if (!interacts(a.kind, b.kind)) return false
+  return (
+    world === 'lenient' ||
+    (!overCap(state, a, b.kind) && !overCap(state, b, a.kind))
+  )
 }
 
 /** Cells linked to the Foyer: recorded links plus the Wiki link rules between adjacent rooms. */
-function reachable(state: State): Set<string> {
+function reachable(state: State, world: World = 'strict'): Set<string> {
   const start = state.cells.get(foyerCell(state.size))
   if (!start) return new Set()
   const seen = new Set([start.id])
@@ -168,7 +223,11 @@ function reachable(state: State): Set<string> {
     ])) {
       const next = state.cells.get(id)
       if (!next || seen.has(id)) continue
-      if (!recorded.get(cell.id)?.includes(id) && !linked(cell, next)) continue
+      if (
+        !recorded.get(cell.id)?.includes(id) &&
+        !linked(state, cell, next, world)
+      )
+        continue
       seen.add(id)
       queue.push(next)
     }
@@ -195,20 +254,26 @@ export const powerCaps: ReadonlyMap<string, number> = new Map([
 ])
 const powerReach = (tier: number) => Math.min(2 + tier, 5)
 
-const faces = (cell: Cell, target: string) =>
-  !cell.exits || cell.exits.some((exit) => exitTarget(cell.id, exit) === target)
+/** Whether a Path faces a cell. Unknown exits count as open, except for a Generator link in the strict world. */
+const faces = (cell: Cell, target: string, world?: World) =>
+  cell.exits
+    ? cell.exits.some((exit) => exitTarget(cell.id, exit) === target)
+    : world !== 'strict'
 
-const powerCache = new WeakMap<Map<string, Cell>, Map<string, number>>()
+const powerCache = {
+  strict: new WeakMap<Map<string, Cell>, Map<string, number>>(),
+  lenient: new WeakMap<Map<string, Cell>, Map<string, number>>(),
+}
 
 /** How many Generators power each room, by cell id. */
-function powered(state: State): Map<string, number> {
-  const cached = powerCache.get(state.cells)
+function powered(state: State, world: World): Map<string, number> {
+  const cached = powerCache[world].get(state.cells)
   if (cached) return cached
   const counts = new Map<string, number>()
-  const reach = reachable(state)
+  const reach = reachable(state, world)
   for (const generator of state.cells.values()) {
     if (generator.kind !== 'generator' || !reach.has(generator.id)) continue
-    const range = powerReach(ruleTier(state, generator))
+    const range = powerReach(ruleTier(state, generator, world))
     const steps = new Map<string, number>()
     const queue: Cell[] = []
     for (const path of adjacentKinds(state, generator.id))
@@ -232,7 +297,7 @@ function powered(state: State): Map<string, number> {
     }
     for (const id of reached) counts.set(id, (counts.get(id) ?? 0) + 1)
   }
-  powerCache.set(state.cells, counts)
+  powerCache[world].set(state.cells, counts)
   return counts
 }
 
@@ -246,7 +311,12 @@ function adjacentKinds(state: State, id: string): Cell[] {
  * The tier the rules give a room from its neighbours and from power. Quipolatl's Medallion is
  * not counted, so the result never exceeds what the player sees; the higher value is kept.
  */
-function ruleTier(state: State, cell: Cell, depth = 0): number {
+function ruleTier(
+  state: State,
+  cell: Cell,
+  world: World = 'strict',
+  depth = 0,
+): number {
   const [low, high] = tierRange.get(cell.kind) ?? [1, 1]
   const cap = Math.min(3, high)
   if (enteredTier.has(cell.kind)) return cell.tier
@@ -262,17 +332,20 @@ function ruleTier(state: State, cell: Cell, depth = 0): number {
       1,
       ...around
         .filter(({ kind }) => kind === mirrorTier[cell.kind])
-        .map((next) => (depth ? next.tier : effectiveTier(state, next, 1))),
+        .map((next) =>
+          depth ? next.tier : effectiveTier(state, next, world, 1),
+        ),
     )
   } else {
     tier = low
     for (const { source, max } of upgrades.filter(
-      ({ target }) => target === cell.kind,
+      ({ target, contested }) =>
+        target === cell.kind && (world === 'lenient' || !contested),
     ))
       tier += Math.min(max, around.filter(({ kind }) => kind === source).length)
   }
   const power = powerCaps.get(cell.kind)
-  if (power) tier += Math.min(power, powered(state).get(cell.id) ?? 0)
+  if (power) tier += Math.min(power, powered(state, world).get(cell.id) ?? 0)
   return Math.min(tier, cap)
 }
 
@@ -298,8 +371,13 @@ export function tierAt(board: Board, id: string): number | undefined {
   return cell && effectiveTier(state, cell)
 }
 
-function effectiveTier(state: State, cell: Cell, depth = 0): number {
-  return Math.max(cell.tier, ruleTier(state, cell, depth))
+function effectiveTier(
+  state: State,
+  cell: Cell,
+  world: World = 'strict',
+  depth = 0,
+): number {
+  return Math.max(cell.tier, ruleTier(state, cell, world, depth))
 }
 
 export type Anchor = { id: string; label: string }
@@ -352,7 +430,17 @@ export function anchorFor(
             cell.kind === 'path' &&
             (!cell.exits ||
               cell.exits.some((exit) => exitTarget(cell.id, exit) === id))
-          : cell.kind === 'path' || interacts(kind, cell.kind)
+          : cell.kind === 'path' ||
+            (interacts(kind, cell.kind) &&
+              // CONN-7, strict: a further upgrader of a type at its cap may not link.
+              !overCap(
+                {
+                  ...state,
+                  cells: new Map(state.cells).set(id, { id, kind, tier: 1 }),
+                },
+                cell,
+                kind,
+              ))
     if (fits) return { id: cell.id, label: cell.id }
   }
   return undefined
@@ -372,15 +460,19 @@ export function focusOf(pack: Playbook | undefined): Map<string, number> {
 const pathKinds = new Set(['path', 'entrance', 'architect'])
 
 /** Sum of tier × focus over rooms linked to the Foyer. From the 4th copy of a kind, ×0.9 each (Wiki). */
-function templeValue(state: State, focus: Map<string, number>): number {
-  const reach = reachable(state)
+function templeValue(
+  state: State,
+  focus: Map<string, number>,
+  world: World = 'strict',
+): number {
+  const reach = reachable(state, world)
   const byKind = new Map<string, number[]>()
   for (const cell of state.cells.values()) {
     if (!reach.has(cell.id) || pathKinds.has(cell.kind)) continue
     if (notFromCards.has(cell.kind)) continue
     byKind.set(cell.kind, [
       ...(byKind.get(cell.kind) ?? []),
-      effectiveTier(state, cell),
+      effectiveTier(state, cell, world),
     ])
   }
   let total = 0
@@ -423,9 +515,16 @@ export type Move = Candidate & {
   tier: number
   gain: number
   changes: string[]
+  /** Changes only the contested rules would bring (lenient world), not counted in gain. */
+  possible: string[]
 }
 
-function place(state: State, card: string, id: string): State {
+function place(
+  state: State,
+  card: string,
+  id: string,
+  world: World = 'strict',
+): State {
   const kind = roomKind(card)
   const cells = new Map(state.cells)
   const added: Cell = {
@@ -439,9 +538,10 @@ function place(state: State, card: string, id: string): State {
     const rule = conversions.find(
       ({ from, by }) =>
         cell.kind === from &&
-        // CONV-4 (Wiki, untested): a Garrison already linked to the conflicting room
-        // (Commander for Spymaster, Armoury for Synthflesh Lab) does not convert.
+        // CONV-4 (Wiki, C): a Garrison already linked to the conflicting room (Commander for
+        // Spymaster, Armoury for Synthflesh Lab) may not convert. Strict: it does not.
         !(
+          world === 'strict' &&
           from === 'garrison' &&
           adjacentKinds({ ...state, cells }, cell.id).some(
             (next) => next.kind === conversionBlockers[by],
@@ -459,27 +559,32 @@ function place(state: State, card: string, id: string): State {
       })
   }
   // Work out the new room's tier, then return a fresh map: power results are cached per map.
-  const tier = ruleTier({ ...state, cells }, cells.get(id)!)
+  const tier = ruleTier({ ...state, cells }, cells.get(id)!, world)
   const done = new Map(cells)
   done.set(id, { ...cells.get(id)!, tier })
   return { ...state, cells: done }
 }
 
-function describe(before: State, after: State, id: string): string[] {
+function describe(
+  before: State,
+  after: State,
+  id: string,
+  world: World = 'strict',
+): string[] {
   const changes: string[] = []
   for (const cell of after.cells.values()) {
     const old = before.cells.get(cell.id)
     if (cell.id === id) {
       // Cards are tier 1; neighbours may raise the new room at once.
-      const tier = effectiveTier(after, cell)
+      const tier = effectiveTier(after, cell, world)
       changes.push(tier > 1 ? `新房间 1→${tier} 階` : '新房间 1 階')
       continue
     }
     if (!old) continue
     if (old.kind !== cell.kind)
       changes.push(`${cell.id} 转为${kindLabel(cell.kind)}`)
-    const from = effectiveTier(before, old)
-    const to = effectiveTier(after, cell)
+    const from = effectiveTier(before, old, world)
+    const to = effectiveTier(after, cell, world)
     if (to !== from)
       changes.push(`${cell.id} ${kindLabel(old.kind)} ${from}→${to} 階`)
   }
@@ -525,12 +630,19 @@ export function bestMoves(
         if (best && gain <= best.gain) continue
         const changes = describe(state, after, cell)
         if (opened > 0) changes.push(`多出 ${opened} 个可摆位置`)
+        const possible = describe(
+          state,
+          place(state, card, cell, 'lenient'),
+          cell,
+          'lenient',
+        ).filter((change) => !changes.includes(change))
         best = {
           card,
           cell,
           anchor: anchor.id,
           gain,
           changes,
+          possible,
           tier: effectiveTier(after, after.cells.get(cell)!),
           score: gain,
           evidence: 'candidate',
@@ -538,7 +650,11 @@ export function bestMoves(
           timestamp: '规则推演',
           ruleId: 'engine-score',
           stage: 'plan',
-          reason: `价值 ${gain >= 0 ? '+' : ''}${gain.toFixed(1)}：${changes.join('；') || '无变化'}`,
+          reason:
+            `价值 ${gain >= 0 ? '+' : ''}${gain.toFixed(1)}：${changes.join('；') || '无变化'}` +
+            (possible.length
+              ? `。可能另有（有争议的规则，不计分）：${possible.join('；')}`
+              : ''),
         }
       }
     if (best) moves.push(best)
