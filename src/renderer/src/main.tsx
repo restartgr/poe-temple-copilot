@@ -368,7 +368,7 @@ function App({
             游戏版本{' '}
             <input
               value={board.version}
-              placeholder="例如 0.5.5h"
+              placeholder="例如 1.0（字母后缀忽略）"
               readOnly={!!roundVersion}
               onChange={(event) => patch({ version: event.target.value })}
               onBlur={() => {

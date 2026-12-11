@@ -138,12 +138,12 @@ it('suppresses out-of-bounds, occupied and stale placement suggestions', () => {
   expect(advise({ ...board, size: 5 }, [pack])).toEqual([])
 })
 
-it('recognizes lettered patches without inheriting advice from the base version', () => {
-  expect(advise({ ...board, version: '0.5.5h' }, [pack])).toEqual([])
+it('treats a lettered hotfix as its base version', () => {
+  expect(advise({ ...board, version: ' v0.5.5H ' }, [pack])).toEqual(
+    advise(board, [pack]),
+  )
   const hotfix = { ...pack, rules: [{ ...rule, version: '0.5.5h' }] }
-  expect(
-    advise({ ...board, version: ' v0.5.5H ' }, [parsePlaybook(hotfix)]),
-  ).toHaveLength(1)
+  expect(advise(board, [parsePlaybook(hotfix)])).toHaveLength(1)
 })
 
 it('requires each card copy in a pattern and respects a reserved target', () => {

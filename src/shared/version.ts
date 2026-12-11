@@ -1,12 +1,11 @@
-// GGG uses both numeric versions and lettered patches such as 0.5.5h.
+// GGG ships lettered hotfixes such as 0.5.5h or 1.0.0b. The letter is accepted but ignored,
+// so 1.0, 1.0.0 and 1.0.0b are the same version. Numbered patches such as 1.0.1 stay distinct.
 export function normalizeVersion(value: string): string {
-  const match =
-    /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?([a-z]+)?$/i.exec(
-      value.trim(),
-    )
+  const match = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?[a-z]*$/i.exec(
+    value.trim(),
+  )
   if (!match) return ''
-  const [, major, minor, patch, suffix] = match
-  if (suffix) return `${major}.${minor}.${patch ?? '0'}${suffix.toLowerCase()}`
+  const [, major, minor, patch] = match
   return patch && patch !== '0'
     ? `${major}.${minor}.${patch}`
     : `${major}.${minor}`

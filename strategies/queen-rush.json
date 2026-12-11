@@ -1,7 +1,7 @@
 {
   "id": "queen-rush",
   "version": "0.0.2-candidate",
-  "candidateVersions": ["0.5.5", "0.5.5h", "1.0"],
+  "candidateVersions": ["0.5.5", "1.0"],
   "queen": {
     "sourceVersion": "0.5.5",
     "source": "https://www.youtube.com/watch?v=en1IMZvMJAg",
