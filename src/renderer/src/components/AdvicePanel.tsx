@@ -1,5 +1,6 @@
 import type { Recommendation } from '../../../advisor'
 import type { Candidate } from '../../../advisor/placements'
+import type { TurnPlan } from '../../../advisor/turn'
 import type {
   Playbook,
   RecordedPlacement,
@@ -15,6 +16,7 @@ function label({ card, cell, anchor }: RecordedPlacement) {
 export function AdvicePanel({
   recommendations,
   candidates,
+  turnPlan,
   onPick,
   canPlace,
   guide,
@@ -26,6 +28,7 @@ export function AdvicePanel({
 }: {
   recommendations: Recommendation[]
   candidates: Candidate[]
+  turnPlan?: TurnPlan
   onPick: (placement: RecordedPlacement) => void
   canPlace: boolean
   guide?: Playbook['hydra'] | Playbook['snake']
@@ -101,6 +104,38 @@ export function AdvicePanel({
                 <p>优先检查上一轮已记录不穩定的单连接末端。</p>
               )}
             </>
+          )}
+          {canPlace && turnPlan && (
+            <section aria-label="本轮计划">
+              <h3>本轮计划</h3>
+              {turnPlan.steps.length ? (
+                <ol>
+                  {turnPlan.steps.map((step, index) => (
+                    <li key={JSON.stringify([step.anchor, step.cell])}>
+                      <button
+                        disabled={index > 0}
+                        title={step.reason}
+                        onClick={() => onPick(step)}
+                      >
+                        {label(step)}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p>手上的牌都接不上当前攻略。</p>
+              )}
+              {!!turnPlan.unused.length && (
+                <p>
+                  本轮攻略用不上：{turnPlan.unused.join('、')}
+                  。可在上方勾选跳过；放不放、放哪里以游戏要求为准。
+                </p>
+              )}
+              <p className="hint">
+                顺序由工具按攻略链逐张推演得出，不是视频原话。先摆第 1
+                步，确认后计划会按新棋盘重算。
+              </p>
+            </section>
           )}
           {canPlace &&
             (candidates.length ? (

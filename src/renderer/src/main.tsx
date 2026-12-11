@@ -10,7 +10,8 @@ import { advise } from '../../advisor'
 import { hydra } from '../../advisor/hydra'
 import { snake } from '../../advisor/snake'
 import { queenEntrance, queenGate, queenRoute } from '../../advisor/queen'
-import { placementLabel } from '../../advisor/placements'
+import { placementLabel, type Candidate } from '../../advisor/placements'
+import { planTurn } from '../../advisor/turn'
 import type { TempleApi } from '../../shared/ipc'
 import {
   initial,
@@ -121,20 +122,26 @@ function App({
       ? queenRoute(playable, pack, { canPlace, accessCells })
       : undefined
   const recommendations = advise(playable, packs, canPlace)
-  const candidates =
+  const lastRound = session.history
+    .filter(
+      (round) =>
+        round.afterCollapse && round.before.strategy === board.strategy,
+    )
+    .at(-1)
+  const nextCandidates = (next: Board, last?: Candidate) =>
     canPlace && pack?.snake
       ? snake(
-          playable,
+          next,
           pack,
-          selectedPlacement?.anchor ?? selected,
-          session.history
-            .filter(
-              (round) =>
-                round.afterCollapse && round.before.strategy === board.strategy,
-            )
-            .at(-1),
+          last?.cell ?? selectedPlacement?.anchor ?? selected,
+          lastRound,
         )
-      : hydra(playable, packs, canPlace)
+      : hydra(next, packs, canPlace)
+  const candidates = nextCandidates(playable)
+  const turnPlan =
+    canPlace && (pack?.hydra || pack?.snake)
+      ? planTurn(playable, nextCandidates)
+      : undefined
   const guide = pack?.hydra ?? pack?.snake
   const activePlacements = [
     ...recommendations.flatMap(({ placement }) =>
@@ -539,6 +546,7 @@ function App({
                 <AdvicePanel
                   recommendations={recommendations}
                   candidates={candidates}
+                  turnPlan={turnPlan}
                   onPick={pickCandidate}
                   canPlace={canPlace}
                   guide={guide}
