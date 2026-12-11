@@ -116,17 +116,6 @@ export function mentionsMedallion(text: string, english: string): boolean {
   )
 }
 
-/** The board as the advisors see it: cards the player chose to skip are left out. */
-export function withoutSkippedCards(board: Board): Board {
-  const skipped = new Set((board.skippedCards ?? []).map(roomKind))
-  return skipped.size
-    ? {
-        ...board,
-        cards: board.cards.filter((card) => !skipped.has(roomKind(card))),
-      }
-    : board
-}
-
 /** Whether the player has this medallion, by recorded count or by a free-form note. */
 export function hasMedallion(board: Board, english: string): boolean {
   return (

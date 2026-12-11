@@ -13,8 +13,6 @@ export type Board = {
   reservedCells?: string[]
   /** Medallion counts keyed by PoE2DB English name, e.g. "Puhuarte's Medallion". */
   medallions?: Record<string, number>
-  /** Room cards the player chose not to place this round. Candidates ignore them. */
-  skippedCards?: string[]
 }
 export type SnakeStage = 'outer' | 'inner' | 'maintenance'
 export type QueenProgress = {

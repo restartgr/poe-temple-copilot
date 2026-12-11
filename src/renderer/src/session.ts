@@ -82,7 +82,6 @@ export function sessionReducer(session: Session, action: Action): Session {
           ? {
               ...session.board,
               cards: [],
-              skippedCards: undefined,
               ...(session.board.queen && {
                 queen: { ...session.board.queen, accessDone: undefined },
               }),

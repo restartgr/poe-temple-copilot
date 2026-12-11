@@ -28,7 +28,6 @@ import {
   hasMedallion,
   isCellInBounds,
   roomKind,
-  withoutSkippedCards,
 } from '../../shared/rooms'
 import { medallionCatalog } from '../../shared/poe2db'
 import {
@@ -40,6 +39,7 @@ import { AdvicePanel } from './components/AdvicePanel'
 import { BoardView } from './components/BoardView'
 import { CardsPanel } from './components/CardsPanel'
 import { HistoryPanel, type Replay } from './components/HistoryPanel'
+import { NextStep, type Step } from './components/NextStep'
 import { QueenPanel } from './components/QueenPanel'
 import { RoomEditor } from './components/RoomEditor'
 import { useSessionPersistence } from './persistence'
@@ -109,8 +109,6 @@ function App({
   const { closing, saveError, retrySave } = useSessionPersistence(session)
 
   const board = session.board
-  // Advisors ignore the cards the player chose to skip this round.
-  const playable = withoutSkippedCards(board)
   const room = board.rooms.find(({ id }) => id === selected)
   const active = session.history.find(({ id }) => id === session.activeRoundId)
   const replayBoard =
@@ -121,13 +119,13 @@ function App({
   const canPlace = canMarkRound && !active?.afterPlacement
   const queenPlan =
     pack?.queen && canMarkRound
-      ? queenRoute(playable, pack, { canPlace, accessCells })
+      ? queenRoute(board, pack, { canPlace, accessCells })
       : undefined
-  const recommendations = advise(playable, packs, canPlace)
+  const recommendations = advise(board, packs, canPlace)
   const candidates =
     canPlace && pack?.snake
       ? snake(
-          playable,
+          board,
           pack,
           selectedPlacement?.anchor ?? selected,
           session.history
@@ -137,7 +135,7 @@ function App({
             )
             .at(-1),
         )
-      : hydra(playable, packs, canPlace)
+      : hydra(board, packs, canPlace)
   // Rule-engine plan for the whole hand, for the farming strategies only.
   const planReady =
     canPlace &&
@@ -145,7 +143,7 @@ function App({
     includesVersion(board.version, pack?.candidateVersions) &&
     isSupportedVersion(board.version, pack?.candidateVersions)
   const handPlan = useMemo(
-    () => (planReady ? planHand(withoutSkippedCards(board), pack) : undefined),
+    () => (planReady ? planHand(board, pack) : undefined),
     [planReady, board, pack],
   )
   const guide = pack?.hydra ?? pack?.snake
@@ -346,6 +344,89 @@ function App({
     })
   }
 
+  // The single next action, so the player can follow the tool without reading the panels.
+  function nextStep(): Step {
+    if (!normalizeVersion(board.version))
+      return { stage: '准备', title: '在左上角填游戏版本，例如 1.0' }
+    if (!active && !board.cards.length)
+      return {
+        stage: '本轮开始前',
+        title: '把控制台给的房间牌填进下方「本轮房间牌」',
+        detail: '每行一张，英文、繁中、简中都可以；同一种牌有几张就写几行。',
+      }
+    if (!active)
+      return {
+        stage: '本轮开始前',
+        title: `手上 ${board.cards.length} 张牌，开始本轮`,
+        action: canStart ? { label: '开始本轮', run: startRound } : undefined,
+      }
+    if (!active.afterPlacement) {
+      const step = handPlan?.steps[0]
+      const total = (handPlan?.steps.length ?? 0) + active.placements.length
+      if (step)
+        return {
+          stage: `摆放 第 ${active.placements.length + 1} 步 / 共 ${total} 步`,
+          title: `把「${displayName(step.card)}」摆到 ${step.cell}（棋盘上的 ①）`,
+          detail: `${step.reason}。游戏里这一格不能放时，改用下方房间编辑手动记录实际位置。`,
+          action: {
+            label: '我已在游戏里摆好',
+            run: () =>
+              dispatch({
+                type: 'place',
+                placement: {
+                  cell: step.cell,
+                  card: step.card,
+                  anchor: step.anchor,
+                  source: step.source,
+                  evidence: step.evidence,
+                  timestamp: step.timestamp,
+                  ruleId: step.ruleId,
+                  stage: step.stage,
+                },
+                room: {
+                  id: step.cell,
+                  type: step.card,
+                  tier: step.tier,
+                  locked: false,
+                },
+              }),
+          },
+        }
+      return {
+        stage: '摆放',
+        title: queenPlan
+          ? '按右侧阿茲里短线面板摆放，摆完点下面按钮'
+          : board.cards.length
+            ? `剩下的牌不用摆（${board.cards.map(displayName).join('、')}），去开启神廟`
+            : '牌都摆完了，去开启神廟',
+        action: canMarkRound
+          ? {
+              label: '已开启神廟',
+              run: () => {
+                setSelectedPlacement(undefined)
+                dispatch({ type: 'mark', stage: 'afterPlacement' })
+              },
+            }
+          : undefined,
+      }
+    }
+    return {
+      stage: '打完神廟后',
+      title: '在棋盘上点每个被删除的房间，点「记录房间不穩定」',
+      detail: '删完后点下面按钮结束本轮。没有房间被删除也直接点。',
+      action: canMarkRound
+        ? {
+            label: '本轮结束',
+            run: () => {
+              setSelectedPlacement(undefined)
+              clearAccessCells()
+              dispatch({ type: 'mark', stage: 'afterCollapse' })
+            },
+          }
+        : undefined,
+    }
+  }
+
   return (
     <main inert={closing}>
       <h1>
@@ -478,13 +559,12 @@ function App({
           )}
         </div>
         <div className="panel advice">
+          {!replayBoard && <NextStep step={nextStep()} />}
           {replayBoard && (
             <p>
               <strong>回放中</strong> · 房间牌{' '}
               {replayBoard.cards.map(displayName).join('、') || '无'} · 聖徽{' '}
               {formatMedallions(replayBoard) || '无'}
-              {!!replayBoard.skippedCards?.length &&
-                ` · 跳过 ${replayBoard.skippedCards.map(displayName).join('、')}`}
             </p>
           )}
           {!replayBoard && (

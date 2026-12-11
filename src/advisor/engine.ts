@@ -301,6 +301,8 @@ export const expansionWeight = 0.2
 export const beneficial = 0.5
 
 export type Move = Candidate & {
+  /** The tier the rules give the new room. */
+  tier: number
   gain: number
   changes: string[]
 }
@@ -396,6 +398,7 @@ export function bestMoves(
           anchor: anchor.id,
           gain,
           changes,
+          tier: effectiveTier(after, after.cells.get(cell)!),
           score: gain,
           evidence: 'candidate',
           source: ruleSources.roomUpgrades,

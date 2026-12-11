@@ -1,12 +1,7 @@
 import { useState } from 'react'
 import type { Board } from '../../../shared/model'
 import { medallionCatalog } from '../../../shared/poe2db'
-import {
-  cleanCards,
-  displayName,
-  roomKind,
-  uniqueCardTypes,
-} from '../../../shared/rooms'
+import { cleanCards } from '../../../shared/rooms'
 
 export function CardsPanel({
   board,
@@ -38,34 +33,6 @@ export function CardsPanel({
           onCommitCards()
         }}
       />
-      {!!board.cards.length && (
-        <fieldset className="skips">
-          <legend>本轮不打算摆的牌（候选会忽略）</legend>
-          {uniqueCardTypes(board.cards).map((card) => {
-            const skipped = (board.skippedCards ?? []).some(
-              (item) => roomKind(item) === roomKind(card),
-            )
-            return (
-              <label key={roomKind(card)}>
-                <input
-                  type="checkbox"
-                  checked={skipped}
-                  onChange={() =>
-                    onChange({
-                      skippedCards: skipped
-                        ? (board.skippedCards ?? []).filter(
-                            (item) => roomKind(item) !== roomKind(card),
-                          )
-                        : [...(board.skippedCards ?? []), card],
-                    })
-                  }
-                />
-                跳过 {displayName(card)}
-              </label>
-            )
-          })}
-        </fieldset>
-      )}
       <fieldset className="medallions">
         <legend>持有的聖徽（PoE2DB 名称）</legend>
         {medallionCatalog.map(({ names: [english, zhTW], effect }) => (
