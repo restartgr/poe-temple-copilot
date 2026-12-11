@@ -8,23 +8,27 @@
     "build": "electron-vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "dist:win": "npm run build && electron-builder --win zip --x64"
-  },
-  "dependencies": {
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "dist:win": "npm run build && electron-builder --win zip --x64",
+    "lint": "eslint .",
+    "format:check": "prettier --check src tests strategies/*.json *.json *.ts eslint.config.mjs"
   },
   "devDependencies": {
-    "electron": "^39.0.0",
-    "electron-vite": "^4.0.0",
-    "vite": "^6.0.0",
-    "@vitejs/plugin-react": "^4.4.0",
-    "typescript": "^5.8.0",
+    "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "@types/node": "^22.0.0",
-    "vitest": "^3.0.0",
-    "electron-builder": "^26.0.0"
+    "@vitejs/plugin-react": "^6",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.1",
+    "electron-vite": "^6",
+    "eslint": "^10",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.10.2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.8.0",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8",
+    "vitest": "^5"
   },
   "build": {
     "appId": "io.restartgr.templecopilot",
@@ -39,7 +43,13 @@
     "extraResources": [
       {
         "from": "strategies",
-        "to": "strategies"
+        "to": "strategies",
+        "filter": [
+          "HYDRA.md",
+          "monster-snake.json",
+          "queen-rush.json",
+          "smithy-hydra.json"
+        ]
       }
     ],
     "win": {
@@ -47,5 +57,14 @@
         "zip"
       ]
     }
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
+  },
+  "overrides": {
+    "tar": "^8.1.7"
   }
 }

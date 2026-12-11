@@ -1,4 +1,98 @@
-import {describe,it,expect} from 'vitest'
-import {advise} from '../src/advisor'
-import {initial,type Playbook} from '../src/shared/model'
-describe('evidence gate',()=>{it('abstains with no verified rule',()=>expect(advise(initial.board,[])).toEqual([]));it('rejects old version',()=>{const b=initial.board;const p:Playbook={id:b.strategy,version:'test',rules:[{id:'synthetic',enabled:true,version:'0.4',source:'synthetic',timestamp:'00:01',evidence:'verified',match:b,advice:'test'}]};expect(advise(b,[p])).toEqual([])})})
+import { describe, expect, it } from 'vitest'
+import { advise } from '../src/advisor'
+import {
+  initial,
+  type Board,
+  type Playbook,
+  type Rule,
+} from '../src/shared/model'
+import { parsePlaybook } from '../src/shared/schema'
+
+const board: Board = {
+  ...initial.board,
+  version: '0.5.5',
+  rooms: [
+    { id: '4,4', type: 'Smithy', tier: 2, locked: true },
+    { id: '4,5', type: 'golemworks', tier: 1, locked: false },
+    { id: '1,1', type: 'Unrelated Room', tier: 1, locked: false },
+  ],
+  edges: [['4,5', '4,4']],
+  cards: [' Depot ', ' Smithy\r', ''],
+}
+const rule: Rule = {
+  id: 'synthetic',
+  enabled: true,
+  evidence: 'verified',
+  version: '0.5.5',
+  source: 'synthetic',
+  timestamp: '00:01',
+  match: {
+    mode: 'pattern',
+    anchor: { type: '铁匠', tier: 2, locked: true },
+    rooms: [{ id: '0,1', type: 'Golem Works' }],
+    edges: [['0,0', '0,1']],
+    cards: ['DEPOT'],
+  },
+  advice: 'synthetic advice',
+}
+const pack: Playbook = { id: board.strategy, version: 'test', rules: [rule] }
+
+describe('evidence and version gates', () => {
+  it('abstains with no rule or a candidate-only rule', () => {
+    expect(advise(board, [])).toEqual([])
+    expect(
+      advise(board, [{ ...pack, rules: [{ ...rule, evidence: 'candidate' }] }]),
+    ).toEqual([])
+    expect(
+      advise(board, [{ ...pack, rules: [{ ...rule, timestamp: ' ' }] }]),
+    ).toEqual([])
+  })
+
+  it.each(['0.4', '1.0', ''])(
+    'rejects a matching but unsupported %s',
+    (version) => {
+      expect(
+        advise({ ...board, version }, [
+          { ...pack, rules: [{ ...rule, version }] },
+        ]),
+      ).toEqual([])
+    },
+  )
+
+  it('requires explicit 1.0 support and always blocks 0.4', () => {
+    for (const version of ['1.0', '0.4']) {
+      const stated = {
+        ...pack,
+        supportedVersions: [version],
+        rules: [{ ...rule, version }],
+      }
+      expect(advise({ ...board, version }, [stated])).toHaveLength(
+        version === '1.0' ? 1 : 0,
+      )
+    }
+  })
+
+  it('normalizes whitespace and v prefixes and emits a verified matching rule', () => {
+    expect(
+      advise({ ...board, version: ' v0.5.5 ' }, [parsePlaybook(pack)]),
+    ).toEqual(['synthetic advice [test / synthetic / synthetic @ 00:01]'])
+  })
+
+  it('requires both the local connection and the room card', () => {
+    expect(advise({ ...board, edges: [] }, [pack])).toEqual([])
+    expect(advise({ ...board, cards: ['Smithy'] }, [pack])).toEqual([])
+  })
+
+  it('still reads exact snapshot rules with normalized names', () => {
+    const exact = {
+      ...pack,
+      rules: [
+        { ...rule, match: { ...board, cards: ['depot', 'Smithy', 'Depot'] } },
+      ],
+    }
+    expect(advise(board, [exact])).toHaveLength(1)
+    expect(
+      advise({ ...board, rooms: board.rooms.slice(0, 2) }, [exact]),
+    ).toEqual([])
+  })
+})

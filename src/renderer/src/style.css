@@ -1,1 +1,96 @@
-*{box-sizing:border-box}body{margin:0;background:#15191e;color:#eee;font:14px system-ui}main{padding:20px}h1{margin:0 0 20px}small{font-size:13px;color:#dbb56b}header{display:flex;gap:12px;flex-wrap:wrap}section{display:grid;grid-template-columns:minmax(400px,1fr) 340px;gap:20px}svg{width:100%;max-height:80vh}svg text{fill:#eee;font-size:9px;pointer-events:none}svg g{cursor:pointer}aside{background:#222831;padding:15px;border-radius:8px}input,textarea,button,select{background:#303742;border:1px solid #5b6572;color:#eee;padding:8px;margin:4px;border-radius:5px;max-width:100%}textarea{width:95%;min-height:65px}button{cursor:pointer}button:disabled{opacity:.4;cursor:default}.warn{color:#e8b56a}pre{white-space:pre-wrap;overflow-wrap:anywhere}h2{font-size:16px}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #15191e;
+  color: #eee;
+  font: 14px system-ui;
+}
+main {
+  padding: 20px;
+}
+h1 {
+  margin: 0 0 20px;
+}
+small {
+  font-size: 13px;
+  color: #dbb56b;
+}
+header {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(400px, 1fr) 340px;
+  gap: 20px;
+}
+svg {
+  width: 100%;
+  max-height: 80vh;
+}
+svg text {
+  fill: #eee;
+  font-size: 9px;
+  pointer-events: none;
+}
+svg .editable-cell {
+  cursor: pointer;
+}
+aside {
+  background: #222831;
+  padding: 15px;
+  border-radius: 8px;
+}
+input,
+textarea,
+button,
+select {
+  background: #303742;
+  border: 1px solid #5b6572;
+  color: #eee;
+  padding: 8px;
+  margin: 4px;
+  border-radius: 5px;
+  max-width: 100%;
+}
+textarea {
+  width: 95%;
+  min-height: 65px;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.warn {
+  color: #e8b56a;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+h2 {
+  font-size: 16px;
+}
+
+svg .editable-cell:focus-visible rect {
+  stroke: #e4ba67;
+  stroke-width: 3px;
+}
+button[aria-pressed='true'] {
+  border-color: #e4ba67;
+}
+header p {
+  flex-basis: 100%;
+  margin: 0;
+}
+@media (max-width: 780px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

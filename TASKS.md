@@ -1,11 +1,12 @@
 # Implementation checklist
 - [x] Electron scaffold and manual state editor
 - [x] Local JSON storage and round snapshots
-- [x] Version/evidence gate for exact-match strategy rules
+- [x] Read-only history replay, JSON import/export and round notes
+- [x] Version/evidence gates for local patterns and legacy exact matches
 - [ ] Audit 0.5+ primary guide footage and extract real rules
 - [ ] Verify actual board topology, room catalog and legality
 - [ ] Implement stage-aware dynamic placements and repair rules
-- [ ] Run typecheck/tests/build and Windows game validation
+- [ ] Manual Windows and in-game validation
 - [ ] Windows ZIP CI verification
 - [ ] P1 screenshot/vision and blueprint codec
 - [ ] Private experimental collapse models (out of public repo)
