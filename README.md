@@ -4,7 +4,7 @@ Local-first desktop companion for Path of Exile 2 temple construction. Evidence-
 
 本地神庙搭建助手。公开攻略与代码，私人实战记录及优化不公开。
 
-Status: initial development; not yet validated in-game. See DESIGN.md and RESEARCH.md for scope and evidence gates.
+当前有 Windows x64 试用构建，可录入棋盘、回放历史并试用女王短线。Hydra 和高增益蛇链提供部分摆放候选，PoE2 1.0 实机验收待完成。完成项及剩余工作见 [P0 进度与验收](TASKS.md)。项目范围与证据要求见 [DESIGN.md](DESIGN.md) 和 [RESEARCH.md](RESEARCH.md)。
 
 ## 本地开发
 
