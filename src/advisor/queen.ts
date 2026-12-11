@@ -115,8 +115,8 @@ export function queenRoute(
       .slice(0, 6)
     return status(
       candidates.length
-        ? '摆好觐见厅后，按实机补记它的连边。'
-        : '选中游戏里的觐见厅牌，再在 Copilot 录入控制台高亮的可放格。',
+        ? '摆好皇家通道室后，按实机补记它的连边。'
+        : '选中游戏里的皇家通道室牌，再在 Copilot 录入控制台高亮的可放格。',
       { candidates },
     )
   }
@@ -129,17 +129,15 @@ export function queenRoute(
     if (connected.has(architect.id)) {
       return status(
         access.length
-          ? '建筑师已连通，棋盘也已有觐见厅。准备打女王时切换本轮目标。'
-          : '建筑师已连通。击败后，若控制台给了觐见厅，在手牌录入或按「控制台给了觐见厅」。',
+          ? '建筑师已连通，棋盘也已有皇家通道室。准备打女王时切换本轮目标。'
+          : '建筑师已连通。击败后，若控制台给了皇家通道室，在手牌录入或按「控制台给了皇家通道室」。',
       )
     }
     stage = 'architect'
     goals = neighbors(architect.id)
   } else {
     if (!access.length)
-      return status(
-        '棋盘没有觐见厅。女王房和觐见厅必须在同一轮都接到入口。先走建筑师轮拿牌。',
-      )
+      return status('棋盘没有皇家通道室。先走建筑师轮取得通道室。')
     const reachableAccess = access.find(({ id }) => connected.has(id))
     if (!reachableAccess) {
       stage = 'access'
@@ -152,12 +150,12 @@ export function queenRoute(
         '已走到女王边内格 0,4。请按实机确认这格是否真的接到女王房。',
       )
     } else if (progress.accessDone !== reachableAccess.id) {
-      return status('本轮觐见厅和女王房都已接到入口。先在游戏内完成觐见厅。', {
+      return status('皇家通道室和女王房都已接通。先在游戏内完成皇家通道室。', {
         canConfirmAccess: reachableAccess.id,
       })
     } else {
       return status(
-        '觐见厅已完成。请在游戏内确认女王门已开启；击败后把女王徽章带到宝库入口。',
+        '皇家通道室已完成。请在游戏内确认女王门已开启；击败后把女王徽章带到宝库入口。',
       )
     }
   }
@@ -166,7 +164,7 @@ export function queenRoute(
     return status('本轮已记录摆放完成。结算坍塌后再按新牌面修路。')
   const target = {
     architect: '建筑师',
-    access: '觐见厅',
+    access: '皇家通道室',
     atziri: '女王边内格 0,4',
   }[stage]
   const occupied = new Set(board.rooms.map(({ id }) => id))

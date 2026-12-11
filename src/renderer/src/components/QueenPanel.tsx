@@ -68,8 +68,8 @@ export function QueenPanel({
                 })
               }
             >
-              <option value="architect">打建筑师 / 取觐见厅</option>
-              <option value="atziri">接觐见厅 / 打女王</option>
+              <option value="architect">打建筑师 / 取皇家通道室</option>
+              <option value="atziri">接皇家通道室 / 打女王</option>
             </select>
           </label>
           <label>
@@ -108,18 +108,18 @@ export function QueenPanel({
             !hasAccessCard && (
               <button
                 onClick={() =>
-                  onAction('建筑师已击败，控制台出现觐见厅', {
-                    cards: [...board.cards, '觐见厅'],
+                  onAction('建筑师已击败，控制台出现皇家通道室', {
+                    cards: [...board.cards, '皇家通道室'],
                   })
                 }
               >
-                控制台给了觐见厅
+                控制台给了皇家通道室
               </button>
             )}
           {hasAccessCard && !accessOnBoard && (
             <>
               <button aria-pressed={recording} onClick={onMarkCells}>
-                {recording ? '完成录入高亮格' : '录入觐见厅高亮格'}
+                {recording ? '完成录入高亮格' : '录入皇家通道高亮格'}
               </button>
               {!!accessCells.length && (
                 <button onClick={onClearCells}>
@@ -134,12 +134,12 @@ export function QueenPanel({
           {plan.canConfirmAccess && (
             <button
               onClick={() =>
-                onAction('已在实机完成觐见厅', {
+                onAction('已在实机完成皇家通道室', {
                   queen: { ...progress, accessDone: plan.canConfirmAccess },
                 })
               }
             >
-              实机已完成觐见厅
+              实机已完成皇家通道室
             </button>
           )}
           {!recording &&
