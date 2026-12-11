@@ -29,3 +29,23 @@
 2026-12-11 从 PoE2DB 的 [英文](https://poe2db.tw/us/Atziris_Temple#Rooms)、[繁中](https://poe2db.tw/tw/Atziris_Temple#Rooms)和[简中](https://poe2db.tw/cn/Atziris_Temple#Rooms)房间表取得 29 种房型和 77 个阶名，并按页面里的房间图标逐条对齐三种语言。页面没有标注对应的游戏补丁。旧的别名表中有几项与 PoE2DB 不符，已删除，例如「駐軍」（PoE2DB 繁中为衛兵）、「黃金工坊」（为黃金熔爐）、「建築師密室」（为建築師之室），以及 Corridor、走廊、鑄造師等表外叫法。升级表确认 Golem Works 升级 Smithy、Smithy 升级 Armoury，Depot 是 Armoury 的第 1 阶。这与 Hydra 的 Smithy → Golem Works → Smithy → Depot 顺序一致。
 
 同日从 PoE2DB 补核了聖徽（[繁中](https://poe2db.tw/tw/Atziris_Temple#Medallions)、[英文](https://poe2db.tw/us/Atziris_Temple#Medallions)、[简中](https://poe2db.tw/cn/Atziris_Temple#Medallions)）、[電力](https://poe2db.tw/tw/Power)、[0.5.0 神廟改动](https://poe2db.tw/us/Version_0.5.0)和[阿茲里](https://poe2db.tw/tw/Atziri%2C_the_Red_Queen)页面，研究文档中的相关说法已按这些页面更正：阿茲里的聖徽要带到检查点的阿茲里的密室入口；普希瓦爾聖徽不重骰限制房间；作用于房间的聖徽不能在进行中的神廟里使用。PoE2DB 繁中页面自身有两处不一致：控制台在房间表写作「希波卡多的控制台」，在阿茲里页面写作「賽匹卡托的控制台」，本项目采用房间表写法；Tablets Vault 与 Uniques Vault 的房型都写作「碑牌密庫」，这个名称不用于匹配。
+
+## 截图识别（暂缓）
+
+2026-12-11 决定暂不做截图识别，棋盘继续手动录入。以后重启时从这里开始。
+
+GGG [开发者文档](https://www.pathofexile.com/developer/docs)「API Policies and Third-Party Requirements」原文要点：
+
+- 独立运行的桌面程序「While not encouraged, these are permitted」。
+- 读取屏幕、剪贴板或游戏日志的程序须遵守 overlay 规则：「You may only read this information as long as the user is aware of what you are doing with that data.」「Reading from the screen or clipboard may only be performed once per manual key press.」
+- 与游戏或游戏文件交互的程序「strictly against our Terms of Use (sections 7b, 7c, 7i)」，会立即封号。宏也不能由读屏触发。
+
+调研过的开源项目：
+
+- [ex3ma1/atziri-temple-assistant](https://github.com/ex3ma1/atziri-temple-assistant)：浏览器内识别玩家粘贴的神廟截图，不用 OCR 或 OpenCV。按固定视角的格距，用石框模板做 NCC 匹配定位棋盘，每格与房间图标做 NCC 比较，按走廊亮度判断路徑，按固定偏移读取房间牌栏和聖徽栏。阶级和连线不识别。低置信格标橙色供核对，玩家更正后的格保存为额外模板。只在 0.5.5、2000×1125 下标定，测试只用合成图。没有许可证，代码不可复制；图标是取自 PoE2DB 的 GGG 素材。
+- [DUST41337/poe-temple-advisor](https://github.com/DUST41337/poe-temple-advisor)、[IoT-VN/poe2-temple-score](https://github.com/IoT-VN/poe2-temple-score) 等神廟工具只支持手动录入或分享链接导入。
+- [SquirrelRat/IncursionHelper-PoE2](https://github.com/SquirrelRat/IncursionHelper-PoE2) 是 ExileAPI 插件，属于与游戏交互的一类，不参考。
+- [Denzeriko/RuneHelper](https://github.com/Denzeriko/RuneHelper)、[nokranger/poe-price-check](https://github.com/nokranger/poe-price-check) 读的是文字面板，分别用自训练模型和 Windows OCR，对图标为主的神廟帮助不大。
+
+重启时的建议范围：玩家用系统截图后粘贴，不由程序截屏；只识别房型和路徑并生成待确认草稿，阶级、连线和聖徽仍手动录入；图标不进公开仓库，运行时从 PoE2DB 获取或由玩家本地提供；公开测试只用合成图，真实截图只留在本地 `private/` 用于调参。需要先取得 1.0 客户端的实机截图。
+

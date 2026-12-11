@@ -1,7 +1,7 @@
 # 产品设计 / Architecture
 目标：PoE2 0.5+ 实战攻略驱动的神庙搭建教练，而非模拟器或自动操作机器人。排除 0.4 锁蛇策略。成品蓝图只是参考，不证明可维护性。
 P0: Electron + React + TypeScript，手动编辑地图、连接、階級、房间牌与聖徽，攻略阶段匹配、明确推荐或弃权，JSON 历史及回放，Windows ZIP。
-P1: 用户触发截图、图标匹配与 OCR、蓝图导入、可选悬浮窗。先验证 GGG 现行第三方工具规则。禁止游戏内存读取及自动点击。
+P1: 蓝图导入、可选悬浮窗。截图识别（用户触发截图、图标匹配与 OCR）暂缓，棋盘继续手动录入，调研结论和 GGG 规则见 RESEARCH.md「截图识别（暂缓）」。禁止游戏内存读取及自动点击。
 P2/P3 私人研究: 从 before / afterPlacement / afterCollapse 记录分析不穩定假设；比较候选概率模型，按游戏版本分层，保留样本外验证。不得宣称识别到真实服务器公式。实验预测与公开攻略引擎隔离，默认关闭，不得覆盖合法性与证据门槛。
 公开代码与公开攻略放入 Git；本地 data/、private/、logs/、截图、个人优化模型和规则禁止提交。公开 CI 不读取私人数据。私有优化不能通过公共发行包发布。
 架构: renderer -> preload IPC -> main JSON storage; core 与 advisor 为纯 TS。数据在解压目录 data/；策略公开文件与 private/ 分开。无数据库、HTTP 服务、MCP、运行时 LLM。
