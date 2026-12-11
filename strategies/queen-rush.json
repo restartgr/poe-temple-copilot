@@ -1,1 +1,15 @@
-{ "id": "queen-rush", "version": "0.0.1-candidate", "rules": [] }
+{
+  "id": "queen-rush",
+  "version": "0.0.2-candidate",
+  "candidateVersions": ["0.5.5", "1.0"],
+  "queen": {
+    "sourceVersion": "0.5.5",
+    "source": "https://www.youtube.com/watch?v=en1IMZvMJAg",
+    "chapters": {
+      "architect": "07:54",
+      "access": "15:40",
+      "atziri": "19:53"
+    }
+  },
+  "rules": []
+}

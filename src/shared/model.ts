@@ -9,9 +9,16 @@ export type Board = {
   strategy: string
   size: number
   snakeStage?: SnakeStage
+  queen?: QueenProgress
   reservedCells?: string[]
 }
 export type SnakeStage = 'outer' | 'inner' | 'maintenance'
+export type QueenProgress = {
+  goal: 'architect' | 'atziri'
+  foyerLinked?: boolean
+  queenLinked?: boolean
+  accessDone?: string
+}
 export type Snapshot = Pick<
   Board,
   'rooms' | 'edges' | 'cards' | 'badges' | 'size'
@@ -24,9 +31,9 @@ export type RecordedPlacement = Placement & {
   source: string
   timestamp: string
   ruleId?: string
-  stage?: 'extend' | 'outer' | 'repair'
+  stage?: 'extend' | 'outer' | 'repair' | 'architect' | 'access' | 'atziri'
 }
-export const schemaVersion = 2
+export const schemaVersion = 3
 export type Round = {
   id: string
   schemaVersion: typeof schemaVersion
@@ -98,6 +105,11 @@ export type Playbook = {
     timestamp: string
     outer: SnakeCandidateRule & { card: string; anchors: string[] }
     repair: SnakeCandidateRule
+  }
+  queen?: {
+    sourceVersion: string
+    source: string
+    chapters: Record<'architect' | 'access' | 'atziri', string>
   }
   hydra?: {
     sourceVersion: string

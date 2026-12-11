@@ -11,14 +11,22 @@ export function placementIsAvailable(
   board: Board,
   { cell, card, anchor }: Placement,
 ): boolean {
+  const kind = roomKind(card)
+  const special = board.strategy === 'queen-rush' && board.size === 9
+  const anchored =
+    anchor === 'foyer'
+      ? special && cell === '8,4' && kind === 'path'
+      : anchor === 'unlinked'
+        ? special && kind === 'royal access chamber'
+        : isCellInBounds(anchor, board.size) &&
+          adjacent(cell, anchor) &&
+          board.rooms.some(({ id }) => id === anchor)
   return (
+    anchored &&
     isCellInBounds(cell, board.size) &&
-    isCellInBounds(anchor, board.size) &&
-    adjacent(cell, anchor) &&
     !board.reservedCells?.includes(cell) &&
-    board.rooms.some(({ id }) => id === anchor) &&
     !board.rooms.some(({ id }) => id === cell) &&
-    board.cards.some((value) => roomKind(value) === roomKind(card))
+    board.cards.some((value) => roomKind(value) === kind)
   )
 }
 
@@ -32,4 +40,12 @@ export function hasSingleNeighbor(
   return !board.rooms.some(
     (room) => room.id !== anchor && adjacent(cell, room.id),
   )
+}
+
+export function placementLabel({ cell, card, anchor }: Placement): string {
+  const connection =
+    anchor === 'unlinked'
+      ? '摆放后核对连线'
+      : `接 ${anchor === 'foyer' ? '入口' : anchor}`
+  return `${card} → ${cell}（${connection}）`
 }

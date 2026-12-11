@@ -9,6 +9,8 @@ import { createRoot } from 'react-dom/client'
 import { advise } from '../../advisor'
 import { hydra } from '../../advisor/hydra'
 import { snake } from '../../advisor/snake'
+import { queenEntrance, queenGate, queenRoute } from '../../advisor/queen'
+import { placementLabel } from '../../advisor/placements'
 import type { TempleApi } from '../../shared/ipc'
 import {
   initial,
@@ -28,6 +30,7 @@ import { AdvicePanel } from './components/AdvicePanel'
 import { BoardView } from './components/BoardView'
 import { CardsPanel } from './components/CardsPanel'
 import { HistoryPanel, type Replay } from './components/HistoryPanel'
+import { QueenPanel } from './components/QueenPanel'
 import { RoomEditor } from './components/RoomEditor'
 import { useSessionPersistence } from './persistence'
 import {
@@ -79,6 +82,8 @@ function App({
   const [session, dispatch] = useReducer(sessionReducer, loaded)
   const [selected, setSelected] = useState('')
   const [linking, setLinking] = useState(false)
+  const [markingAccess, setMarkingAccess] = useState(false)
+  const [accessCells, setAccessCells] = useState<string[]>([])
   const [selectedPlacement, setSelectedPlacement] =
     useState<RecordedPlacement>()
   const [gridDraft, setGridDraft] = useState(String(loaded.board.size))
@@ -95,6 +100,10 @@ function App({
   const roundVersion = roundSnapshotVersion(active)
   const canMarkRound = !active || roundVersionMatches(active, board)
   const canPlace = canMarkRound && !active?.afterPlacement
+  const queenPlan =
+    pack?.queen && canMarkRound
+      ? queenRoute(board, pack, { canPlace, accessCells })
+      : undefined
   const recommendations = advise(board, packs, canPlace)
   const candidates =
     canPlace && pack?.snake
@@ -116,6 +125,7 @@ function App({
       placement ? [placement] : [],
     ),
     ...candidates,
+    ...(queenPlan?.candidates ?? []),
   ]
   const validVersion =
     !!pack?.rules.some(
@@ -125,7 +135,7 @@ function App({
         normalizeVersion(rule.version) === normalizeVersion(board.version) &&
         isSupportedVersion(board.version, pack.supportedVersions),
     ) ||
-    (!!guide &&
+    (!!(guide || pack?.queen) &&
       includesVersion(board.version, pack?.candidateVersions) &&
       isSupportedVersion(board.version, pack?.candidateVersions))
   const canStart = !!normalizeVersion(board.version)
@@ -147,19 +157,40 @@ function App({
       setSelectedPlacement(undefined)
       setLinking(false)
     }
-    if (size !== board.size)
+    if (size !== board.size) {
+      clearAccessCells()
       patch({
         size,
+        ...(board.queen && { queen: { goal: board.queen.goal } }),
         ...(board.reservedCells && {
           reservedCells: board.reservedCells.filter((id) =>
             isCellInBounds(id, size),
           ),
         }),
       })
+    }
     setEditorMessage('')
   }
 
+  function clearAccessCells() {
+    setMarkingAccess(false)
+    setAccessCells([])
+  }
+
   function selectCell(id: string) {
+    if (markingAccess && pack?.queen) {
+      if (
+        !board.rooms.some((item) => item.id === id) &&
+        !board.reservedCells?.includes(id)
+      ) {
+        setAccessCells((cells) =>
+          cells.includes(id)
+            ? cells.filter((cell) => cell !== id)
+            : [...cells, id],
+        )
+      }
+      return
+    }
     if (linking) {
       setLinking(false)
       if (
@@ -228,12 +259,25 @@ function App({
         },
         room: value,
       })
+      if (anchor === 'unlinked') clearAccessCells()
       setSelectedPlacement(undefined)
       setEditorMessage('')
       return
     }
+    const typeChanged = room && roomKind(room.type) !== roomKind(value.type)
     patch({
       rooms: [...board.rooms.filter(({ id }) => id !== value.id), value],
+      ...(typeChanged &&
+        board.queen && {
+          queen: {
+            ...board.queen,
+            ...(value.id === queenEntrance && { foyerLinked: false }),
+            ...(value.id === queenGate && { queenLinked: false }),
+            ...(value.id === board.queen.accessDone && {
+              accessDone: undefined,
+            }),
+          },
+        }),
       ...(board.reservedCells && {
         reservedCells: board.reservedCells.filter((id) => id !== value.id),
       }),
@@ -252,8 +296,8 @@ function App({
         availableCards: board.cards,
         recommendations: [
           ...recommendations.map(({ text }) => text),
-          ...candidates.map(
-            ({ card, cell }) => `${card} → ${cell}（未实测候选）`,
+          ...[...candidates, ...(queenPlan?.candidates ?? [])].map(
+            (placement) => `${placementLabel(placement)}（未实测候选）`,
           ),
         ],
         actualActions: [],
@@ -302,7 +346,11 @@ function App({
             攻略{' '}
             <select
               value={board.strategy}
-              onChange={(event) => patch({ strategy: event.target.value })}
+              onChange={(event) => {
+                clearAccessCells()
+                setSelectedPlacement(undefined)
+                patch({ strategy: event.target.value })
+              }}
             >
               <option value="smithy-hydra">铁匠 Hydra</option>
               <option value="monster-snake">蛇链</option>
@@ -373,7 +421,13 @@ function App({
               <BoardView
                 board={board}
                 selected={selected}
-                highlighted={new Set(activePlacements.map(({ cell }) => cell))}
+                highlighted={
+                  new Set(
+                    markingAccess
+                      ? accessCells
+                      : activePlacements.map(({ cell }) => cell),
+                  )
+                }
                 onSelect={selectCell}
               />
             </>
@@ -434,28 +488,52 @@ function App({
               )}
               <CardsPanel
                 board={board}
-                onChange={patch}
+                onChange={(change) => {
+                  if (change.cards) clearAccessCells()
+                  patch(change)
+                }}
                 onCommitCards={() => dispatch({ type: 'observeCards' })}
               />
-              <AdvicePanel
-                recommendations={recommendations}
-                candidates={candidates}
-                onPick={pickCandidate}
-                canPlace={canPlace}
-                guide={guide}
-                badges={board.badges}
-                snakeStage={pack?.snake ? board.snakeStage : undefined}
-                onSnakeStage={
-                  pack?.snake
-                    ? (value) => {
-                        setSelectedPlacement(undefined)
-                        patch({ snakeStage: value })
-                      }
-                    : undefined
-                }
-                guideVersions={pack?.candidateVersions}
-                gameVersion={board.version}
-              />
+              {queenPlan && pack ? (
+                <QueenPanel
+                  board={board}
+                  pack={pack}
+                  plan={queenPlan}
+                  recording={markingAccess}
+                  accessCells={accessCells}
+                  onMarkCells={() => {
+                    setLinking(false)
+                    setSelectedPlacement(undefined)
+                    setMarkingAccess(!markingAccess)
+                  }}
+                  onClearCells={clearAccessCells}
+                  onPick={pickCandidate}
+                  onPatch={patch}
+                  onAction={(label, change) =>
+                    dispatch({ type: 'queenAction', label, patch: change })
+                  }
+                />
+              ) : (
+                <AdvicePanel
+                  recommendations={recommendations}
+                  candidates={candidates}
+                  onPick={pickCandidate}
+                  canPlace={canPlace}
+                  guide={guide}
+                  badges={board.badges}
+                  snakeStage={pack?.snake ? board.snakeStage : undefined}
+                  onSnakeStage={
+                    pack?.snake
+                      ? (value) => {
+                          setSelectedPlacement(undefined)
+                          patch({ snakeStage: value })
+                        }
+                      : undefined
+                  }
+                  guideVersions={pack?.candidateVersions}
+                  gameVersion={board.version}
+                />
+              )}
             </>
           )}
           {replayBoard && (
@@ -469,6 +547,7 @@ function App({
             active={active}
             replay={replay}
             onReplay={(value) => {
+              if (value) clearAccessCells()
               setLinking(false)
               setReplay(value)
             }}
@@ -477,6 +556,7 @@ function App({
             canMark={canMarkRound}
             onMark={(stage) => {
               setSelectedPlacement(undefined)
+              if (stage === 'afterCollapse') clearAccessCells()
               dispatch({ type: 'mark', stage })
             }}
             onDraft={(id, note) => dispatch({ type: 'draft', id, note })}
