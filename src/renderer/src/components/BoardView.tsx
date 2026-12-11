@@ -1,7 +1,7 @@
 import type { Board } from '../../../shared/model'
 import { cardExits, displayName } from '../../../shared/rooms'
 import { exitVectors } from './PathIcon'
-import { roomColor } from './RoomIcon'
+import { gameIconUrl, roomColor } from './RoomIcon'
 
 function position(id: string) {
   const [row, col] = id.split(',').map(Number)
@@ -54,6 +54,7 @@ export function BoardView({
                 : undefined
             }
           >
+            {room && <title>{displayName(room.type)}</title>}
             <rect
               x={x - 18}
               y={y - 18}
@@ -90,16 +91,28 @@ export function BoardView({
                   />
                 )
               })}
-            <text x={x} y={y} textAnchor="middle">
-              {room
-                ? displayName(room.type)
-                    .replace(/[↗↘↙↖]/g, '')
-                    .trim()
-                    .slice(0, 4)
-                : reserved
-                  ? '保留'
-                  : id}
-            </text>
+            {room && gameIconUrl(room.type) && (
+              <image
+                href={gameIconUrl(room.type)}
+                x={x - 13}
+                y={y - 21}
+                width="26"
+                height="26"
+                pointerEvents="none"
+              />
+            )}
+            {!(room && gameIconUrl(room.type)) && (
+              <text x={x} y={y} textAnchor="middle">
+                {room
+                  ? displayName(room.type)
+                      .replace(/[↗↘↙↖]/g, '')
+                      .trim()
+                      .slice(0, 4)
+                  : reserved
+                    ? '保留'
+                    : id}
+              </text>
+            )}
             {marks?.has(id) && !room && (
               <>
                 <circle cx={x} cy={y + 11} r="7" className="step-mark" />
@@ -114,7 +127,12 @@ export function BoardView({
               </>
             )}
             {room && (
-              <text x={x} y={y + 12} textAnchor="middle">
+              <text
+                x={x}
+                y={gameIconUrl(room.type) ? y + 16 : y + 12}
+                textAnchor="middle"
+                className="tier"
+              >
                 T{room.tier}
                 {room.locked ? ' 保' : ''}
               </text>

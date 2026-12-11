@@ -123,7 +123,6 @@ export function RoomIcon({ type, size = 40 }: { type: string; size?: number }) {
         height={size}
         alt=""
         hidden={loaded !== url}
-        style={{ background: icon ? groups[icon[1]] : undefined }}
         onLoad={() => setLoaded(url)}
       />
     </>

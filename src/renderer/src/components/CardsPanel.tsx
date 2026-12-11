@@ -85,8 +85,10 @@ export function CardsPanel({
               key={`${card}-${index}`}
               className={`card-chip${hint?.order === 0 ? ' first' : ''}`}
             >
-              {roomKind(card) === 'path' && (
+              {roomKind(card) === 'path' ? (
                 <PathIcon exits={exits} size={30} />
+              ) : (
+                <RoomIcon type={card} size={30} />
               )}
               <span>
                 {displayName(card)
