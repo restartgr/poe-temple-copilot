@@ -114,7 +114,7 @@ describe('rule engine', () => {
       undefined,
     )
     expect(move.cell).toBe('7,2')
-    expect(move.reason).toContain('新房间 2 階')
+    expect(move.reason).toContain('新房间 1→2 階')
   })
 
   it('points Quipolatl at a focused room below the cap', () => {
@@ -177,13 +177,26 @@ describe('rule engine', () => {
       expect(anchorFor(two, 'Smithy', '6,2')).toBeUndefined()
     })
 
-    it('links a Generator to a Path only when the link is recorded (CONN-3)', () => {
+    it('links a Generator to a Path only through a known exit or a recorded link (CONN-3)', () => {
       const b = board([...spine, room('7,3', 'Generator')], ['Thaumaturge'])
       expect(anchorFor(b, 'Generator', '6,4')).toBeDefined()
       expect(anchorFor(b, 'Thaumaturge', '7,2')).toBeUndefined()
       expect(
         anchorFor({ ...b, edges: [['7,4', '7,3']] }, 'Thaumaturge', '7,2'),
       ).toEqual({ id: '7,3', label: '7,3' })
+      // A Path at 7,4 with an exit facing west (↖) to the Generator.
+      const faced = board(
+        [
+          room('8,4', 'Path'),
+          room('7,4', 'Path ↗↙↖'),
+          room('7,3', 'Generator'),
+        ],
+        ['Thaumaturge'],
+      )
+      expect(anchorFor(faced, 'Thaumaturge', '7,2')).toEqual({
+        id: '7,3',
+        label: '7,3',
+      })
     })
   })
 })

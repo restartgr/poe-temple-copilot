@@ -1,65 +1,191 @@
 import { useState } from 'react'
 import type { Board } from '../../../shared/model'
-import { medallionCatalog } from '../../../shared/poe2db'
-import { cleanCards, roomKind, uniqueCardTypes } from '../../../shared/rooms'
+import { medallionCatalog, roomCatalog } from '../../../shared/poe2db'
+import {
+  cardExits,
+  cardKinds,
+  displayName,
+  maxCards,
+  pathCard,
+  pathShapes,
+  roomKind,
+  sameCard,
+  type Exit,
+} from '../../../shared/rooms'
+import { PathIcon } from './PathIcon'
+import { RoomIcon } from './RoomIcon'
+
+/** Room types that come as ordinary Room Cards (not conversions, fixed or restricted rooms). */
+const cardRooms = cardKinds.flatMap(
+  (kind) => roomCatalog.find((room) => room.kind === kind) ?? [],
+)
+
+function shapeName(exits: readonly Exit[]): string {
+  if (exits.length === 4) return '十字'
+  if (exits.length === 3) return 'T 字'
+  const straight =
+    (exits.includes('↗') && exits.includes('↙')) ||
+    (exits.includes('↘') && exits.includes('↖'))
+  return straight ? '直线' : '拐角'
+}
 
 export function CardsPanel({
   board,
+  plan,
   onChange,
   onCommitCards,
 }: {
   board: Board
+  /** Planned placements, in order. Shown on the matching cards. */
+  plan?: readonly { card: string; cell: string }[]
   onChange: (patch: Partial<Board>) => void
   onCommitCards: () => void
 }) {
-  const cardsText = board.cards.join('\n')
-  const [draft, setDraft] = useState(cardsText)
-  const displayed =
-    cleanCards(draft.split(/\r?\n/)).join('\n') === cardsText
-      ? draft
-      : cardsText
+  const [picker, setPicker] = useState<'path' | 'room'>()
+  const [query, setQuery] = useState('')
+
+  const full = board.cards.length >= maxCards
+  function setCards(cards: string[]) {
+    // The console never offers more than six cards; close the picker once the hand is full.
+    if (cards.length > maxCards) return
+    if (cards.length === maxCards) setPicker(undefined)
+    onChange({ cards })
+    onCommitCards()
+  }
+
+  // Match each planned step to one card in the hand.
+  const hints = new Map<number, { cell: string; order: number }>()
+  plan?.forEach(({ card, cell }, order) => {
+    const index = board.cards.findIndex(
+      (value, i) => !hints.has(i) && sameCard(value, card),
+    )
+    if (index >= 0) hints.set(index, { cell, order })
+  })
+
+  const rooms = cardRooms.filter(({ type, tiers }) =>
+    [...type, ...tiers.flatMap(({ names }) => names)].some((name) =>
+      name.toLowerCase().includes(query.trim().toLowerCase()),
+    ),
+  )
+
   return (
     <>
-      <h2>本轮房间牌</h2>
-      <textarea
-        aria-label="本轮房间牌，每行一张"
-        value={displayed}
-        onChange={(event) => {
-          setDraft(event.target.value)
-          onChange({ cards: cleanCards(event.target.value.split(/\r?\n/)) })
-        }}
-        onBlur={() => {
-          setDraft(board.cards.join('\n'))
-          onCommitCards()
-        }}
-      />
-      {!!board.cards.length && (
-        <fieldset className="skips">
-          <legend>本轮不打算摆的牌（候选会忽略）</legend>
-          {uniqueCardTypes(board.cards).map((card) => {
-            const skipped = (board.skippedCards ?? []).some(
-              (item) => roomKind(item) === roomKind(card),
-            )
-            return (
-              <label key={roomKind(card)}>
-                <input
-                  type="checkbox"
-                  checked={skipped}
-                  onChange={() =>
-                    onChange({
-                      skippedCards: skipped
-                        ? (board.skippedCards ?? []).filter(
-                            (item) => roomKind(item) !== roomKind(card),
-                          )
-                        : [...(board.skippedCards ?? []), card],
-                    })
-                  }
-                />
-                跳过 {card}
-              </label>
-            )
-          })}
-        </fieldset>
+      <h2>
+        本轮房间牌{' '}
+        <span className="hint">
+          {board.cards.length}/{maxCards} 张
+        </span>
+      </h2>
+      <div className="hand">
+        {board.cards.map((card, index) => {
+          const hint = hints.get(index)
+          const exits = cardExits(card)
+          return (
+            <div
+              key={`${card}-${index}`}
+              className={`card-chip${hint?.order === 0 ? ' first' : ''}`}
+            >
+              {roomKind(card) === 'path' ? (
+                <PathIcon exits={exits} size={30} />
+              ) : (
+                <RoomIcon type={card} size={30} />
+              )}
+              <span>
+                {displayName(card)
+                  .replace(/[↗↘↙↖]/g, '')
+                  .trim()}
+                <small className="card-hint">
+                  {hint
+                    ? `${hint.order === 0 ? '★ ' : ''}第 ${hint.order + 1} 步 → ${hint.cell}`
+                    : plan
+                      ? '不用摆'
+                      : ''}
+                </small>
+              </span>
+              <button
+                aria-label={`移除 ${displayName(card)}`}
+                onClick={() =>
+                  setCards(board.cards.filter((_, i) => i !== index))
+                }
+              >
+                ×
+              </button>
+            </div>
+          )
+        })}
+        {!full && (
+          <button className="card-chip add" onClick={() => setPicker('path')}>
+            + 添加
+          </button>
+        )}
+      </div>
+      {picker && (
+        <div className="picker" role="dialog" aria-label="选择房间牌">
+          <div className="tabs">
+            <button
+              aria-pressed={picker === 'path'}
+              onClick={() => setPicker('path')}
+            >
+              路徑
+            </button>
+            <button
+              aria-pressed={picker === 'room'}
+              onClick={() => setPicker('room')}
+            >
+              房间
+            </button>
+            <button onClick={() => setPicker(undefined)}>完成</button>
+          </div>
+          {picker === 'path' ? (
+            <>
+              <p className="hint">
+                照游戏里牌面的开口选。路徑不能旋转，方向与棋盘相同：↗
+                朝阿茲里，↙ 朝門廳。
+              </p>
+              <div className="shapes">
+                {pathShapes.map((exits) => (
+                  <button
+                    key={exits.join('')}
+                    aria-label={`路徑 ${shapeName(exits)} ${exits.join('')}`}
+                    onClick={() => setCards([...board.cards, pathCard(exits)])}
+                  >
+                    <PathIcon exits={exits} size={44} />
+                    <small>
+                      {shapeName(exits)} {exits.join('')}
+                    </small>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="hint">
+                牌面写的是 1
+                階名称，上面一行就是牌面的字。密庫、皇家通道室等限制房不是普通牌，摆出后在房间编辑里记录。
+              </p>
+              <input
+                aria-label="搜索房间"
+                placeholder="搜索房名，中英文都可以"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              <div className="shapes rooms">
+                {rooms.map(({ kind, type, tiers }) => (
+                  <button
+                    key={kind}
+                    aria-label={`添加 ${displayName(type[0])}`}
+                    title={type[0]}
+                    onClick={() => setCards([...board.cards, type[0]])}
+                  >
+                    <RoomIcon type={type[0]} size={44} />
+                    <small>{tiers[0].names[1]}</small>
+                    <small className="hint">{type[1]}</small>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
       )}
       <fieldset className="medallions">
         <legend>持有的聖徽（PoE2DB 名称）</legend>

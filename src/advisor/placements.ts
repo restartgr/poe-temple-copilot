@@ -1,5 +1,10 @@
 import type { Board, Placement, RecordedPlacement } from '../shared/model'
-import { adjacent, isCellInBounds, roomKind } from '../shared/rooms'
+import {
+  adjacent,
+  displayName,
+  isCellInBounds,
+  roomKind,
+} from '../shared/rooms'
 
 export function foyerCell(size: number): string {
   return `${size - 1},${Math.floor(size / 2)}`
@@ -51,5 +56,5 @@ export function placementLabel({ cell, card, anchor }: Placement): string {
     anchor === 'unlinked'
       ? '摆放后核对连线'
       : `接 ${anchor === 'foyer' ? '門廳' : anchor}`
-  return `${card} → ${cell}（${connection}）`
+  return `${displayName(card)} → ${cell}（${connection}）`
 }
