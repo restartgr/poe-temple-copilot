@@ -368,7 +368,9 @@ function describe(before: State, after: State, id: string): string[] {
   for (const cell of after.cells.values()) {
     const old = before.cells.get(cell.id)
     if (cell.id === id) {
-      changes.push(`新房间 ${effectiveTier(after, cell)} 階`)
+      // Cards are tier 1; neighbours may raise the new room at once.
+      const tier = effectiveTier(after, cell)
+      changes.push(tier > 1 ? `新房间 1→${tier} 階` : '新房间 1 階')
       continue
     }
     if (!old) continue

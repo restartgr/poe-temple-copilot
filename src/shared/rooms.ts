@@ -112,6 +112,31 @@ export function roomKind(value: string): string {
   return catalogRoom(value)?.kind ?? normalizeName(value)
 }
 
+/**
+ * The console offers six Room Cards a round. Ordinary cards are Paths or one of these rooms,
+ * and the card shows the room's tier 1 name. Conversion results, the Architect's and
+ * Atziri's chambers are never cards; restricted rewards come from a separate pool.
+ * Source: 0.5.5 PoE2 Wiki via ex3ma1/atziri-temple-assistant docs/knowledge-audit.md
+ * (CARD-1, CARD-3, CARD-5), not yet checked in 1.0.
+ */
+export const maxCards = 6
+export const cardKinds: readonly string[] = [
+  'garrison',
+  'commander',
+  'armoury',
+  'smithy',
+  'generator',
+  'spymaster',
+  'synthflesh lab',
+  'flesh surgeon',
+  'alchemy lab',
+  'thaumaturge',
+  'golem works',
+  'corruption chamber',
+  'sacrificial chamber',
+  'treasure vault',
+]
+
 export function cleanCards(values: string[]): string[] {
   return values
     .map((value) => value.trim().replace(/\s+/g, ' '))

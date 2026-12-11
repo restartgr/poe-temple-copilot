@@ -3,6 +3,8 @@ import { anchorFor, bestMoves } from '../src/advisor/engine'
 import { initial, type Board, type Room } from '../src/shared/model'
 import {
   cardExits,
+  cardKinds,
+  maxCards,
   cleanCards,
   displayName,
   pathCard,
@@ -90,5 +92,28 @@ describe('path placement', () => {
     const cards = new Set(moves.map(({ card }) => card))
     expect(cards.has('Path ↗↙')).toBe(true)
     expect(cards.has('Path ↘↖')).toBe(true)
+  })
+})
+
+describe('room cards', () => {
+  it('lists only ordinary rooms, six at most', () => {
+    expect(maxCards).toBe(6)
+    for (const kind of [
+      'legion barracks',
+      'transcendent barracks',
+      'architect',
+      "atziri's chamber",
+      'royal access chamber',
+      'currency vault',
+      'path',
+    ])
+      expect(cardKinds).not.toContain(kind)
+    expect(cardKinds).toContain('smithy')
+    expect(cardKinds).toHaveLength(14)
+  })
+
+  it('never plans a restricted room from the hand', () => {
+    const b = board([room('8,4', 'Path ↗↙')], ['Currency Vault'])
+    expect(bestMoves(b, undefined)).toEqual([])
   })
 })

@@ -3,7 +3,9 @@ import type { Board } from '../../../shared/model'
 import { medallionCatalog, roomCatalog } from '../../../shared/poe2db'
 import {
   cardExits,
+  cardKinds,
   displayName,
+  maxCards,
   pathCard,
   pathShapes,
   roomKind,
@@ -14,9 +16,8 @@ import { PathIcon } from './PathIcon'
 import { RoomIcon } from './RoomIcon'
 
 /** Room types that come as ordinary Room Cards (not conversions, fixed or restricted rooms). */
-// Path has its own tab; the Foyer and Atziri's chamber are fixed parts of the board.
-const cardRooms = roomCatalog.filter(
-  ({ kind }) => !['path', 'entrance', "atziri's chamber"].includes(kind),
+const cardRooms = cardKinds.flatMap(
+  (kind) => roomCatalog.find((room) => room.kind === kind) ?? [],
 )
 
 function shapeName(exits: readonly Exit[]): string {
@@ -43,7 +44,11 @@ export function CardsPanel({
   const [picker, setPicker] = useState<'path' | 'room'>()
   const [query, setQuery] = useState('')
 
+  const full = board.cards.length >= maxCards
   function setCards(cards: string[]) {
+    // The console never offers more than six cards; close the picker once the hand is full.
+    if (cards.length > maxCards) return
+    if (cards.length === maxCards) setPicker(undefined)
     onChange({ cards })
     onCommitCards()
   }
@@ -66,7 +71,10 @@ export function CardsPanel({
   return (
     <>
       <h2>
-        本轮房间牌 <span className="hint">{board.cards.length} 张</span>
+        本轮房间牌{' '}
+        <span className="hint">
+          {board.cards.length}/{maxCards} 张
+        </span>
       </h2>
       <div className="hand">
         {board.cards.map((card, index) => {
@@ -103,9 +111,11 @@ export function CardsPanel({
             </div>
           )
         })}
-        <button className="card-chip add" onClick={() => setPicker('path')}>
-          + 添加
-        </button>
+        {!full && (
+          <button className="card-chip add" onClick={() => setPicker('path')}>
+            + 添加
+          </button>
+        )}
       </div>
       {picker && (
         <div className="picker" role="dialog" aria-label="选择房间牌">
@@ -147,6 +157,10 @@ export function CardsPanel({
             </>
           ) : (
             <>
+              <p className="hint">
+                牌面写的是 1
+                階名称，上面一行就是牌面的字。密庫、皇家通道室等限制房不是普通牌，摆出后在房间编辑里记录。
+              </p>
               <input
                 aria-label="搜索房间"
                 placeholder="搜索房名，中英文都可以"
@@ -154,7 +168,7 @@ export function CardsPanel({
                 onChange={(event) => setQuery(event.target.value)}
               />
               <div className="shapes rooms">
-                {rooms.map(({ kind, type }) => (
+                {rooms.map(({ kind, type, tiers }) => (
                   <button
                     key={kind}
                     aria-label={`添加 ${displayName(type[0])}`}
@@ -162,7 +176,8 @@ export function CardsPanel({
                     onClick={() => setCards([...board.cards, type[0]])}
                   >
                     <RoomIcon type={type[0]} size={44} />
-                    <small>{displayName(type[0])}</small>
+                    <small>{tiers[0].names[1]}</small>
+                    <small className="hint">{type[1]}</small>
                   </button>
                 ))}
               </div>
