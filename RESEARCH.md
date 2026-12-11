@@ -21,6 +21,7 @@
 - [Hax Hydra](strategies/research/hax-hydra.md)
 - [SnooBAE85 高增益蛇链](strategies/research/snoobae85-snake.md)
 - [Spud 阿茲里与鑄造師](strategies/research/spud-temple.md)
+- [规则与攻略审计](strategies/research/knowledge-audit.md)：按 ex3ma1 的 A–D 规则表逐条对照本项目引擎和三份攻略，列出缺口与实机核验清单
 
 [Temple Solver](https://github.com/superness/poe2templesolver/tree/3472f30)拆分了房型、棋盘、连接检查和 Sulozor 编解码，提交日期 2026-01-07。[Temple Optimizer](https://github.com/akashdeepo/Temple-Optimizer/tree/942a7f5)展示了牌面、聖徽和局部候选的交互，提交日期 2025-12-31。两份仓库均未标注授权许可证，且早于 0.5；本实现仅参考数据边界和交互思路，代码、资产、旧版房间连接及锁蛇规则均未引入。[Sulozor](https://sulozor.github.io/#/atziri-temple)可作成品布局的参照，导入导出列为后续任务。
 
