@@ -1,4 +1,5 @@
 import type { Board } from '../../../shared/model'
+import { displayName } from '../../../shared/rooms'
 
 function position(id: string) {
   const [row, col] = id.split(',').map(Number)
@@ -9,10 +10,18 @@ type Props = {
   board: Board
   selected?: string
   highlighted?: ReadonlySet<string>
+  /** Step numbers of the turn plan, drawn on their cells. */
+  marks?: ReadonlyMap<string, string>
   onSelect?: (id: string) => void
 }
 
-export function BoardView({ board, selected, highlighted, onSelect }: Props) {
+export function BoardView({
+  board,
+  selected,
+  highlighted,
+  marks,
+  onSelect,
+}: Props) {
   return (
     <svg
       viewBox="0 0 600 650"
@@ -29,7 +38,7 @@ export function BoardView({ board, selected, highlighted, onSelect }: Props) {
             key={id}
             className={onSelect ? 'editable-cell' : undefined}
             role={onSelect ? 'button' : undefined}
-            aria-label={`${id} ${room?.type ?? (reserved ? '保留' : '空')}`}
+            aria-label={`${id} ${room ? displayName(room.type) : reserved ? '保留' : '空'}`}
             aria-pressed={onSelect ? id === selected : undefined}
             tabIndex={onSelect ? 0 : undefined}
             onClick={onSelect ? () => onSelect(id) : undefined}
@@ -60,8 +69,25 @@ export function BoardView({ board, selected, highlighted, onSelect }: Props) {
               strokeWidth={id === selected ? 3 : 1}
             />
             <text x={x} y={y} textAnchor="middle">
-              {room ? room.type.slice(0, 5) : reserved ? '保留' : id}
+              {room
+                ? displayName(room.type).slice(0, 4)
+                : reserved
+                  ? '保留'
+                  : id}
             </text>
+            {marks?.has(id) && !room && (
+              <>
+                <circle cx={x} cy={y + 11} r="7" className="step-mark" />
+                <text
+                  x={x}
+                  y={y + 14}
+                  textAnchor="middle"
+                  className="step-text"
+                >
+                  {marks.get(id)}
+                </text>
+              </>
+            )}
             {room && (
               <text x={x} y={y + 12} textAnchor="middle">
                 T{room.tier}

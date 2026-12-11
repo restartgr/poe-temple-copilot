@@ -1,6 +1,6 @@
 import type { Board, Playbook, Room } from '../shared/model'
 import { roomCatalog } from '../shared/poe2db'
-import { isCellInBounds, roomKind } from '../shared/rooms'
+import { displayName, isCellInBounds, roomKind } from '../shared/rooms'
 import {
   adjacentOffsets,
   foyerCell,
@@ -97,15 +97,9 @@ const tierRange = new Map(
   }),
 )
 
-const labels = new Map(
-  roomCatalog.map(({ kind, type }) => [
-    kind,
-    kind === 'path' ? '路徑' : type[1],
-  ]),
-)
 /** PoE2DB zh-TW room type name. */
 export function kindLabel(kind: string): string {
-  return labels.get(kind) ?? kind
+  return displayName(kind)
 }
 
 const neighbors = (id: string) =>

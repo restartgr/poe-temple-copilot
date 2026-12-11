@@ -24,6 +24,7 @@ import {
 } from '../../shared/model'
 import {
   adjacent,
+  displayName,
   hasMedallion,
   isCellInBounds,
   roomKind,
@@ -442,8 +443,8 @@ function App({
           )}
         </header>
       )}
-      <section className="workspace">
-        <div>
+      <section className="top">
+        <div className="board">
           {replayBoard ? (
             <BoardView board={replayBoard} />
           ) : (
@@ -463,72 +464,31 @@ function App({
                       : activePlacements.map(({ cell }) => cell),
                   )
                 }
+                marks={
+                  new Map(
+                    (handPlan?.steps ?? []).map(({ cell }, index) => [
+                      cell,
+                      String(index + 1),
+                    ]),
+                  )
+                }
                 onSelect={selectCell}
               />
             </>
           )}
         </div>
-        <aside>
+        <div className="panel advice">
+          {replayBoard && (
+            <p>
+              <strong>回放中</strong> · 房间牌{' '}
+              {replayBoard.cards.map(displayName).join('、') || '无'} · 聖徽{' '}
+              {formatMedallions(replayBoard) || '无'}
+              {!!replayBoard.skippedCards?.length &&
+                ` · 跳过 ${replayBoard.skippedCards.map(displayName).join('、')}`}
+            </p>
+          )}
           {!replayBoard && (
             <>
-              <RoomEditor
-                key={JSON.stringify([
-                  selected,
-                  selectedPlacement?.card,
-                  selectedPlacement?.anchor,
-                  room?.id,
-                ])}
-                selected={selected}
-                room={room}
-                placement={selectedPlacement}
-                onCancelPlacement={() => setSelectedPlacement(undefined)}
-                linking={linking}
-                canCollapse={!!active?.afterPlacement && canMarkRound}
-                onRecord={recordRoom}
-                onToggleLock={() =>
-                  patch({
-                    rooms: board.rooms.map((item) =>
-                      item === room ? { ...item, locked: !item.locked } : item,
-                    ),
-                  })
-                }
-                onToggleLink={() => {
-                  setLinking(!linking)
-                  setEditorMessage('')
-                }}
-                onRemove={(kind) => {
-                  setLinking(false)
-                  dispatch({ type: 'removeRoom', id: selected, kind })
-                }}
-              />
-              {selected && !room && (
-                <button
-                  aria-pressed={
-                    board.reservedCells?.includes(selected) ?? false
-                  }
-                  onClick={() => {
-                    const reserved = board.reservedCells ?? []
-                    patch({
-                      reservedCells: reserved.includes(selected)
-                        ? reserved.filter((id) => id !== selected)
-                        : [...reserved, selected],
-                    })
-                    setSelectedPlacement(undefined)
-                  }}
-                >
-                  {board.reservedCells?.includes(selected)
-                    ? '取消保留此格'
-                    : '保留此空格'}
-                </button>
-              )}
-              <CardsPanel
-                board={board}
-                onChange={(change) => {
-                  if (change.cards) clearAccessCells()
-                  patch(change)
-                }}
-                onCommitCards={() => dispatch({ type: 'observeCards' })}
-              />
               {queenPlan && pack ? (
                 <QueenPanel
                   board={board}
@@ -577,14 +537,74 @@ function App({
               )}
             </>
           )}
-          {replayBoard && (
-            <p>
-              房间牌 {replayBoard.cards.join('、') || '无'} · 聖徽{' '}
-              {formatMedallions(replayBoard) || '无'}
-              {!!replayBoard.skippedCards?.length &&
-                ` · 跳过 ${replayBoard.skippedCards.join('、')}`}
-            </p>
-          )}
+        </div>
+      </section>
+      <section className="inputs">
+        {!replayBoard && (
+          <div className="panel">
+            <RoomEditor
+              key={JSON.stringify([
+                selected,
+                selectedPlacement?.card,
+                selectedPlacement?.anchor,
+                room?.id,
+              ])}
+              selected={selected}
+              room={room}
+              placement={selectedPlacement}
+              onCancelPlacement={() => setSelectedPlacement(undefined)}
+              linking={linking}
+              canCollapse={!!active?.afterPlacement && canMarkRound}
+              onRecord={recordRoom}
+              onToggleLock={() =>
+                patch({
+                  rooms: board.rooms.map((item) =>
+                    item === room ? { ...item, locked: !item.locked } : item,
+                  ),
+                })
+              }
+              onToggleLink={() => {
+                setLinking(!linking)
+                setEditorMessage('')
+              }}
+              onRemove={(kind) => {
+                setLinking(false)
+                dispatch({ type: 'removeRoom', id: selected, kind })
+              }}
+            />
+            {selected && !room && (
+              <button
+                aria-pressed={board.reservedCells?.includes(selected) ?? false}
+                onClick={() => {
+                  const reserved = board.reservedCells ?? []
+                  patch({
+                    reservedCells: reserved.includes(selected)
+                      ? reserved.filter((id) => id !== selected)
+                      : [...reserved, selected],
+                  })
+                  setSelectedPlacement(undefined)
+                }}
+              >
+                {board.reservedCells?.includes(selected)
+                  ? '取消保留此格'
+                  : '保留此空格'}
+              </button>
+            )}
+          </div>
+        )}
+        {!replayBoard && (
+          <div className="panel">
+            <CardsPanel
+              board={board}
+              onChange={(change) => {
+                if (change.cards) clearAccessCells()
+                patch(change)
+              }}
+              onCommitCards={() => dispatch({ type: 'observeCards' })}
+            />
+          </div>
+        )}
+        <div className="panel">
           <HistoryPanel
             history={session.history}
             active={active}
@@ -610,7 +630,7 @@ function App({
             }}
             onNote={(id, note) => dispatch({ type: 'note', id, note })}
           />
-        </aside>
+        </div>
       </section>
     </main>
   )

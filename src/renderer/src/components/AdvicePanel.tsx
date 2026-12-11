@@ -1,12 +1,7 @@
 import type { Recommendation } from '../../../advisor'
 import type { Candidate } from '../../../advisor/placements'
-import {
-  beneficial,
-  kindLabel,
-  ruleSources,
-  type HandPlan,
-} from '../../../advisor/engine'
-import { roomKind } from '../../../shared/rooms'
+import { beneficial, ruleSources, type HandPlan } from '../../../advisor/engine'
+import { displayName } from '../../../shared/rooms'
 import type {
   Playbook,
   RecordedPlacement,
@@ -16,7 +11,7 @@ import { isGuideVideoUrl } from '../../../shared/links'
 import { includesVersion, normalizeVersion } from '../../../shared/version'
 
 function label({ card, cell, anchor }: RecordedPlacement) {
-  return `${card} → ${cell}（接 ${anchor}）`
+  return `${displayName(card)} → ${cell}（接 ${anchor}）`
 }
 
 export function AdvicePanel({
@@ -70,7 +65,8 @@ export function AdvicePanel({
           <h2>{onSnakeStage ? '高增益蛇链' : 'Hydra'} 攻略候选（未实测）</h2>
           <p>
             {guideVersions?.join('、')}
-            {'chain' in guide && ` · ${guide.chain.join(' → ')}`}
+            {'chain' in guide &&
+              ` · ${guide.chain.map(displayName).join(' → ')}`}
           </p>
           <p>
             录像 {guide.timestamp} ·{' '}
@@ -121,7 +117,7 @@ export function AdvicePanel({
                   {handPlan.steps.map((step, index) => (
                     <li key={JSON.stringify([step.anchor, step.cell])}>
                       <button disabled={index > 0} onClick={() => onPick(step)}>
-                        {kindLabel(roomKind(step.card))} → {step.cell}
+                        {displayName(step.card)} → {step.cell}
                         （接 {step.anchor === 'foyer' ? '門廳' : step.anchor}）
                       </button>
                       <span className="hint"> {step.reason}</span>
@@ -138,9 +134,7 @@ export function AdvicePanel({
               {!!handPlan.kept.length && (
                 <p>
                   本轮可以不摆：
-                  {handPlan.kept
-                    .map((card) => kindLabel(roomKind(card)))
-                    .join('、')}
+                  {handPlan.kept.map(displayName).join('、')}
                   。没用上的牌在开启神廟时会消失；游戏要求至少摆一张时以游戏为准。
                 </p>
               )}

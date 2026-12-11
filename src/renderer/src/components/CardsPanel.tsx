@@ -1,7 +1,12 @@
 import { useState } from 'react'
 import type { Board } from '../../../shared/model'
 import { medallionCatalog } from '../../../shared/poe2db'
-import { cleanCards, roomKind, uniqueCardTypes } from '../../../shared/rooms'
+import {
+  cleanCards,
+  displayName,
+  roomKind,
+  uniqueCardTypes,
+} from '../../../shared/rooms'
 
 export function CardsPanel({
   board,
@@ -55,7 +60,7 @@ export function CardsPanel({
                     })
                   }
                 />
-                跳过 {card}
+                跳过 {displayName(card)}
               </label>
             )
           })}

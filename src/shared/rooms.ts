@@ -39,6 +39,19 @@ export function catalogRoom(value: string): RoomName | undefined {
   return names.get(normalizeName(value))
 }
 
+const zhNames = new Map(
+  roomCatalog.map(({ kind, type, tiers }) => [
+    kind,
+    kind === 'path' ? tiers[0].names[1] : type[1],
+  ]),
+)
+
+/** The PoE2DB zh-TW room type name for any recorded name; unknown names are shown as entered. */
+export function displayName(value: string): string {
+  const room = catalogRoom(value)
+  return room ? (zhNames.get(room.kind) ?? value) : value.trim()
+}
+
 export function roomKind(value: string): string {
   return catalogRoom(value)?.kind ?? normalizeName(value)
 }
