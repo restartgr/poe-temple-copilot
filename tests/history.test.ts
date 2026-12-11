@@ -27,9 +27,12 @@ const round: Round = {
   before: board,
   recommendations: [],
   actualActions: [],
+  actionDraft: '',
+  placements: [],
   roomRemovals: [],
   strategyVersion: 'test',
-  note: '',
+  userFeedback: '',
+  availableCards: [],
 }
 
 describe('round snapshots', () => {
@@ -56,20 +59,22 @@ describe('round snapshots', () => {
       kind: 'manual',
     })
     session = sessionReducer(session, {
-      type: 'mark',
-      stage: 'afterPlacement',
+      type: 'draft',
+      id: round.id,
       note: 'placed',
     })
+    session = sessionReducer(session, { type: 'mark', stage: 'afterPlacement' })
     session = sessionReducer(session, {
       type: 'removeRoom',
       id: syntheticRoom.id,
       kind: 'collapse',
     })
     session = sessionReducer(session, {
-      type: 'mark',
-      stage: 'afterCollapse',
+      type: 'draft',
+      id: round.id,
       note: 'collapsed',
     })
+    session = sessionReducer(session, { type: 'mark', stage: 'afterCollapse' })
     expect(session.activeRoundId).toBeNull()
     expect(session.history[0]).toMatchObject({
       before: { rooms: [syntheticRoom, second] },
@@ -111,4 +116,82 @@ describe('round snapshots', () => {
     expect(validGridSize('9', board)).toBeUndefined()
     expect(validGridSize('11', board)).toBe(11)
   })
+})
+
+it('persists drafts and prevents a live round from silently changing versions', () => {
+  const working = { ...initial, board }
+  let session = sessionReducer(working, { type: 'start', round })
+  session = sessionReducer(session, {
+    type: 'draft',
+    id: round.id,
+    note: 'in progress',
+  })
+  session = sessionReducer(session, {
+    type: 'board',
+    patch: { version: '1.0' },
+  })
+  expect(session.board.version).toBe('0.5.5')
+  expect(
+    parseSession(JSON.parse(JSON.stringify(session))).history[0].actionDraft,
+  ).toBe('in progress')
+  const marked = sessionReducer(session, {
+    type: 'mark',
+    stage: 'afterPlacement',
+  })
+  expect(marked.history[0]).toMatchObject({
+    actionDraft: '',
+    actualActions: ['in progress'],
+  })
+  const legacyMixed = { ...round, afterPlacement: { ...board, version: '1.0' } }
+  expect(
+    parseSession({ ...session, history: [legacyMixed] }).history[0].gameVersion,
+  ).toBeNull()
+})
+
+it('records a confirmed suggested room, edge and source atomically', () => {
+  const working = {
+    ...initial,
+    board: { ...board, cards: ['Workshop', 'Golem Works', 'Depot'] },
+  }
+  const started = sessionReducer(working, {
+    type: 'start',
+    round: { ...round, before: working.board },
+  })
+  const placement = {
+    cell: '10,9',
+    card: 'Golem Works',
+    anchor: '10,10',
+    evidence: 'candidate' as const,
+    source: 'synthetic',
+    timestamp: '00:01',
+  }
+  const action = {
+    type: 'place' as const,
+    placement,
+    room: { ...syntheticRoom, id: '10,9', type: 'Workshop' },
+  }
+  const recorded = sessionReducer(started, action)
+  expect(recorded.board).toMatchObject({
+    rooms: [syntheticRoom, action.room],
+    edges: [['10,10', '10,9']],
+    cards: ['Golem Works', 'Depot'],
+  })
+  expect(recorded.history[0].placements).toEqual([placement])
+  expect(sessionReducer(recorded, action)).toBe(recorded)
+  const placed = sessionReducer(recorded, {
+    type: 'mark',
+    stage: 'afterPlacement',
+  })
+  const done = sessionReducer(placed, { type: 'mark', stage: 'afterCollapse' })
+  expect(done.board.cards).toEqual([])
+  expect(done.history[0].afterCollapse?.cards).toEqual(['Golem Works', 'Depot'])
+})
+
+it('reads schema 1 exports and initializes the new draft and placement fields', () => {
+  const { actionDraft, placements, ...legacyRound } = round
+  const [loaded] = parseHistory({
+    schemaVersion: 1,
+    rounds: [{ ...legacyRound, schemaVersion: 1 }],
+  })
+  expect(loaded).toMatchObject({ schemaVersion, actionDraft, placements })
 })

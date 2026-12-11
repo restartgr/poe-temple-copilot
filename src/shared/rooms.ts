@@ -1,9 +1,45 @@
 const knownRooms = [
-  ['smithy', 'Smithy', '铁匠', '鐵匠', '铁匠铺', '鐵匠鋪'],
-  ['golemworks', 'Golem Works', '魔像工坊'],
-  ['depot', 'Depot', '仓库', '倉庫'],
-  ['architect', 'Architect', '建筑师', '建築師'],
-  ['entrance', 'Entrance', '入口'],
+  [
+    'smithy',
+    'Smithy',
+    '铁匠',
+    '鐵匠',
+    '铁匠铺',
+    '鐵匠鋪',
+    '鑄造師',
+    '铸造师',
+    'Bronzeworks',
+    'Chamber of Iron',
+    'Golden Forge',
+    'Immaculate Forge',
+    '青銅工坊',
+    '青铜工坊',
+    '鋼鍛之室',
+    '黄金工坊',
+    '黃金工坊',
+  ],
+  [
+    'golemworks',
+    'Golem Works',
+    '魔像工坊',
+    'Workshop',
+    'Automaton Lab',
+    '工坊',
+  ],
+  ['depot', 'Depot', '仓库', '倉庫', 'Armoury', '軍械庫', '军械库'],
+  ['architect', 'Architect', '建筑师', '建築師', "Architect's Chamber"],
+  ['entrance', 'Entrance', 'Foyer', '入口'],
+  [
+    'commander',
+    'Commander',
+    "Commander's Chamber",
+    "Commander's Hall",
+    '指挥官',
+    '指揮官',
+  ],
+  ['garrison', 'Garrison', 'Guardhouse', '驻军', '駐軍'],
+  ['transcendent barracks', 'Transcendent Barracks', 'Steelflesh Quarters'],
+  ['generator', 'Generator', 'Dynamo', '發電機', '发电机'],
   ['path', 'Path'],
   ['corridor', 'Corridor'],
 ]
@@ -20,14 +56,40 @@ export function roomKind(value: string): string {
   return aliases.get(name) ?? name
 }
 
-export function normalizeCards(values: string[]): string[] {
+export function cleanCards(values: string[]): string[] {
+  return values
+    .map((value) => value.trim().replace(/\s+/g, ' '))
+    .filter(Boolean)
+}
+
+export function uniqueCardTypes(cards: string[]): string[] {
   const unique = new Map<string, string>()
-  for (const value of values) {
-    const kind = roomKind(value)
-    if (kind && !unique.has(kind))
-      unique.set(kind, value.trim().replace(/\s+/g, ' '))
+  for (const card of cleanCards(cards)) {
+    const kind = roomKind(card)
+    if (!unique.has(kind)) unique.set(kind, card)
   }
   return [...unique.values()]
+}
+
+export function mergeObservedCards(
+  previous: string[],
+  current: string[],
+): string[] {
+  const remaining = new Map<string, number>()
+  for (const card of previous) {
+    const kind = roomKind(card)
+    remaining.set(kind, (remaining.get(kind) ?? 0) + 1)
+  }
+  return [
+    ...previous,
+    ...current.filter((card) => {
+      const kind = roomKind(card)
+      const copies = remaining.get(kind) ?? 0
+      if (!copies) return true
+      remaining.set(kind, copies - 1)
+      return false
+    }),
+  ]
 }
 
 export function isCellInBounds(id: string, size: number): boolean {

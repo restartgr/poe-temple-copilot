@@ -34,6 +34,7 @@ const rule: Rule = {
     cards: ['DEPOT'],
   },
   advice: 'synthetic advice',
+  placement: { card: 'Depot', offset: '1,0' },
 }
 const pack: Playbook = { id: board.strategy, version: 'test', rules: [rule] }
 
@@ -75,7 +76,21 @@ describe('evidence and version gates', () => {
   it('normalizes whitespace and v prefixes and emits a verified matching rule', () => {
     expect(
       advise({ ...board, version: ' v0.5.5 ' }, [parsePlaybook(pack)]),
-    ).toEqual(['synthetic advice [test / synthetic / synthetic @ 00:01]'])
+    ).toEqual([
+      {
+        text: 'synthetic advice [test / synthetic / synthetic @ 00:01]',
+        placement: {
+          cell: '5,4',
+          card: 'Depot',
+          anchor: '4,4',
+          evidence: 'verified',
+          ruleId: 'synthetic',
+          stage: 'extend',
+          source: 'synthetic',
+          timestamp: '00:01',
+        },
+      },
+    ])
   })
 
   it('requires both the local connection and the room card', () => {
@@ -87,12 +102,56 @@ describe('evidence and version gates', () => {
     const exact = {
       ...pack,
       rules: [
-        { ...rule, match: { ...board, cards: ['depot', 'Smithy', 'Depot'] } },
+        {
+          ...rule,
+          placement: undefined,
+          match: {
+            rooms: board.rooms,
+            edges: board.edges,
+            cards: ['depot', 'Smithy'],
+            badges: board.badges,
+            size: board.size,
+          },
+        },
       ],
     }
-    expect(advise(board, [exact])).toHaveLength(1)
+    expect(advise(board, [parsePlaybook(exact)])).toHaveLength(1)
     expect(
       advise({ ...board, rooms: board.rooms.slice(0, 2) }, [exact]),
     ).toEqual([])
   })
+})
+
+it('suppresses out-of-bounds, occupied and stale placement suggestions', () => {
+  const occupied = {
+    ...board,
+    rooms: [
+      ...board.rooms,
+      { id: '5,4', type: 'Something', tier: 1, locked: false },
+    ],
+  }
+  expect(advise(occupied, [pack])).toEqual([])
+  expect(advise(board, [pack], false)).toEqual([])
+  expect(
+    advise(board, [{ ...pack, rules: [{ ...rule, placement: undefined }] }]),
+  ).toEqual([])
+  expect(advise({ ...board, size: 5 }, [pack])).toEqual([])
+})
+
+it('recognizes lettered patches without inheriting advice from the base version', () => {
+  expect(advise({ ...board, version: '0.5.5h' }, [pack])).toEqual([])
+  const hotfix = { ...pack, rules: [{ ...rule, version: '0.5.5h' }] }
+  expect(
+    advise({ ...board, version: ' v0.5.5H ' }, [parsePlaybook(hotfix)]),
+  ).toHaveLength(1)
+})
+
+it('requires each card copy in a pattern and respects a reserved target', () => {
+  const match = { ...rule.match, cards: ['Depot', 'Depot'] }
+  const double = { ...pack, rules: [{ ...rule, match }] }
+  expect(advise(board, [double])).toEqual([])
+  expect(
+    advise({ ...board, cards: [...board.cards, 'DEPOT'] }, [double]),
+  ).toHaveLength(1)
+  expect(advise({ ...board, reservedCells: ['5,4'] }, [pack])).toEqual([])
 })

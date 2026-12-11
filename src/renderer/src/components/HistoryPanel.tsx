@@ -17,7 +17,10 @@ type Props = {
   replay?: Replay
   onReplay: (replay?: Replay) => void
   onStart: () => void
-  onMark: (stage: 'afterPlacement' | 'afterCollapse', note: string) => void
+  canStart: boolean
+  canMark: boolean
+  onMark: (stage: 'afterPlacement' | 'afterCollapse') => void
+  onDraft: (id: string, note: string) => void
   onImport: (rounds: Round[]) => void
   onDelete: (id: string) => void
   onNote: (id: string, note: string) => void
@@ -40,20 +43,17 @@ export function HistoryPanel({
   replay,
   onReplay,
   onStart,
+  canStart,
+  canMark,
   onMark,
+  onDraft,
   onImport,
   onDelete,
   onNote,
 }: Props) {
-  const [actionNote, setActionNote] = useState('')
   const [importMessage, setImportMessage] = useState('')
   const [importing, setImporting] = useState(false)
   const record = history.find(({ id }) => id === replay?.id)
-
-  function mark(stage: 'afterPlacement' | 'afterCollapse') {
-    onMark(stage, actionNote.trim())
-    setActionNote('')
-  }
 
   async function importFile(file: File) {
     setImporting(true)
@@ -95,12 +95,23 @@ export function HistoryPanel({
             )
           })}
           <label>
-            轮次备注{' '}
+            本轮反馈{' '}
             <textarea
-              value={record.note}
+              value={record.userFeedback}
               onChange={(event) => onNote(record.id, event.target.value)}
             />
           </label>
+          {!!record.placements.length && (
+            <ul aria-label="已确认的攻略摆放">
+              {record.placements.map((placement, index) => (
+                <li key={`${index}:${placement.cell}`}>
+                  {placement.card} → {placement.cell}（接 {placement.anchor}）·{' '}
+                  {placement.evidence === 'candidate' ? '攻略候选' : '验证规则'}{' '}
+                  {placement.timestamp}
+                </li>
+              ))}
+            </ul>
+          )}
           <details>
             <summary>记录详情</summary>
             <pre>{JSON.stringify(record, null, 2)}</pre>
@@ -112,7 +123,6 @@ export function HistoryPanel({
             onClick={() => {
               if (window.confirm('删除这轮历史记录？当前地图会保留。')) {
                 onDelete(record.id)
-                setActionNote('')
               }
             }}
           >
@@ -121,26 +131,26 @@ export function HistoryPanel({
         </>
       ) : (
         <>
-          <button disabled={!!active} onClick={onStart}>
+          <button disabled={!!active || !canStart} onClick={onStart}>
             开始新一轮
           </button>
           {active && (
             <textarea
               aria-label="实际操作 / 反馈"
               placeholder="实际操作 / 反馈"
-              value={actionNote}
-              onChange={(event) => setActionNote(event.target.value)}
+              value={active.actionDraft}
+              onChange={(event) => onDraft(active.id, event.target.value)}
             />
           )}
           <button
-            disabled={!active || !!active.afterPlacement}
-            onClick={() => mark('afterPlacement')}
+            disabled={!active || !!active.afterPlacement || !canMark}
+            onClick={() => onMark('afterPlacement')}
           >
             记录摆放完成
           </button>
           <button
-            disabled={!active?.afterPlacement}
-            onClick={() => mark('afterCollapse')}
+            disabled={!active?.afterPlacement || !canMark}
+            onClick={() => onMark('afterCollapse')}
           >
             记录坍塌后
           </button>
@@ -149,7 +159,6 @@ export function HistoryPanel({
               onClick={() => {
                 if (window.confirm('撤销这轮记录？当前地图会保留。')) {
                   onDelete(active.id)
-                  setActionNote('')
                 }
               }}
             >

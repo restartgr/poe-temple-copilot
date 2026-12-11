@@ -1,1 +1,12 @@
-{ "id": "smithy-hydra", "version": "0.0.1-candidate", "rules": [] }
+{
+  "id": "smithy-hydra",
+  "version": "0.0.2-candidate",
+  "candidateVersions": ["0.5.5", "1.0"],
+  "hydra": {
+    "sourceVersion": "0.5.5",
+    "chain": ["Smithy", "Golem Works", "Smithy", "Depot"],
+    "source": "https://www.youtube.com/watch?v=HKO4Ims1lj0&t=26s",
+    "timestamp": "00:26"
+  },
+  "rules": []
+}

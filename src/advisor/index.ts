@@ -4,10 +4,14 @@ import type {
   PatternRoom,
   Playbook,
   Room,
+  RecordedPlacement,
   Snapshot,
 } from '../shared/model'
 import { roomKind } from '../shared/rooms'
 import { isSupportedVersion, normalizeVersion } from '../shared/version'
+import { offsetCell, placementIsAvailable } from './placements'
+
+export type Recommendation = { text: string; placement?: RecordedPlacement }
 
 function canonical(board: Snapshot): string {
   return JSON.stringify({
@@ -15,7 +19,7 @@ function canonical(board: Snapshot): string {
       .sort((a, b) => a.id.localeCompare(b.id))
       .map(({ id, type, tier, locked }) => [id, roomKind(type), tier, locked]),
     edges: board.edges.map((edge) => [...edge].sort().join(':')).sort(),
-    cards: [...new Set(board.cards.map(roomKind).filter(Boolean))].sort(),
+    cards: board.cards.map(roomKind).filter(Boolean).sort(),
     badges: board.badges,
     size: board.size,
   })
@@ -30,20 +34,19 @@ function matchesRoom(room: Room, condition: Omit<PatternRoom, 'id'>): boolean {
   )
 }
 
-function matchesPattern(board: Board, pattern: MatchPattern): boolean {
-  if (pattern.size !== undefined && board.size !== pattern.size) return false
-  if (pattern.badges !== undefined && board.badges !== pattern.badges)
-    return false
-  const cards = new Set(board.cards.map(roomKind))
-  if (pattern.cards?.some((card) => !cards.has(roomKind(card)))) return false
+function matchingAnchors(board: Board, pattern: MatchPattern): Room[] {
+  if (pattern.size !== undefined && board.size !== pattern.size) return []
+  if (pattern.badges !== undefined && board.badges !== pattern.badges) return []
+  const available = board.cards.map(roomKind)
+  for (const required of pattern.cards ?? []) {
+    const index = available.indexOf(roomKind(required))
+    if (index < 0) return []
+    available.splice(index, 1)
+  }
 
-  return board.rooms.some((anchor) => {
+  return board.rooms.filter((anchor) => {
     if (!matchesRoom(anchor, pattern.anchor)) return false
-    const [row, col] = anchor.id.split(',').map(Number)
-    const absolute = (offset: string) => {
-      const [relativeRow, relativeCol] = offset.split(',').map(Number)
-      return `${row + relativeRow},${col + relativeCol}`
-    }
+    const absolute = (offset: string) => offsetCell(anchor.id, offset)
     return (
       (pattern.rooms ?? []).every(({ id, ...condition }) =>
         board.rooms.some(
@@ -59,25 +62,50 @@ function matchesPattern(board: Board, pattern: MatchPattern): boolean {
   })
 }
 
-export function advise(board: Board, packs: Playbook[]): string[] {
-  const pack = packs.find((item) => item.id === board.strategy)
-  if (!pack || !isSupportedVersion(board.version, pack.supportedVersions))
+export function advise(
+  board: Board,
+  packs: Playbook[],
+  canPlace = true,
+): Recommendation[] {
+  const pack = packs.find(({ id }) => id === board.strategy)
+  if (
+    !canPlace ||
+    !pack ||
+    !isSupportedVersion(board.version, pack.supportedVersions)
+  )
     return []
 
-  return pack.rules
-    .filter(
-      (rule) =>
-        rule.enabled &&
-        rule.evidence === 'verified' &&
-        rule.source.trim() &&
-        rule.timestamp.trim() &&
-        normalizeVersion(rule.version) === normalizeVersion(board.version) &&
-        ('mode' in rule.match
-          ? matchesPattern(board, rule.match)
-          : canonical(rule.match) === canonical(board)),
+  const result: Recommendation[] = []
+  for (const rule of pack.rules) {
+    if (
+      !rule.enabled ||
+      rule.evidence !== 'verified' ||
+      !rule.source.trim() ||
+      !rule.timestamp.trim() ||
+      normalizeVersion(rule.version) !== normalizeVersion(board.version)
     )
-    .map(
-      (rule) =>
-        `${rule.advice} [${pack.version} / ${rule.id} / ${rule.source} @ ${rule.timestamp}]`,
-    )
+      continue
+    const text = `${rule.advice} [${pack.version} / ${rule.id} / ${rule.source} @ ${rule.timestamp}]`
+    if (!('mode' in rule.match)) {
+      if (canonical(rule.match) === canonical(board)) result.push({ text })
+      continue
+    }
+    if (!rule.placement) continue
+    const { card, offset } = rule.placement
+    for (const anchor of matchingAnchors(board, rule.match)) {
+      const placement: RecordedPlacement = {
+        cell: offsetCell(anchor.id, offset),
+        card,
+        anchor: anchor.id,
+        evidence: rule.evidence,
+        source: rule.source,
+        timestamp: rule.timestamp,
+        ruleId: rule.id,
+        stage: 'extend',
+      }
+      if (placementIsAvailable(board, placement))
+        result.push({ text, placement })
+    }
+  }
+  return result
 }

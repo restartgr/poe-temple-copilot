@@ -2,15 +2,26 @@ import {
   schemaVersion,
   type Board,
   type Round,
+  type RecordedPlacement,
+  type Room,
   type RoundStage,
   type Session,
 } from '../../shared/model'
-import { isCellInBounds } from '../../shared/rooms'
+import {
+  isCellInBounds,
+  mergeObservedCards,
+  roomKind,
+} from '../../shared/rooms'
+import { normalizeVersion } from '../../shared/version'
+import { placementIsAvailable } from '../../advisor/placements'
 
 type Action =
   | { type: 'board'; patch: Partial<Board> }
   | { type: 'start'; round: Round }
-  | { type: 'mark'; stage: Exclude<RoundStage, 'before'>; note: string }
+  | { type: 'mark'; stage: Exclude<RoundStage, 'before'> }
+  | { type: 'observeCards' }
+  | { type: 'draft'; id: string; note: string }
+  | { type: 'place'; placement: RecordedPlacement; room: Room }
   | { type: 'removeRoom'; id: string; kind: 'manual' | 'collapse' }
   | { type: 'import'; rounds: Round[] }
   | { type: 'delete'; id: string }
@@ -19,40 +30,128 @@ type Action =
 export function sessionReducer(session: Session, action: Action): Session {
   const active = session.history.find(({ id }) => id === session.activeRoundId)
   switch (action.type) {
-    case 'board':
-      return { ...session, board: { ...session.board, ...action.patch } }
+    case 'board': {
+      const { version, ...change } = action.patch
+      const roundVersion = roundSnapshotVersion(active)
+      const nextVersion =
+        version === undefined ||
+        (roundVersion && normalizeVersion(version) !== roundVersion)
+          ? session.board.version
+          : version
+      return {
+        ...session,
+        board: { ...session.board, ...change, version: nextVersion },
+      }
+    }
     case 'start':
-      return active
+      return active || !normalizeVersion(session.board.version)
         ? session
         : {
             ...session,
             history: [...session.history, action.round],
             activeRoundId: action.round.id,
           }
-    case 'mark':
+    case 'mark': {
       if (
         !active ||
         active[action.stage] ||
-        (action.stage === 'afterCollapse' && !active.afterPlacement)
-      ) {
+        (action.stage === 'afterCollapse' && !active.afterPlacement) ||
+        !roundVersionMatches(active, session.board)
+      )
         return session
-      }
+      const note = active.actionDraft.trim()
+      const complete = action.stage === 'afterCollapse'
       return {
         ...session,
-        activeRoundId: action.stage === 'afterCollapse' ? null : active.id,
+        board: complete ? { ...session.board, cards: [] } : session.board,
+        activeRoundId: complete ? null : active.id,
         history: session.history.map((round) =>
           round !== active
             ? round
             : {
                 ...round,
                 [action.stage]: session.board,
-                actualActions: action.note
-                  ? [...round.actualActions, action.note]
+                availableCards: complete
+                  ? round.availableCards
+                  : mergeObservedCards(
+                      round.availableCards,
+                      session.board.cards,
+                    ),
+                actualActions: note
+                  ? [...round.actualActions, note]
                   : round.actualActions,
-                note: action.note || round.note,
+                actionDraft: '',
               },
         ),
       }
+    }
+    case 'observeCards':
+      return active && !active.afterPlacement
+        ? {
+            ...session,
+            history: session.history.map((round) =>
+              round === active
+                ? {
+                    ...round,
+                    availableCards: mergeObservedCards(
+                      round.availableCards,
+                      session.board.cards,
+                    ),
+                  }
+                : round,
+            ),
+          }
+        : session
+    case 'draft':
+      return active?.id === action.id
+        ? {
+            ...session,
+            history: session.history.map((round) =>
+              round === active ? { ...round, actionDraft: action.note } : round,
+            ),
+          }
+        : session
+    case 'place': {
+      const { placement, room } = action
+      const board = session.board
+      if (
+        active?.afterPlacement ||
+        room.id !== placement.cell ||
+        roomKind(placement.card) !== roomKind(room.type) ||
+        !placementIsAvailable(board, placement)
+      )
+        return session
+      const usedCard = board.cards.findIndex(
+        (card) => roomKind(card) === roomKind(placement.card),
+      )
+      return {
+        ...session,
+        board: {
+          ...board,
+          rooms: [...board.rooms, room],
+          edges: [...board.edges, [placement.anchor, placement.cell]],
+          cards: board.cards.filter((_, index) => index !== usedCard),
+        },
+        history: session.history.map((round) =>
+          round === active
+            ? {
+                ...round,
+                placements: [...round.placements, placement],
+                availableCards: mergeObservedCards(
+                  round.availableCards,
+                  board.cards,
+                ),
+                recommendations: [
+                  ...new Set([
+                    ...round.recommendations,
+                    `${placement.card} → ${placement.cell}（接 ${placement.anchor}）[${placement.ruleId ?? placement.evidence} @ ${placement.timestamp}]`,
+                  ]),
+                ],
+              }
+            : round,
+        ),
+      }
+    }
     case 'removeRoom': {
       const room = session.board.rooms.find(({ id }) => id === action.id)
       if (!room || (action.kind === 'collapse' && !active?.afterPlacement))
@@ -97,10 +196,24 @@ export function sessionReducer(session: Session, action: Action): Session {
       return {
         ...session,
         history: session.history.map((round) =>
-          round.id === action.id ? { ...round, note: action.note } : round,
+          round.id === action.id
+            ? { ...round, userFeedback: action.note }
+            : round,
         ),
       }
   }
+}
+
+export function roundSnapshotVersion(round?: Round): string {
+  return (
+    normalizeVersion(round?.afterPlacement?.version ?? '') ||
+    normalizeVersion(round?.before.version ?? '')
+  )
+}
+
+export function roundVersionMatches(round: Round, board: Board): boolean {
+  const expected = roundSnapshotVersion(round)
+  return !expected || normalizeVersion(board.version) === expected
 }
 
 export function validGridSize(input: string, board: Board): number | undefined {

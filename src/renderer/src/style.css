@@ -94,3 +94,11 @@ header p {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+svg .landmark {
+  font-size: 13px;
+  font-weight: 600;
+}
+aside a {
+  color: #aad2f0;
+}
