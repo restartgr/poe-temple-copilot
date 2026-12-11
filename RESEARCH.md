@@ -44,7 +44,7 @@
 
 对照 ex3ma1 `docs/knowledge-audit.md` 的规则表（2026-12-11）。已实现：GRID-1/2/4/5/8、CARD-1/3/4/5、PLACE-1~6/8/9、CONN-1~6/8/9、TIER-1~13/15、CONV-1~4、POWER-1~8（严格读法）、DESTAB-2（手动记录）、DESTAB-5。未实现：CONN-7（同类升级者超上限不相连）、CONN-10 与 GRID-6/7、PROG-1~7（阿茲里短线面板只部分覆盖）、TIER-14（克特帕托聖徽只提示位置，不计入价值）、DESTAB-1/3/4（不穩定概率，按项目规则不臆造）、CARD-6/8。TIER-11u 与 TIER-12u 采用 PoE2DB 的升级表（情報師升軍團營房、合膚實驗室升超凡營房都计入），与 ex3ma1 的严格读法不同。
 
-玩家提供的三张 Sulozor 规划器截图（鑄造師 Hydra、蛇链、阿茲里短线）不入库，只记录对照结果。鑄造師图 28 个房间的階級与引擎一致（含電力加階）。蛇链图 50 个房间中 43 个一致；不一致的 7 个都是奇術師与腐化之室：Sulozor 中两侧各一个奇術師的腐化之室为 3 階，引擎按 PoE2DB「Upgraded by: Thaumaturge」（无 x2）给 2 階；贴着 1 階獻祭之室的奇術師在 Sulozor 中为 2 階，引擎按 TIER-6 取獻祭之室的階級给 1 階。待游戏内实测。截图来源（主播或视频）待补。
+玩家提供的三张 Sulozor 规划器截图（鑄造師 Hydra、蛇链、阿茲里短线）不入库，只记录对照结果。鑄造師图 28 个房间的階級与引擎一致（含電力加階）。蛇链图 50 个房间中 43 个一致；不一致的 7 个都是奇術師与腐化之室：Sulozor 中两侧各一个奇術師的腐化之室为 3 階，引擎按 PoE2DB「Upgraded by: Thaumaturge」（无 x2）给 2 階；贴着 1 階獻祭之室的奇術師在 Sulozor 中为 2 階，引擎按 TIER-6 取獻祭之室的階級给 1 階。待游戏内实测。截图来源：玩家提供的 bilibili 视频 <https://www.bilibili.com/video/BV1fACeznELt/>，截图中是 Sulozor 规划器画面（sulozor.github.io）。视频标题、作者、时间点与适用版本尚未核对（本环境无法访问 bilibili）。
 
 ## 截图识别（暂缓）
 
