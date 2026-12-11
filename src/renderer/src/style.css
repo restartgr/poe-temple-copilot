@@ -102,3 +102,31 @@ svg .landmark {
 aside a {
   color: #aad2f0;
 }
+
+fieldset {
+  border: 1px solid #3c4450;
+  border-radius: 6px;
+  margin: 8px 4px;
+  padding: 6px 8px;
+}
+legend {
+  color: #c9ced6;
+}
+.skips label {
+  display: block;
+}
+.medallions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 8px;
+}
+.medallions label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.medallions input {
+  width: 56px;
+  padding: 4px;
+}

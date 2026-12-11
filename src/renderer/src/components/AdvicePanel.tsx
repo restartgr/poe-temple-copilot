@@ -6,7 +6,6 @@ import type {
   SnakeStage,
 } from '../../../shared/model'
 import { isGuideVideoUrl } from '../../../shared/links'
-import { mentionsMedallion } from '../../../shared/rooms'
 import { includesVersion, normalizeVersion } from '../../../shared/version'
 
 function label({ card, cell, anchor }: RecordedPlacement) {
@@ -21,7 +20,7 @@ export function AdvicePanel({
   guide,
   guideVersions,
   gameVersion,
-  badges,
+  hasPuhuarte,
   snakeStage,
   onSnakeStage,
 }: {
@@ -32,7 +31,7 @@ export function AdvicePanel({
   guide?: Playbook['hydra'] | Playbook['snake']
   guideVersions?: string[]
   gameVersion: string
-  badges: string
+  hasPuhuarte: boolean
   snakeStage?: SnakeStage
   onSnakeStage?: (stage: SnakeStage) => void
 }) {
@@ -145,7 +144,7 @@ export function AdvicePanel({
           {canPlace &&
             includesVersion(gameVersion, guideVersions) &&
             !candidates.length &&
-            mentionsMedallion(badges, "Puhuarte's Medallion") && (
+            hasPuhuarte && (
               <p>
                 若本轮缺计划中的房间牌，可考虑普希瓦爾聖徽。按 PoE2DB
                 说明，它重骰可供放置的房间，限制房间不受影响。使用后再更新牌面。
