@@ -3,8 +3,60 @@ import { ambiguousNames, medallionCatalog, roomCatalog } from './poe2db'
 
 export type RoomName = { kind: string; tier?: number }
 
+/**
+ * Path exits as seen on the diamond board: ↗ toward Atziri (row − 1), ↘ (col + 1),
+ * ↙ toward the Foyer (row + 1), ↖ (col − 1). Path cards cannot be rotated.
+ */
+export const exitArrows = ['↗', '↘', '↙', '↖'] as const
+export type Exit = (typeof exitArrows)[number]
+export const exitOffsets: Record<Exit, [number, number]> = {
+  '↗': [-1, 0],
+  '↘': [0, 1],
+  '↙': [1, 0],
+  '↖': [0, -1],
+}
+const exitPattern = /[↗↘↙↖]/g
+
+/** The 11 Path shapes: straights, corners, T-junctions and the cross. */
+export const pathShapes: readonly Exit[][] = [
+  ['↗', '↙'],
+  ['↘', '↖'],
+  ['↗', '↘'],
+  ['↘', '↙'],
+  ['↙', '↖'],
+  ['↗', '↖'],
+  ['↘', '↙', '↖'],
+  ['↗', '↙', '↖'],
+  ['↗', '↘', '↖'],
+  ['↗', '↘', '↙'],
+  ['↗', '↘', '↙', '↖'],
+]
+
+/** Exits written on a card or room name, e.g. "Path ↗↙". Undefined when none are given. */
+export function cardExits(value: string): Exit[] | undefined {
+  const found: string[] = value.match(exitPattern) ?? []
+  const exits = exitArrows.filter((arrow) => found.includes(arrow))
+  return exits.length ? exits : undefined
+}
+
+export function pathCard(exits: readonly Exit[]): string {
+  return `Path ${exitArrows.filter((arrow) => exits.includes(arrow)).join('')}`
+}
+
+/** The cell a path exit at `id` points to. */
+export function exitTarget(id: string, exit: Exit): string {
+  const [row, col] = id.split(',').map(Number)
+  const [dr, dc] = exitOffsets[exit]
+  return `${row + dr},${col + dc}`
+}
+
 function normalizeName(value: string): string {
-  return value.trim().replace(/\s+/g, ' ').replace(/[‘’]/g, "'").toLowerCase()
+  return value
+    .replace(exitPattern, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[‘’]/g, "'")
+    .toLowerCase()
 }
 
 const ambiguous = new Set(ambiguousNames.map(normalizeName))
@@ -49,7 +101,11 @@ const zhNames = new Map(
 /** The PoE2DB zh-TW room type name for any recorded name; unknown names are shown as entered. */
 export function displayName(value: string): string {
   const room = catalogRoom(value)
-  return room ? (zhNames.get(room.kind) ?? value) : value.trim()
+  const name = room
+    ? (zhNames.get(room.kind) ?? value)
+    : value.replace(exitPattern, '').trim()
+  const exits = cardExits(value)
+  return exits ? `${name} ${exits.join('')}` : name
 }
 
 export function roomKind(value: string): string {
@@ -60,6 +116,26 @@ export function cleanCards(values: string[]): string[] {
   return values
     .map((value) => value.trim().replace(/\s+/g, ' '))
     .filter(Boolean)
+    .map((value) => {
+      const exits = cardExits(value)
+      return exits && roomKind(value) === 'path' ? pathCard(exits) : value
+    })
+}
+
+/** Two cards are the same when their room and Path exits match. */
+export function sameCard(a: string, b: string): boolean {
+  return (
+    roomKind(a) === roomKind(b) &&
+    (cardExits(a) ?? []).join('') === (cardExits(b) ?? []).join('')
+  )
+}
+
+/** Removes one copy of a card, preferring an exact match over a card of the same kind. */
+export function withoutCard(cards: string[], card: string): string[] {
+  let index = cards.findIndex((value) => sameCard(value, card))
+  if (index < 0)
+    index = cards.findIndex((value) => roomKind(value) === roomKind(card))
+  return cards.filter((_, i) => i !== index)
 }
 
 export function uniqueCardTypes(cards: string[]): string[] {

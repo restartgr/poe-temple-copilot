@@ -114,6 +114,18 @@ function App({
   const replayBoard =
     replay && session.history.find(({ id }) => id === replay.id)?.[replay.stage]
   const pack = packs.find(({ id }) => id === board.strategy)
+  // Versions the bundled playbooks name. The player picks one instead of typing it.
+  const gameVersions = [
+    ...new Set(
+      packs
+        .flatMap((p) => [
+          ...(p.supportedVersions ?? []),
+          ...(p.candidateVersions ?? []),
+        ])
+        .map(normalizeVersion)
+        .filter(Boolean),
+    ),
+  ].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
   const roundVersion = roundSnapshotVersion(active)
   const canMarkRound = !active || roundVersionMatches(active, board)
   const canPlace = canMarkRound && !active?.afterPlacement
@@ -347,12 +359,13 @@ function App({
   // The single next action, so the player can follow the tool without reading the panels.
   function nextStep(): Step {
     if (!normalizeVersion(board.version))
-      return { stage: '准备', title: '在左上角填游戏版本，例如 1.0' }
+      return { stage: '准备', title: '在左上角选择游戏版本' }
     if (!active && !board.cards.length)
       return {
         stage: '本轮开始前',
-        title: '把控制台给的房间牌填进下方「本轮房间牌」',
-        detail: '每行一张，英文、繁中、简中都可以；同一种牌有几张就写几行。',
+        title: '在下方「本轮房间牌」点「+ 添加」，选出控制台给的牌',
+        detail:
+          '路徑按牌面开口选形状；同一种牌有几张就点几次。点错了点牌上的 ×。',
       }
     if (!active)
       return {
@@ -448,16 +461,23 @@ function App({
         <header>
           <label>
             游戏版本{' '}
-            <input
+            <select
               value={board.version}
-              placeholder="例如 1.0（字母后缀忽略）"
-              readOnly={!!roundVersion}
+              disabled={!!roundVersion}
               onChange={(event) => patch({ version: event.target.value })}
-              onBlur={() => {
-                const version = normalizeVersion(board.version)
-                if (version && version !== board.version) patch({ version })
-              }}
-            />
+            >
+              <option value="">请选择</option>
+              {[
+                ...new Set([
+                  ...gameVersions,
+                  ...(board.version ? [board.version] : []),
+                ]),
+              ].map((version) => (
+                <option key={version} value={version}>
+                  {version}
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             攻略{' '}
@@ -519,7 +539,7 @@ function App({
             <p className="warn">
               {board.version
                 ? `此攻略没有适用于 ${normalizeVersion(board.version) || board.version} 的已验证规则或已声明候选。${pack?.candidateVersions?.length ? `已声明的候选版本：${pack.candidateVersions.join('、')}。` : ''}`
-                : '填写游戏版本后可查看匹配建议。'}
+                : '选择游戏版本后可查看匹配建议。'}
             </p>
           )}
         </header>
@@ -676,6 +696,7 @@ function App({
           <div className="panel">
             <CardsPanel
               board={board}
+              plan={handPlan?.steps}
               onChange={(change) => {
                 if (change.cards) clearAccessCells()
                 patch(change)

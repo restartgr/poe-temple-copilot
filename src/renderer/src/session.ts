@@ -11,6 +11,7 @@ import {
   isCellInBounds,
   mergeObservedCards,
   roomKind,
+  withoutCard,
 } from '../../shared/rooms'
 import { normalizeVersion } from '../../shared/version'
 import { placementIsAvailable, placementLabel } from '../../advisor/placements'
@@ -146,9 +147,6 @@ export function sessionReducer(session: Session, action: Action): Session {
         !placementIsAvailable(board, placement)
       )
         return session
-      const usedCard = board.cards.findIndex(
-        (card) => roomKind(card) === roomKind(placement.card),
-      )
       return {
         ...session,
         board: {
@@ -160,7 +158,7 @@ export function sessionReducer(session: Session, action: Action): Session {
           ...(placement.anchor === 'foyer' && {
             queen: { ...queenProgress(board), foyerLinked: true },
           }),
-          cards: board.cards.filter((_, index) => index !== usedCard),
+          cards: withoutCard(board.cards, placement.card),
         },
         history: session.history.map((round) =>
           round === active

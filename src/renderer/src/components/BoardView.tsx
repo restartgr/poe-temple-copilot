@@ -1,5 +1,7 @@
 import type { Board } from '../../../shared/model'
-import { displayName } from '../../../shared/rooms'
+import { cardExits, displayName } from '../../../shared/rooms'
+import { exitVectors } from './PathIcon'
+import { roomColor } from './RoomIcon'
 
 function position(id: string) {
   const [row, col] = id.split(',').map(Number)
@@ -58,7 +60,13 @@ export function BoardView({
               width="36"
               height="36"
               transform={`rotate(45 ${x} ${y})`}
-              fill={room ? '#615031' : reserved ? '#403653' : '#252a30'}
+              fill={
+                room
+                  ? (roomColor(room.type) ?? '#615031')
+                  : reserved
+                    ? '#403653'
+                    : '#252a30'
+              }
               stroke={
                 id === selected
                   ? '#e4ba67'
@@ -68,9 +76,26 @@ export function BoardView({
               }
               strokeWidth={id === selected ? 3 : 1}
             />
+            {room &&
+              cardExits(room.type)?.map((exit) => {
+                const [dx, dy] = exitVectors[exit]
+                return (
+                  <line
+                    key={exit}
+                    className="exit"
+                    x1={x + dx * 6}
+                    y1={y + dy * 6}
+                    x2={x + dx * 12.5}
+                    y2={y + dy * 12.5}
+                  />
+                )
+              })}
             <text x={x} y={y} textAnchor="middle">
               {room
-                ? displayName(room.type).slice(0, 4)
+                ? displayName(room.type)
+                    .replace(/[↗↘↙↖]/g, '')
+                    .trim()
+                    .slice(0, 4)
                 : reserved
                   ? '保留'
                   : id}

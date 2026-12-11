@@ -1,6 +1,14 @@
 import type { Board, Playbook, Room } from '../shared/model'
 import { roomCatalog } from '../shared/poe2db'
-import { displayName, isCellInBounds, roomKind } from '../shared/rooms'
+import {
+  cardExits,
+  displayName,
+  exitTarget,
+  isCellInBounds,
+  roomKind,
+  withoutCard,
+  type Exit,
+} from '../shared/rooms'
 import {
   adjacentOffsets,
   foyerCell,
@@ -105,7 +113,7 @@ export function kindLabel(kind: string): string {
 const neighbors = (id: string) =>
   adjacentOffsets.map((offset) => offsetCell(id, offset))
 
-type Cell = { id: string; kind: string; tier: number }
+type Cell = { id: string; kind: string; tier: number; exits?: Exit[] }
 type State = {
   size: number
   cells: Map<string, Cell>
@@ -119,7 +127,10 @@ function stateOf(board: Board): State {
     cells: new Map(
       board.rooms
         .filter(({ id }) => isCellInBounds(id, board.size))
-        .map(({ id, type, tier }) => [id, { id, kind: roomKind(type), tier }]),
+        .map(({ id, type, tier }) => [
+          id,
+          { id, kind: roomKind(type), tier, exits: cardExits(type) },
+        ]),
     ),
   }
 }
@@ -228,13 +239,28 @@ export function anchorFor(
     )
   )
     return undefined
-  if (id === foyerCell(board.size) && kind !== 'generator')
+  // Wiki: a new Path needs an exit facing an adjacent Path or the Foyer. A Path whose
+  // shape was not entered is checked as if it had every exit.
+  const exits = kind === 'path' ? cardExits(card) : undefined
+  const faces = (target: string) =>
+    !exits || exits.some((exit) => exitTarget(id, exit) === target)
+  if (
+    id === foyerCell(board.size) &&
+    kind !== 'generator' &&
+    (kind !== 'path' || !exits || exits.includes('↙'))
+  )
     return { id: 'foyer', label: '門廳' }
   for (const cell of around) {
     if (!reach.has(cell.id)) continue
     const fits =
-      cell.kind === 'path' ||
-      (kind !== 'path' && kind !== 'generator' && interacts(kind, cell.kind))
+      kind === 'path'
+        ? cell.kind === 'path' && faces(cell.id)
+        : kind === 'generator'
+          ? // Wiki: a Generator needs an adjacent Path whose exit faces it.
+            cell.kind === 'path' &&
+            (!cell.exits ||
+              cell.exits.some((exit) => exitTarget(cell.id, exit) === id))
+          : cell.kind === 'path' || interacts(kind, cell.kind)
     if (fits) return { id: cell.id, label: cell.id }
   }
   return undefined
@@ -310,7 +336,12 @@ export type Move = Candidate & {
 function place(state: State, card: string, id: string): State {
   const kind = roomKind(card)
   const cells = new Map(state.cells)
-  const added: Cell = { id, kind, tier: tierRange.get(kind)?.[0] ?? 1 }
+  const added: Cell = {
+    id,
+    kind,
+    tier: tierRange.get(kind)?.[0] ?? 1,
+    exits: cardExits(card),
+  }
   cells.set(id, added)
   for (const cell of [added, ...adjacentKinds({ ...state, cells }, id)]) {
     const rule = conversions.find(
@@ -357,11 +388,6 @@ export type HandPlan = {
   gain: number
 }
 
-function cardsAfter(cards: string[], card: string): string[] {
-  const index = cards.findIndex((value) => roomKind(value) === roomKind(card))
-  return cards.filter((_, i) => i !== index)
-}
-
 /** Every empty cell the rules allow for each card, scored by the change in temple value. */
 export function bestMoves(
   board: Board,
@@ -374,7 +400,10 @@ export function bestMoves(
   const room = frontier(state, reach)
   const moves: Move[] = []
   for (const card of new Map(
-    board.cards.map((c) => [roomKind(c), c]),
+    board.cards.map((c) => [
+      `${roomKind(c)}${cardExits(c)?.join('') ?? ''}`,
+      c,
+    ]),
   ).values()) {
     let best: Move | undefined
     for (let row = 0; row < board.size; row++)
@@ -425,7 +454,7 @@ function boardAfter(board: Board, move: Move): Board {
       move.anchor === 'foyer'
         ? board.edges
         : [...board.edges, [move.anchor, move.cell]],
-    cards: cardsAfter(board.cards, move.card),
+    cards: withoutCard(board.cards, move.card),
   }
 }
 

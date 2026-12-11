@@ -179,3 +179,102 @@ summary {
   cursor: pointer;
   color: #9aa3ad;
 }
+
+.hand {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.card-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #303742;
+  border: 1px solid #5b6572;
+  border-radius: 6px;
+  padding: 4px 4px 4px 8px;
+  margin: 0;
+}
+.card-chip.first {
+  border-color: #e4ba67;
+}
+.card-chip > span {
+  display: flex;
+  flex-direction: column;
+}
+.card-chip button {
+  margin: 0;
+  padding: 2px 8px;
+}
+.card-chip.add {
+  padding: 8px 14px;
+  border-style: dashed;
+}
+.card-hint {
+  color: #e4ba67;
+  font-size: 12px;
+}
+.picker {
+  border: 1px solid #5b6572;
+  border-radius: 8px;
+  padding: 8px;
+  margin: 8px 0;
+  background: #1b2027;
+}
+.shapes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 4px;
+}
+.shapes button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+}
+.path-icon .tile {
+  fill: #252a30;
+  stroke: #59616c;
+}
+.path-icon .road {
+  stroke: #e4ba67;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.path-icon .road-hub {
+  fill: #e4ba67;
+}
+.path-icon .unknown {
+  fill: #e8b56a;
+  font-size: 14px;
+}
+svg .exit {
+  stroke: #e4ba67;
+  stroke-width: 3;
+  opacity: 0.6;
+  stroke-linecap: round;
+}
+.room-icon text {
+  fill: #fff7e6;
+  font-size: 15px;
+  font-weight: 600;
+}
+.shapes.rooms small {
+  font-size: 12px;
+  text-align: center;
+}
+.shapes.small {
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+}
+.shapes button[aria-pressed='true'] {
+  outline: 2px solid #e4ba67;
+}
+img.room-icon.game {
+  border-radius: 6px;
+  object-fit: contain;
+  padding: 2px;
+  box-sizing: border-box;
+}
+.card-chip > span {
+  white-space: nowrap;
+}

@@ -31,6 +31,8 @@ Hydra 和蛇链候选分别由 [hydra.ts](src/advisor/hydra.ts) 和 [snake.ts](s
 - [ ] 用阿茲里短线核对棋盘方向、随机门和通道牌开口、实际连边，以及完成「皇家通道室」后解锁阿茲里密室的流程。房名和开门前置以 PoE2DB 为准。当前路线按路徑（Path）做距离排序，皇家通道室只比较玩家录入的高亮格。[PR #11](https://github.com/restartgr/poe-temple-copilot/pull/11) · [PoE2DB](https://poe2db.tw/tw/Atziris_Temple)
 - [ ] 在 Windows 解压运行，完成摆放、房间不穩定、保存重开、历史回放和导出，以及存档目录只读时的关窗弹框；在 PoE2 1.0 实机验证策略的摆放与多轮维护。
 
+- [ ] 在 Windows 上确认 PoE2DB 房间图标能加载，离线时显示自绘图标；在 1.0 实机核对路徑开口方向与牌面一致。
+
 ## 后续优先级
 
 - [ ] P1 Sulozor 蓝图导入导出、游戏浮窗。

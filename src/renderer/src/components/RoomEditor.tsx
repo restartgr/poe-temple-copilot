@@ -1,6 +1,14 @@
 import { useState } from 'react'
 import type { Placement, Room, RoomRemoval } from '../../../shared/model'
-import { catalogRoom, roomSuggestions } from '../../../shared/rooms'
+import { roomCatalog } from '../../../shared/poe2db'
+import {
+  cardExits,
+  pathCard,
+  pathShapes,
+  roomKind,
+} from '../../../shared/rooms'
+import { PathIcon } from './PathIcon'
+import { RoomIcon } from './RoomIcon'
 
 type Props = {
   selected: string
@@ -30,7 +38,9 @@ export function RoomEditor({
   const [type, setType] = useState(placement?.card ?? room?.type ?? 'Smithy')
   const [tier, setTier] = useState(String(room?.tier ?? 1))
   const tierValue = Number(tier)
-  const known = catalogRoom(type)
+  const kind = roomKind(type)
+  const entry = roomCatalog.find((candidate) => candidate.kind === kind)
+  const exits = cardExits(type)
   const valid =
     selected &&
     type.trim() &&
@@ -40,43 +50,71 @@ export function RoomEditor({
   return (
     <>
       <h2>房间编辑 {selected}</h2>
-      <label>
-        房间类型{' '}
-        <input
-          value={type}
-          onChange={(event) => setType(event.target.value)}
-          list="room-types"
-        />
-      </label>
-      {type.trim() &&
-        (known ? (
-          known.tier !== undefined &&
-          known.tier !== tierValue && (
-            <p className="warn" role="status">
-              PoE2DB 房间表中这是第 {known.tier} 階的名称。
-            </p>
-          )
-        ) : (
-          <p className="warn" role="status">
-            不在 PoE2DB 房间表中。攻略候选不会把它当作已知房型。
-          </p>
+      <p className="hint">
+        房间：
+        {entry
+          ? kind === 'path'
+            ? '路徑'
+            : entry.type[1]
+          : `${type}（不在 PoE2DB 房间表）`}
+      </p>
+      <div className="shapes rooms small" role="group" aria-label="房间">
+        {roomCatalog.map((candidate) => (
+          <button
+            key={candidate.kind}
+            aria-label={candidate.kind === 'path' ? '路徑' : candidate.type[1]}
+            title={candidate.type[0]}
+            aria-pressed={candidate.kind === kind}
+            onClick={() => {
+              setType(
+                candidate.kind === 'path'
+                  ? pathCard(exits ?? pathShapes[0])
+                  : candidate.type[0],
+              )
+              if (!candidate.tiers.some((t) => t.tier === tierValue))
+                setTier(String(candidate.tiers[0].tier))
+            }}
+          >
+            {candidate.kind === 'path' ? (
+              <PathIcon exits={['↗', '↙']} size={30} />
+            ) : (
+              <RoomIcon type={candidate.type[0]} size={30} />
+            )}
+          </button>
         ))}
-      <datalist id="room-types">
-        {roomSuggestions.map((name) => (
-          <option key={name} value={name} />
-        ))}
-      </datalist>
-      <label>
-        階級{' '}
-        <input
-          type="number"
-          min="1"
-          max="4"
-          step="1"
-          value={tier}
-          onChange={(event) => setTier(event.target.value)}
-        />
-      </label>
+      </div>
+      {kind === 'path' && (
+        <div className="shapes" role="group" aria-label="路徑开口">
+          {pathShapes.map((shape) => (
+            <button
+              key={shape.join('')}
+              aria-label={`开口 ${shape.join('')}`}
+              aria-pressed={exits?.join('') === shape.join('')}
+              onClick={() => setType(pathCard(shape))}
+            >
+              <PathIcon exits={shape} size={34} />
+            </button>
+          ))}
+        </div>
+      )}
+      {kind !== 'path' && (
+        <label>
+          階級{' '}
+          <select
+            value={tier}
+            onChange={(event) => setTier(event.target.value)}
+          >
+            {[1, 2, 3, 4].map((value) => {
+              const name = entry?.tiers.find((t) => t.tier === value)?.names[1]
+              return (
+                <option key={value} value={value}>
+                  {value} 階{name ? ` · ${name}` : ''}
+                </option>
+              )
+            })}
+          </select>
+        </label>
+      )}
       <button
         disabled={!valid}
         onClick={() =>
