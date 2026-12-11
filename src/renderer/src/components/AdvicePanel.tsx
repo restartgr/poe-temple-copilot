@@ -5,21 +5,12 @@ import type {
   RecordedPlacement,
   SnakeStage,
 } from '../../../shared/model'
+import { isGuideVideoUrl } from '../../../shared/links'
+import { mentionsMedallion } from '../../../shared/rooms'
 import { includesVersion, normalizeVersion } from '../../../shared/version'
 
 function label({ card, cell, anchor }: RecordedPlacement) {
   return `${card} → ${cell}（接 ${anchor}）`
-}
-
-function openGuide(url: string): string | undefined {
-  try {
-    const target = new URL(url)
-    return target.protocol === 'https:' && target.hostname === 'www.youtube.com'
-      ? url
-      : undefined
-  } catch {
-    return undefined
-  }
 }
 
 export function AdvicePanel({
@@ -73,7 +64,7 @@ export function AdvicePanel({
           </p>
           <p>
             录像 {guide.timestamp} ·{' '}
-            {openGuide(guide.source) ? (
+            {isGuideVideoUrl(guide.source) ? (
               <a href={guide.source} target="_blank" rel="noreferrer">
                 攻略视频
               </a>
@@ -101,14 +92,14 @@ export function AdvicePanel({
               </label>
               {snakeStage === 'outer' && (
                 <p>
-                  在棋盘上选已有连接的外链末端。先预留内圈与合链位置，再考虑连接建筑师。
+                  在棋盘上选已有连接的外链末端。先预留内圈与合链位置，再考虑连接建築師之室。
                 </p>
               )}
               {snakeStage === 'inner' && (
                 <p>按录像保留与外链的汇合位。当前没有可靠的内链摆放表。</p>
               )}
               {snakeStage === 'maintenance' && (
-                <p>优先检查上一轮已记录的单连接坍塌末端。</p>
+                <p>优先检查上一轮已记录不穩定的单连接末端。</p>
               )}
             </>
           )}
@@ -154,10 +145,10 @@ export function AdvicePanel({
           {canPlace &&
             includesVersion(gameVersion, guideVersions) &&
             !candidates.length &&
-            /puhuarte(?:['’]s)?/i.test(badges) && (
+            mentionsMedallion(badges, "Puhuarte's Medallion") && (
               <p>
-                若本轮缺计划中的房间牌，可先在游戏内核对 Puhuarte
-                徽章的重掷效果，再更新牌面。
+                若本轮缺计划中的房间牌，可考虑普希瓦爾聖徽。按 PoE2DB
+                说明，它重骰可供放置的房间，限制房间不受影响。使用后再更新牌面。
               </p>
             )}
           <p>请以游戏内的可放置提示为准。</p>

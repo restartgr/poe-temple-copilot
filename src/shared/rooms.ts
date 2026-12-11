@@ -1,70 +1,45 @@
-const knownRooms = [
-  [
-    'smithy',
-    'Smithy',
-    '铁匠',
-    '鐵匠',
-    '铁匠铺',
-    '鐵匠鋪',
-    '鑄造師',
-    '铸造师',
-    'Bronzeworks',
-    'Chamber of Iron',
-    'Golden Forge',
-    'Immaculate Forge',
-    '青銅工坊',
-    '青铜工坊',
-    '鋼鍛之室',
-    '黄金工坊',
-    '黃金工坊',
-  ],
-  [
-    'golemworks',
-    'Golem Works',
-    '魔像工坊',
-    'Workshop',
-    'Automaton Lab',
-    '工坊',
-  ],
-  ['depot', 'Depot', '仓库', '倉庫', 'Armoury', '軍械庫', '军械库'],
-  [
-    'architect',
-    'Architect',
-    '建筑师',
-    '建築師',
-    "Architect's Chamber",
-    '皇家建筑师',
-    '皇家建築師',
-    '建築師密室',
-    '建筑师密室',
-  ],
-  ['entrance', 'Entrance', 'Foyer', '入口'],
-  [
-    'commander',
-    'Commander',
-    "Commander's Chamber",
-    "Commander's Hall",
-    '指挥官',
-    '指揮官',
-  ],
-  ['garrison', 'Garrison', 'Guardhouse', '驻军', '駐軍'],
-  ['transcendent barracks', 'Transcendent Barracks', 'Steelflesh Quarters'],
-  ['generator', 'Generator', 'Dynamo', '發電機', '发电机'],
-  ['path', 'Path', 'Corridor', '通道', '走廊', '路徑', '路径', '道路'],
-  ['royal access chamber', 'Royal Access Chamber', '皇家通道室', '皇家通道'],
-  ["atziri's chamber", "Atziri's Chamber", '阿茲里的密室', '阿兹里的密室'],
-]
+import { ambiguousNames, medallionCatalog, roomCatalog } from './poe2db'
 
-const aliases = new Map(
-  knownRooms.flatMap(([kind, ...names]) =>
-    [kind, ...names].map((name) => [name.toLowerCase(), kind] as const),
+export type RoomName = { kind: string; tier?: number }
+
+function normalizeName(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').replace(/[‘’]/g, "'").toLowerCase()
+}
+
+const ambiguous = new Set(ambiguousNames.map(normalizeName))
+const names = new Map<string, RoomName>()
+for (const { kind, type, tiers } of roomCatalog) {
+  for (const name of [kind, ...type]) {
+    const key = normalizeName(name)
+    if (!ambiguous.has(key) && !names.has(key)) names.set(key, { kind })
+  }
+  for (const { tier, names: tierNames } of tiers) {
+    for (const name of tierNames) {
+      const key = normalizeName(name)
+      // Single-tier rooms reuse the type name, which already matches without a tier.
+      if (!ambiguous.has(key) && (!names.has(key) || tiers.length > 1))
+        names.set(key, tiers.length > 1 ? { kind, tier } : { kind })
+    }
+  }
+}
+
+// Room and tier names in English, Traditional and Simplified Chinese, as PoE2DB lists them.
+export const roomSuggestions = [
+  ...new Set(
+    roomCatalog.flatMap(({ type, tiers }) => [
+      ...type,
+      ...tiers.flatMap(({ names }) => names),
+    ]),
   ),
-)
-export const roomSuggestions = knownRooms.map(([, name]) => name)
+].filter((name) => !ambiguous.has(normalizeName(name)))
+
+/** Looks up a PoE2DB room or tier name. Unknown names return undefined. */
+export function catalogRoom(value: string): RoomName | undefined {
+  return names.get(normalizeName(value))
+}
 
 export function roomKind(value: string): string {
-  const name = value.trim().replace(/\s+/g, ' ').toLowerCase()
-  return aliases.get(name) ?? name
+  return catalogRoom(value)?.kind ?? normalizeName(value)
 }
 
 export function cleanCards(values: string[]): string[] {
@@ -114,4 +89,15 @@ export function adjacent(a: string, b: string): boolean {
   const [row, col] = a.split(',').map(Number)
   const [otherRow, otherCol] = b.split(',').map(Number)
   return Math.abs(row - otherRow) + Math.abs(col - otherCol) === 1
+}
+
+/** Whether free-form medallion notes mention the medallion with this English PoE2DB name. */
+export function mentionsMedallion(text: string, english: string): boolean {
+  const entry = medallionCatalog.find(({ names }) => names[0] === english)
+  if (!entry) return false
+  const value = normalizeName(text)
+  const stem = english.replace(/'s Medallion$/, '')
+  return [...entry.names, stem].some((name) =>
+    value.includes(normalizeName(name)),
+  )
 }

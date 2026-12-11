@@ -1,5 +1,6 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { dirname, join } from 'node:path'
+import { isGuideVideoUrl } from '../shared/links'
 import { createSessionStore, loadPlaybooks } from './storage'
 
 if (!app.requestSingleInstanceLock()) {
@@ -12,7 +13,8 @@ if (!app.requestSingleInstanceLock()) {
   })
   app.whenReady().then(() => {
     const root = app.isPackaged ? dirname(process.execPath) : process.cwd()
-    const store = createSessionStore(join(root, 'data', 'session.json'))
+    const sessionFile = join(root, 'data', 'session.json')
+    const store = createSessionStore(sessionFile)
     const strategies = app.isPackaged ? process.resourcesPath : root
     ipcMain.handle('load', () => store.load())
     ipcMain.handle('save', (_event, session: unknown) => store.save(session))
@@ -43,7 +45,24 @@ if (!app.requestSingleInstanceLock()) {
       if (success) {
         safeToClose = true
         win.close()
+        return
       }
+      // A read-only folder or a locked file would otherwise keep the window open for good.
+      void dialog
+        .showMessageBox(win, {
+          type: 'warning',
+          title: 'Temple Copilot',
+          message: '最近的修改没有写入存档。',
+          detail: `存档位置：${sessionFile}\n请确认解压目录可写，且文件没有被其他程序占用。直接退出会丢失未保存的修改。`,
+          buttons: ['返回窗口', '不保存直接退出'],
+          defaultId: 0,
+          cancelId: 0,
+        })
+        .then(({ response }) => {
+          if (response !== 1 || win.isDestroyed()) return
+          safeToClose = true
+          win.close()
+        })
     })
     win.on('close', (event) => {
       if (!closeHandlerReady || safeToClose || win.webContents.isCrashed())
@@ -57,13 +76,8 @@ if (!app.requestSingleInstanceLock()) {
       window = undefined
     })
     win.webContents.setWindowOpenHandler(({ url }) => {
-      const target = new URL(url)
-      if (
-        target.protocol === 'https:' &&
-        target.hostname === 'www.youtube.com'
-      ) {
-        void shell.openExternal(target.href).catch(console.error)
-      }
+      if (isGuideVideoUrl(url))
+        void shell.openExternal(new URL(url).href).catch(console.error)
       return { action: 'deny' }
     })
     win.webContents.on('will-navigate', (event) => event.preventDefault())

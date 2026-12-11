@@ -46,7 +46,9 @@ jobs:
           $archive = [System.IO.Compression.ZipFile]::OpenRead($files[0].FullName)
           try {
             if (-not ($archive.Entries | Where-Object { $_.FullName -match '(^|/)TempleCopilot\.exe$' })) { throw 'Executable missing' }
-            if (-not ($archive.Entries | Where-Object { $_.FullName -match '(^|/)strategies/smithy-hydra\.json$' })) { throw 'Strategy missing' }
+            foreach ($pack in 'smithy-hydra', 'monster-snake', 'queen-rush') {
+              if (-not ($archive.Entries | Where-Object { $_.FullName -match "(^|/)strategies/$pack\.json$" })) { throw "Strategy $pack missing" }
+            }
             if ($archive.Entries | Where-Object { $_.FullName -match '(^|/)(private|data|logs|screenshots)(/|$)' -or $_.FullName -match '\.local\.json$' }) { throw 'Private path in archive' }
           } finally { $archive.Dispose() }
       - uses: actions/upload-artifact@v4

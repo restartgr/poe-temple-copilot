@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Placement, Room, RoomRemoval } from '../../../shared/model'
-import { roomSuggestions } from '../../../shared/rooms'
+import { catalogRoom, roomSuggestions } from '../../../shared/rooms'
 
 type Props = {
   selected: string
@@ -30,6 +30,7 @@ export function RoomEditor({
   const [type, setType] = useState(placement?.card ?? room?.type ?? 'Smithy')
   const [tier, setTier] = useState(String(room?.tier ?? 1))
   const tierValue = Number(tier)
+  const known = catalogRoom(type)
   const valid =
     selected &&
     type.trim() &&
@@ -47,13 +48,26 @@ export function RoomEditor({
           list="room-types"
         />
       </label>
+      {type.trim() &&
+        (known ? (
+          known.tier !== undefined &&
+          known.tier !== tierValue && (
+            <p className="warn" role="status">
+              PoE2DB 房间表中这是第 {known.tier} 階的名称。
+            </p>
+          )
+        ) : (
+          <p className="warn" role="status">
+            不在 PoE2DB 房间表中。攻略候选不会把它当作已知房型。
+          </p>
+        ))}
       <datalist id="room-types">
         {roomSuggestions.map((name) => (
           <option key={name} value={name} />
         ))}
       </datalist>
       <label>
-        等级{' '}
+        階級{' '}
         <input
           type="number"
           min="1"
@@ -78,7 +92,7 @@ export function RoomEditor({
         {placement
           ? placement.anchor === 'unlinked'
             ? '确认摆放皇家通道室'
-            : `确认摆放并连接 ${placement.anchor === 'foyer' ? '入口' : placement.anchor}`
+            : `确认摆放并连接 ${placement.anchor === 'foyer' ? '門廳' : placement.anchor}`
           : '记录房间'}
       </button>
       {placement && <button onClick={onCancelPlacement}>改为手动记录</button>}
@@ -89,10 +103,10 @@ export function RoomEditor({
         disabled={!room || !canCollapse}
         onClick={() => onRemove('collapse')}
       >
-        记录房间坍塌
+        记录房间不穩定
       </button>
       <button disabled={!room} onClick={onToggleLock}>
-        切换锁房
+        标记瓦爾羅特聖徽保护
       </button>
       <button disabled={!room} onClick={onToggleLink}>
         {linking ? '取消编辑连接' : '编辑连接'}

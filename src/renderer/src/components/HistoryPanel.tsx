@@ -7,7 +7,7 @@ import { exportRounds } from '../session'
 const stages: Record<RoundStage, string> = {
   before: '摆放前',
   afterPlacement: '摆放后',
-  afterCollapse: '坍塌后',
+  afterCollapse: '不穩定后',
 }
 
 export type Replay = { id: string; stage: RoundStage }
@@ -153,7 +153,7 @@ export function HistoryPanel({
             disabled={!active?.afterPlacement || !canMark}
             onClick={() => onMark('afterCollapse')}
           >
-            记录坍塌后
+            记录房间不穩定后
           </button>
           {active && !active.afterPlacement && (
             <button

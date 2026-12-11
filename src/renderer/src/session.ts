@@ -137,8 +137,10 @@ export function sessionReducer(session: Session, action: Action): Session {
     case 'place': {
       const { placement, room } = action
       const board = session.board
+      // Placement provenance belongs to a round. Without one, record the room manually.
       if (
-        (active?.afterPlacement && placement.anchor !== 'unlinked') ||
+        !active ||
+        (active.afterPlacement && placement.anchor !== 'unlinked') ||
         room.id !== placement.cell ||
         roomKind(placement.card) !== roomKind(room.type) ||
         !placementIsAvailable(board, placement)

@@ -33,7 +33,7 @@ export function CardsPanel({
         }}
       />
       <label>
-        徽章{' '}
+        聖徽{' '}
         <input
           value={board.badges}
           onChange={(event) => onChange({ badges: event.target.value })}

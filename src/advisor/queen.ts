@@ -1,6 +1,10 @@
 import type { Board, Playbook, QueenProgress } from '../shared/model'
 import { isCellInBounds, roomKind } from '../shared/rooms'
-import { includesVersion, isSupportedVersion } from '../shared/version'
+import {
+  includesVersion,
+  isSupportedVersion,
+  normalizeVersion,
+} from '../shared/version'
 import {
   adjacentOffsets,
   offsetCell,
@@ -83,9 +87,11 @@ export function queenRoute(
     !isSupportedVersion(board.version, pack.candidateVersions) ||
     !includesVersion(board.version, pack.candidateVersions)
   ) {
-    return status('女王短线目前仅提供 0.5.5 和 1.0 候选。')
+    return status(
+      `阿茲里短线没有为 ${normalizeVersion(board.version) || '未填写的版本'} 声明候选。已声明：${pack?.candidateVersions?.join('、') || '无'}。`,
+    )
   }
-  if (board.size !== 9) return status('女王短线需要实机的 9×9 棋盘。')
+  if (board.size !== 9) return status('阿茲里短线需要实机的 9×9 棋盘。')
 
   const access = board.rooms.filter(({ type }) => roomKind(type) === accessKind)
   const accessCard = board.cards.find((card) => roomKind(card) === accessKind)
@@ -108,7 +114,7 @@ export function queenRoute(
           (neighbors(cell).some((id) => connected.has(id)) ? 1000 : 0) -
           (distances.get(cell) ?? 100),
         reason:
-          '仅比较你从建筑师控制台录入的高亮格。靠近女王且便于接入已连路线的格优先。',
+          '仅比较你从希波卡多的控制台录入的高亮格。靠近阿茲里的密室且便于接入已连路线的格优先。',
       }))
       .filter((item) => placementIsAvailable(board, item))
       .sort((a, b) => b.score - a.score || a.cell.localeCompare(b.cell))
@@ -116,7 +122,7 @@ export function queenRoute(
     return status(
       candidates.length
         ? '摆好皇家通道室后，按实机补记它的连边。'
-        : '选中游戏里的皇家通道室牌，再在 Copilot 录入控制台高亮的可放格。',
+        : '在希波卡多的控制台选中皇家通道室，再在 Copilot 录入游戏高亮的可放格。',
       { candidates },
     )
   }
@@ -125,19 +131,21 @@ export function queenRoute(
   let stage: RouteStage
   let goals: string[]
   if (progress.goal === 'architect') {
-    if (!architect) return status('先按当前实机地图标记建筑师房。')
+    if (!architect) return status('先按当前实机地图标记建築師之室。')
     if (connected.has(architect.id)) {
       return status(
         access.length
-          ? '建筑师已连通，棋盘也已有皇家通道室。准备打女王时切换本轮目标。'
-          : '建筑师已连通。击败后，若控制台给了皇家通道室，在手牌录入或按「控制台给了皇家通道室」。',
+          ? '建築師之室已连通，棋盘也已有皇家通道室。准备挑战阿茲里时切换本轮目标。'
+          : '建築師之室已连通。击败建築師后，若希波卡多的控制台给了皇家通道室，在房间牌录入或按「控制台给了皇家通道室」。',
       )
     }
     stage = 'architect'
     goals = neighbors(architect.id)
   } else {
     if (!access.length)
-      return status('棋盘没有皇家通道室。先走建筑师轮取得通道室。')
+      return status(
+        '棋盘没有皇家通道室。先走建築師轮，用希波卡多的控制台放置皇家通道室。',
+      )
     const reachableAccess = access.find(({ id }) => connected.has(id))
     if (!reachableAccess) {
       stage = 'access'
@@ -147,29 +155,32 @@ export function queenRoute(
       goals = [queenGate]
     } else if (!progress.queenLinked) {
       return status(
-        '已走到女王边内格 0,4。请按实机确认这格是否真的接到女王房。',
+        '已走到阿茲里的密室边内格 0,4。请按实机确认这格是否真的接到阿茲里的密室。',
       )
     } else if (progress.accessDone !== reachableAccess.id) {
-      return status('皇家通道室和女王房都已接通。先在游戏内完成皇家通道室。', {
-        canConfirmAccess: reachableAccess.id,
-      })
+      return status(
+        '皇家通道室和阿茲里的密室都已接通。先在游戏内与皇家通道室互动，通往阿茲里竞技场的门才会解锁。',
+        {
+          canConfirmAccess: reachableAccess.id,
+        },
+      )
     } else {
       return status(
-        '皇家通道室已完成。请在游戏内确认女王门已开启；击败后把女王徽章带到宝库入口。',
+        '皇家通道室已完成。请在游戏内确认通往阿茲里的门已开启；击败阿茲里后，把阿茲里的聖徽带到检查点的阿茲里的密室入口，解锁阿茲里的寶庫。',
       )
     }
   }
 
   if (!options.canPlace)
-    return status('本轮已记录摆放完成。结算坍塌后再按新牌面修路。')
+    return status('本轮已记录摆放完成。记录房间不穩定后再按新牌面修路。')
   const target = {
-    architect: '建筑师',
+    architect: '建築師之室',
     access: '皇家通道室',
-    atziri: '女王边内格 0,4',
+    atziri: '阿茲里的密室边内格 0,4',
   }[stage]
   const occupied = new Set(board.rooms.map(({ id }) => id))
   if (!connected.size && occupied.has(queenEntrance)) {
-    return status('入口边内格 8,4 已有房。请确认实机有没有连上左下入口。')
+    return status('門廳边内格 8,4 已有房。请确认实机有没有连上左下的門廳。')
   }
   if (stage === 'atziri' && occupied.has(queenGate)) {
     return status(
@@ -183,7 +194,7 @@ export function queenRoute(
   const pathCard = board.cards.find((card) => roomKind(card) === 'path')
   if (!pathCard)
     return status(
-      `${checkLink}本轮没有可录入为 Path／通道的牌。先留出通往${target}的路。`,
+      `${checkLink}本轮没有路徑（Path）房间牌。先留出通往${target}的路。`,
     )
   const distances = distancesTo(board, goals)
   const front = connected.size

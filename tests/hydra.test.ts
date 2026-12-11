@@ -56,7 +56,7 @@ describe('source-backed candidate guide', () => {
       rooms: [
         { id: '0,0', type: 'Smithy', tier: 1, locked: false },
         { id: '8,8', type: '鑄造師', tier: 1, locked: false },
-        { id: '0,2', type: 'Architect', tier: 1, locked: false },
+        { id: '0,2', type: "Architect's Chamber", tier: 1, locked: false },
         { id: '9,8', type: 'Smithy', tier: 1, locked: false },
       ],
     }
