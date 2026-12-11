@@ -1,6 +1,10 @@
 import type { Board, Placement, RecordedPlacement } from '../shared/model'
 import { adjacent, isCellInBounds, roomKind } from '../shared/rooms'
 
+export function foyerCell(size: number): string {
+  return `${size - 1},${Math.floor(size / 2)}`
+}
+
 export function offsetCell(anchor: string, offset: string): string {
   const [row, col] = anchor.split(',').map(Number)
   const [rowOffset, colOffset] = offset.split(',').map(Number)
@@ -15,7 +19,7 @@ export function placementIsAvailable(
   const special = board.strategy === 'queen-rush' && board.size === 9
   const anchored =
     anchor === 'foyer'
-      ? special && cell === '8,4' && kind === 'path'
+      ? cell === foyerCell(board.size) && (!special || kind === 'path')
       : anchor === 'unlinked'
         ? special && kind === 'royal access chamber'
         : isCellInBounds(anchor, board.size) &&

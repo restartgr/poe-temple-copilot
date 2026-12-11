@@ -1,6 +1,7 @@
 import {
   Component,
   useEffect,
+  useMemo,
   useReducer,
   useState,
   type ReactNode,
@@ -10,8 +11,8 @@ import { advise } from '../../advisor'
 import { hydra } from '../../advisor/hydra'
 import { snake } from '../../advisor/snake'
 import { queenEntrance, queenGate, queenRoute } from '../../advisor/queen'
-import { placementLabel, type Candidate } from '../../advisor/placements'
-import { planTurn } from '../../advisor/turn'
+import { placementLabel } from '../../advisor/placements'
+import { planHand, quipolatlTarget } from '../../advisor/engine'
 import type { TempleApi } from '../../shared/ipc'
 import {
   initial,
@@ -122,26 +123,30 @@ function App({
       ? queenRoute(playable, pack, { canPlace, accessCells })
       : undefined
   const recommendations = advise(playable, packs, canPlace)
-  const lastRound = session.history
-    .filter(
-      (round) =>
-        round.afterCollapse && round.before.strategy === board.strategy,
-    )
-    .at(-1)
-  const nextCandidates = (next: Board, last?: Candidate) =>
+  const candidates =
     canPlace && pack?.snake
       ? snake(
-          next,
+          playable,
           pack,
-          last?.cell ?? selectedPlacement?.anchor ?? selected,
-          lastRound,
+          selectedPlacement?.anchor ?? selected,
+          session.history
+            .filter(
+              (round) =>
+                round.afterCollapse && round.before.strategy === board.strategy,
+            )
+            .at(-1),
         )
-      : hydra(next, packs, canPlace)
-  const candidates = nextCandidates(playable)
-  const turnPlan =
-    canPlace && (pack?.hydra || pack?.snake)
-      ? planTurn(playable, nextCandidates)
-      : undefined
+      : hydra(playable, packs, canPlace)
+  // Rule-engine plan for the whole hand, for the farming strategies only.
+  const planReady =
+    canPlace &&
+    !!(pack?.hydra || pack?.snake) &&
+    includesVersion(board.version, pack?.candidateVersions) &&
+    isSupportedVersion(board.version, pack?.candidateVersions)
+  const handPlan = useMemo(
+    () => (planReady ? planHand(withoutSkippedCards(board), pack) : undefined),
+    [planReady, board, pack],
+  )
   const guide = pack?.hydra ?? pack?.snake
   const activePlacements = [
     ...recommendations.flatMap(({ placement }) =>
@@ -149,6 +154,7 @@ function App({
     ),
     ...candidates,
     ...(queenPlan?.candidates ?? []),
+    ...(handPlan?.steps.slice(0, 1) ?? []),
   ]
   const validVersion =
     !!pack?.rules.some(
@@ -546,7 +552,12 @@ function App({
                 <AdvicePanel
                   recommendations={recommendations}
                   candidates={candidates}
-                  turnPlan={turnPlan}
+                  handPlan={handPlan}
+                  quipolatl={
+                    handPlan && hasMedallion(board, "Quipolatl's Medallion")
+                      ? quipolatlTarget(board, pack)
+                      : undefined
+                  }
                   onPick={pickCandidate}
                   canPlace={canPlace}
                   guide={guide}

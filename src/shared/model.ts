@@ -35,7 +35,8 @@ export type RecordedPlacement = Placement & {
   source: string
   timestamp: string
   ruleId?: string
-  stage?: 'extend' | 'outer' | 'repair' | 'architect' | 'access' | 'atziri'
+  stage?:
+    'extend' | 'outer' | 'repair' | 'architect' | 'access' | 'atziri' | 'plan'
 }
 export const schemaVersion = 3
 export type Round = {

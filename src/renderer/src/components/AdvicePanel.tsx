@@ -1,6 +1,12 @@
 import type { Recommendation } from '../../../advisor'
 import type { Candidate } from '../../../advisor/placements'
-import type { TurnPlan } from '../../../advisor/turn'
+import {
+  beneficial,
+  kindLabel,
+  ruleSources,
+  type HandPlan,
+} from '../../../advisor/engine'
+import { roomKind } from '../../../shared/rooms'
 import type {
   Playbook,
   RecordedPlacement,
@@ -16,7 +22,8 @@ function label({ card, cell, anchor }: RecordedPlacement) {
 export function AdvicePanel({
   recommendations,
   candidates,
-  turnPlan,
+  handPlan,
+  quipolatl,
   onPick,
   canPlace,
   guide,
@@ -28,7 +35,8 @@ export function AdvicePanel({
 }: {
   recommendations: Recommendation[]
   candidates: Candidate[]
-  turnPlan?: TurnPlan
+  handPlan?: HandPlan
+  quipolatl?: { id: string; gain: number }
   onPick: (placement: RecordedPlacement) => void
   canPlace: boolean
   guide?: Playbook['hydra'] | Playbook['snake']
@@ -105,35 +113,55 @@ export function AdvicePanel({
               )}
             </>
           )}
-          {canPlace && turnPlan && (
+          {canPlace && handPlan && (
             <section aria-label="本轮计划">
-              <h3>本轮计划</h3>
-              {turnPlan.steps.length ? (
+              <h3>本轮计划（规则推演，未实测）</h3>
+              {handPlan.steps.length ? (
                 <ol>
-                  {turnPlan.steps.map((step, index) => (
+                  {handPlan.steps.map((step, index) => (
                     <li key={JSON.stringify([step.anchor, step.cell])}>
-                      <button
-                        disabled={index > 0}
-                        title={step.reason}
-                        onClick={() => onPick(step)}
-                      >
-                        {label(step)}
+                      <button disabled={index > 0} onClick={() => onPick(step)}>
+                        {kindLabel(roomKind(step.card))} → {step.cell}
+                        （接 {step.anchor === 'foyer' ? '門廳' : step.anchor}）
                       </button>
+                      <span className="hint"> {step.reason}</span>
                     </li>
                   ))}
                 </ol>
               ) : (
-                <p>手上的牌都接不上当前攻略。</p>
-              )}
-              {!!turnPlan.unused.length && (
                 <p>
-                  本轮攻略用不上：{turnPlan.unused.join('、')}
-                  。可在上方勾选跳过；放不放、放哪里以游戏要求为准。
+                  手上的牌摆下去都不能让神廟价值增加 {beneficial} 以上。
+                  {hasPuhuarte &&
+                    '可考虑普希瓦爾聖徽重骰房间牌（限制房间不受影响）。'}
                 </p>
               )}
+              {!!handPlan.kept.length && (
+                <p>
+                  本轮可以不摆：
+                  {handPlan.kept
+                    .map((card) => kindLabel(roomKind(card)))
+                    .join('、')}
+                  。没用上的牌在开启神廟时会消失；游戏要求至少摆一张时以游戏为准。
+                </p>
+              )}
+              {quipolatl && (
+                <p>克特帕托聖徽（房间 +1 階）：优先给 {quipolatl.id}。</p>
+              )}
               <p className="hint">
-                顺序由工具按攻略链逐张推演得出，不是视频原话。先摆第 1
-                步，确认后计划会按新棋盘重算。
+                做法参考
+                ex3ma1/atziri-temple-assistant：每张牌试遍所有能放的格，按「已连門廳的房间
+                階級 ×
+                攻略权重」算价值，逐张选最优，比较不同首张的结果。升级与转换依据
+                <a
+                  href={ruleSources.roomUpgrades}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  PoE2DB
+                </a>
+                ；摆放与连接规则来自 0.5.5 的 PoE2
+                Wiki，路徑开口、電力和聖徽加成未计入。 以游戏内高亮为准。先摆第
+                1 步，确认后会重算。
               </p>
             </section>
           )}

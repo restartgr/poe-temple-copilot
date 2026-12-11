@@ -149,6 +149,7 @@ const round = z
                 'architect',
                 'access',
                 'atziri',
+                'plan',
               ])
               .optional(),
           })
