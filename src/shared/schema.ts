@@ -16,7 +16,11 @@ import {
 import { normalizeVersion } from './version'
 
 const text = z.string().trim().min(1)
-const readableVersion = z.union([z.literal(1), z.literal(schemaVersion)])
+const readableVersion = z.union([
+  z.literal(1),
+  z.literal(2),
+  z.literal(schemaVersion),
+])
 const coordinate = z.string().regex(/^(0|[1-9]\d*),(0|[1-9]\d*)$/)
 const offset = z.string().regex(/^(0|-?[1-9]\d*),(0|-?[1-9]\d*)$/)
 const gridSize = z.number().int().min(5).max(11)
@@ -55,6 +59,14 @@ const board = snapshot
     strategy: text.default(initial.board.strategy),
     reservedCells: z.array(coordinate).optional(),
     snakeStage: z.enum(['outer', 'inner', 'maintenance']).optional(),
+    queen: z
+      .object({
+        goal: z.enum(['architect', 'atziri']),
+        foyerLinked: z.boolean().optional(),
+        queenLinked: z.boolean().optional(),
+        accessDone: coordinate.optional(),
+      })
+      .optional(),
   })
   .transform((value) => {
     const minimumSize = Math.max(
@@ -103,15 +115,31 @@ const round = z
           .object({
             cell: coordinate,
             card: text,
-            anchor: coordinate,
+            anchor: z.union([
+              coordinate,
+              z.literal('foyer'),
+              z.literal('unlinked'),
+            ]),
             evidence: z.enum(['verified', 'candidate']),
             source: text,
             timestamp: text,
             ruleId: text.optional(),
-            stage: z.enum(['extend', 'outer', 'repair']).optional(),
+            stage: z
+              .enum([
+                'extend',
+                'outer',
+                'repair',
+                'architect',
+                'access',
+                'atziri',
+              ])
+              .optional(),
           })
           .refine(
-            ({ cell, anchor }) => adjacent(cell, anchor),
+            ({ cell, anchor }) =>
+              anchor === 'foyer' ||
+              anchor === 'unlinked' ||
+              adjacent(cell, anchor),
             '摆放连接必须相邻',
           ),
       )
@@ -254,6 +282,13 @@ const strategy = z
     version: text,
     supportedVersions: z.array(version).optional(),
     candidateVersions: z.array(version).optional(),
+    queen: z
+      .object({
+        sourceVersion: version,
+        source: text,
+        chapters: z.object({ architect: text, access: text, atziri: text }),
+      })
+      .optional(),
     snake: z
       .object({
         sourceVersion: version,

@@ -13,13 +13,15 @@ import {
   roomKind,
 } from '../../shared/rooms'
 import { normalizeVersion } from '../../shared/version'
-import { placementIsAvailable } from '../../advisor/placements'
+import { placementIsAvailable, placementLabel } from '../../advisor/placements'
+import { queenEntrance, queenGate, queenProgress } from '../../advisor/queen'
 
 type Action =
   | { type: 'board'; patch: Partial<Board> }
   | { type: 'start'; round: Round }
   | { type: 'mark'; stage: Exclude<RoundStage, 'before'> }
   | { type: 'observeCards' }
+  | { type: 'queenAction'; label: string; patch: Partial<Board> }
   | { type: 'draft'; id: string; note: string }
   | { type: 'place'; placement: RecordedPlacement; room: Room }
   | { type: 'removeRoom'; id: string; kind: 'manual' | 'collapse' }
@@ -43,6 +45,19 @@ export function sessionReducer(session: Session, action: Action): Session {
         board: { ...session.board, ...change, version: nextVersion },
       }
     }
+    case 'queenAction':
+      return {
+        ...session,
+        board: { ...session.board, ...action.patch },
+        history: session.history.map((round) =>
+          round === active
+            ? {
+                ...round,
+                actualActions: [...round.actualActions, action.label],
+              }
+            : round,
+        ),
+      }
     case 'start':
       return active || !normalizeVersion(session.board.version)
         ? session
@@ -63,7 +78,15 @@ export function sessionReducer(session: Session, action: Action): Session {
       const complete = action.stage === 'afterCollapse'
       return {
         ...session,
-        board: complete ? { ...session.board, cards: [] } : session.board,
+        board: complete
+          ? {
+              ...session.board,
+              cards: [],
+              ...(session.board.queen && {
+                queen: { ...session.board.queen, accessDone: undefined },
+              }),
+            }
+          : session.board,
         activeRoundId: complete ? null : active.id,
         history: session.history.map((round) =>
           round !== active
@@ -115,7 +138,7 @@ export function sessionReducer(session: Session, action: Action): Session {
       const { placement, room } = action
       const board = session.board
       if (
-        active?.afterPlacement ||
+        (active?.afterPlacement && placement.anchor !== 'unlinked') ||
         room.id !== placement.cell ||
         roomKind(placement.card) !== roomKind(room.type) ||
         !placementIsAvailable(board, placement)
@@ -129,7 +152,12 @@ export function sessionReducer(session: Session, action: Action): Session {
         board: {
           ...board,
           rooms: [...board.rooms, room],
-          edges: [...board.edges, [placement.anchor, placement.cell]],
+          edges: ['foyer', 'unlinked'].includes(placement.anchor)
+            ? board.edges
+            : [...board.edges, [placement.anchor, placement.cell]],
+          ...(placement.anchor === 'foyer' && {
+            queen: { ...queenProgress(board), foyerLinked: true },
+          }),
           cards: board.cards.filter((_, index) => index !== usedCard),
         },
         history: session.history.map((round) =>
@@ -144,7 +172,7 @@ export function sessionReducer(session: Session, action: Action): Session {
                 recommendations: [
                   ...new Set([
                     ...round.recommendations,
-                    `${placement.card} → ${placement.cell}（接 ${placement.anchor}）[${placement.ruleId ?? placement.evidence} @ ${placement.timestamp}]`,
+                    `${placementLabel(placement)}[${placement.ruleId ?? placement.evidence} @ ${placement.timestamp}]`,
                   ]),
                 ],
               }
@@ -161,6 +189,16 @@ export function sessionReducer(session: Session, action: Action): Session {
         board: {
           ...session.board,
           rooms: session.board.rooms.filter(({ id }) => id !== action.id),
+          ...(session.board.queen && {
+            queen: {
+              ...session.board.queen,
+              ...(action.id === queenEntrance && { foyerLinked: false }),
+              ...(action.id === queenGate && { queenLinked: false }),
+              ...(action.id === session.board.queen.accessDone && {
+                accessDone: undefined,
+              }),
+            },
+          }),
           edges: session.board.edges.filter(
             (edge) => !edge.includes(action.id),
           ),

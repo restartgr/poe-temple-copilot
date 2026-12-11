@@ -27,7 +27,17 @@ const knownRooms = [
     '工坊',
   ],
   ['depot', 'Depot', '仓库', '倉庫', 'Armoury', '軍械庫', '军械库'],
-  ['architect', 'Architect', '建筑师', '建築師', "Architect's Chamber"],
+  [
+    'architect',
+    'Architect',
+    '建筑师',
+    '建築師',
+    "Architect's Chamber",
+    '皇家建筑师',
+    '皇家建築師',
+    '建築師密室',
+    '建筑师密室',
+  ],
   ['entrance', 'Entrance', 'Foyer', '入口'],
   [
     'commander',
@@ -40,8 +50,9 @@ const knownRooms = [
   ['garrison', 'Garrison', 'Guardhouse', '驻军', '駐軍'],
   ['transcendent barracks', 'Transcendent Barracks', 'Steelflesh Quarters'],
   ['generator', 'Generator', 'Dynamo', '發電機', '发电机'],
-  ['path', 'Path'],
-  ['corridor', 'Corridor'],
+  ['path', 'Path', 'Corridor', '通道', '走廊', '路徑', '路径', '道路'],
+  ['royal access chamber', 'Royal Access Chamber', '皇家通道室', '皇家通道'],
+  ["atziri's chamber", "Atziri's Chamber", '阿茲里的密室', '阿兹里的密室'],
 ]
 
 const aliases = new Map(

@@ -1,3 +1,4 @@
+import { placementLabel } from '../../../advisor/placements'
 import { useState } from 'react'
 import type { Round, RoundStage } from '../../../shared/model'
 import { parseHistory } from '../../../shared/schema'
@@ -105,7 +106,7 @@ export function HistoryPanel({
             <ul aria-label="已确认的攻略摆放">
               {record.placements.map((placement, index) => (
                 <li key={`${index}:${placement.cell}`}>
-                  {placement.card} → {placement.cell}（接 {placement.anchor}）·{' '}
+                  {placementLabel(placement)} ·{' '}
                   {placement.evidence === 'candidate' ? '攻略候选' : '验证规则'}{' '}
                   {placement.timestamp}
                 </li>

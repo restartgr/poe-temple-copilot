@@ -75,7 +75,11 @@ export function RoomEditor({
           })
         }
       >
-        {placement ? `确认摆放并连接 ${placement.anchor}` : '记录房间'}
+        {placement
+          ? placement.anchor === 'unlinked'
+            ? '确认摆放皇家通道室'
+            : `确认摆放并连接 ${placement.anchor === 'foyer' ? '入口' : placement.anchor}`
+          : '记录房间'}
       </button>
       {placement && <button onClick={onCancelPlacement}>改为手动记录</button>}
       <button disabled={!room} onClick={() => onRemove('manual')}>
