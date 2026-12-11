@@ -212,3 +212,18 @@ ex3ma1 列出的 V1–V9 每项只需一次摆放就能把 D 级规则变成确�
 - 皇家通道室出现条件中的区域等级。
 
 核验结果写入 RESEARCH.md，并为每条结论加只用合成数据的回归用例。未核验前，以上规则保持候选状态，不标为已验证。
+
+## 其他第三方实现（2026-12-11 检索）
+
+按 GitHub 检索「atziri temple」「vaal temple」「poe2 temple」等关键词。0.5 于 2026-05 下旬上线（Assert-Kiss 现场记录模板写明 2026-05-21 开服），早于此的实现只看交互，不取规则。均未标许可证的不复制代码。
+
+| 项目                                                                                                                                | 最后提交   | 版本  | 可参考                                                                                      | 不采用                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ---------- | ----- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| [ex3ma1/atziri-temple-assistant](https://github.com/ex3ma1/atziri-temple-assistant)                                                 | 2026-12-06 | 0.5.5 | 规则分级、严格/宽松两种结果、V1–V9 核验清单、烏爾摩堤聖徽当牌                               | 代码（无许可证）                                                                                                                              |
+| [Assert-Kiss/poe2-temple](https://github.com/Assert-Kiss/poe2-temple)                                                               | 2026-06-08 | 0.5.0 | 不穩定现场记录的字段：距門廳距离、是否割点、结果为删除或降为路徑。可用于本地 P2/P3 私人研究 | 多处数值注明来自反汇编游戏客户端（如 `sub_1425BEA80`），无法公开核对，也有违 GGG 使用条款的风险；含不穩定概率模拟，违反项目「不做不穩定预测」 |
+| [DUST41337/poe-temple-advisor](https://github.com/DUST41337/poe-temple-advisor)                                                     | 2026-06-05 | 0.5.0 | 阿茲里、奖励房、混合三种目标；主干「門廳 → 建築師 → 皇家通道室」先行；奖励房放主干旁外侧    | 启发式没有录像或来源，最多作 C 级提示                                                                                                         |
+| [Tetriszocker/atziri-temple-editor](https://github.com/Tetriszocker/atziri-temple-editor)                                           | 2026-01-03 | 0.4   | ex3ma1 引用的 S10「Ingame logic」相邻表，作 C 级旁证                                        | 早于 0.5                                                                                                                                      |
+| quangtle、hebreo、NoWhaler、epoyraz、Kkowaa、MarDoA 等规划器                                                                        | ≤ 2026-02  | 0.4   | 无                                                                                          | 早于 0.5                                                                                                                                      |
+| [Strafeous/ExileCore2-MedallionTracker](https://github.com/Strafeous/ExileCore2-MedallionTracker)、SquirrelRat/IncursionHelper-PoE2 | —          | —     | 无                                                                                          | 读取游戏内存的插件，属 GGG 禁止的一类                                                                                                         |
+
+ex3ma1 文档里的 [ExileDB 速查表与规划器](https://exiledb.com/tools/temple)（S1/S2）基于 0.5.5 游戏数据，可与 PoE2DB 交叉核对升级表和電力可受数量，尚未从本环境访问核实。
