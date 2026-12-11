@@ -1,1 +1,25 @@
-{ "id": "monster-snake", "version": "0.0.1-candidate", "rules": [] }
+{
+  "id": "monster-snake",
+  "version": "0.0.2-candidate",
+  "candidateVersions": ["0.5.5", "1.0"],
+  "snake": {
+    "sourceVersion": "0.5.5",
+    "source": "https://www.youtube.com/watch?v=wUJ-IWQ2HsE",
+    "timestamp": "13:56",
+    "outer": {
+      "id": "snake-outer-commander",
+      "timestamp": "13:56",
+      "priority": 20,
+      "card": "Commander",
+      "anchors": ["Garrison", "Transcendent Barracks"],
+      "explanation": "在你选定的外链末端检查指挥官候选。保留内圈与建筑师周围的接合位置。"
+    },
+    "repair": {
+      "id": "snake-restore-confirmed-leaf",
+      "timestamp": "29:55",
+      "priority": 30,
+      "explanation": "根据你亲自记录的上一轮坍塌，检查能否用相同房间牌补回原来的单连接末端。"
+    }
+  },
+  "rules": []
+}

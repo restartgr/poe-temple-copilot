@@ -7,7 +7,8 @@ import {
 } from 'react'
 import { createRoot } from 'react-dom/client'
 import { advise } from '../../advisor'
-import { hydra, type Candidate } from '../../advisor/hydra'
+import { hydra } from '../../advisor/hydra'
+import { snake } from '../../advisor/snake'
 import type { TempleApi } from '../../shared/ipc'
 import {
   initial,
@@ -15,16 +16,26 @@ import {
   type Board,
   type Playbook,
   type Room,
+  type RecordedPlacement,
 } from '../../shared/model'
-import { adjacent, isCellInBounds } from '../../shared/rooms'
-import { isSupportedVersion, normalizeVersion } from '../../shared/version'
+import { adjacent, isCellInBounds, roomKind } from '../../shared/rooms'
+import {
+  includesVersion,
+  isSupportedVersion,
+  normalizeVersion,
+} from '../../shared/version'
 import { AdvicePanel } from './components/AdvicePanel'
 import { BoardView } from './components/BoardView'
 import { CardsPanel } from './components/CardsPanel'
 import { HistoryPanel, type Replay } from './components/HistoryPanel'
 import { RoomEditor } from './components/RoomEditor'
 import { useSessionPersistence } from './persistence'
-import { sessionReducer, validGridSize } from './session'
+import {
+  roundSnapshotVersion,
+  roundVersionMatches,
+  sessionReducer,
+  validGridSize,
+} from './session'
 import './style.css'
 
 declare global {
@@ -68,7 +79,8 @@ function App({
   const [session, dispatch] = useReducer(sessionReducer, loaded)
   const [selected, setSelected] = useState('')
   const [linking, setLinking] = useState(false)
-  const [suggestedType, setSuggestedType] = useState<string>()
+  const [selectedPlacement, setSelectedPlacement] =
+    useState<RecordedPlacement>()
   const [gridDraft, setGridDraft] = useState(String(loaded.board.size))
   const [editorMessage, setEditorMessage] = useState('')
   const [replay, setReplay] = useState<Replay>()
@@ -80,12 +92,43 @@ function App({
   const replayBoard =
     replay && session.history.find(({ id }) => id === replay.id)?.[replay.stage]
   const pack = packs.find(({ id }) => id === board.strategy)
-  const recommendations = advise(board, packs)
-  const candidates = hydra(board, packs)
-  const validVersion = isSupportedVersion(board.version, [
-    ...(pack?.supportedVersions ?? []),
-    ...(pack?.candidateVersions ?? []),
-  ])
+  const roundVersion = roundSnapshotVersion(active)
+  const canMarkRound = !active || roundVersionMatches(active, board)
+  const canPlace = canMarkRound && !active?.afterPlacement
+  const recommendations = advise(board, packs, canPlace)
+  const candidates =
+    canPlace && pack?.snake
+      ? snake(
+          board,
+          pack,
+          selectedPlacement?.anchor ?? selected,
+          session.history
+            .filter(
+              (round) =>
+                round.afterCollapse && round.before.strategy === board.strategy,
+            )
+            .at(-1),
+        )
+      : hydra(board, packs, canPlace)
+  const guide = pack?.hydra ?? pack?.snake
+  const activePlacements = [
+    ...recommendations.flatMap(({ placement }) =>
+      placement ? [placement] : [],
+    ),
+    ...candidates,
+  ]
+  const validVersion =
+    !!pack?.rules.some(
+      (rule) =>
+        rule.enabled &&
+        rule.evidence === 'verified' &&
+        normalizeVersion(rule.version) === normalizeVersion(board.version) &&
+        isSupportedVersion(board.version, pack.supportedVersions),
+    ) ||
+    (!!guide &&
+      includesVersion(board.version, pack?.candidateVersions) &&
+      isSupportedVersion(board.version, pack?.candidateVersions))
+  const canStart = !!normalizeVersion(board.version)
 
   function patch(change: Partial<Board>) {
     dispatch({ type: 'board', patch: change })
@@ -101,10 +144,18 @@ function App({
     setGridDraft(String(size))
     if (!isCellInBounds(selected, size)) {
       setSelected('')
-      setSuggestedType(undefined)
+      setSelectedPlacement(undefined)
       setLinking(false)
     }
-    if (size !== board.size) patch({ size })
+    if (size !== board.size)
+      patch({
+        size,
+        ...(board.reservedCells && {
+          reservedCells: board.reservedCells.filter((id) =>
+            isCellInBounds(id, size),
+          ),
+        }),
+      })
     setEditorMessage('')
   }
 
@@ -132,20 +183,60 @@ function App({
       setEditorMessage('')
     }
     setSelected(id)
-    setSuggestedType(undefined)
+    setSelectedPlacement(undefined)
   }
 
-  function pickCandidate(candidate: Candidate) {
+  function pickCandidate(placement: RecordedPlacement) {
     setLinking(false)
-    setSelected(candidate.cell)
-    setSuggestedType(candidate.card)
+    setSelected(placement.cell)
+    setSelectedPlacement(placement)
     setEditorMessage('')
   }
 
   function recordRoom(value: Room) {
     if (!isCellInBounds(value.id, board.size)) return
+    if (selectedPlacement) {
+      const { anchor, card, cell, source, evidence, timestamp, ruleId, stage } =
+        selectedPlacement
+      const current = activePlacements.some(
+        (item) =>
+          item.cell === cell &&
+          item.anchor === anchor &&
+          roomKind(item.card) === roomKind(card) &&
+          item.source === source &&
+          item.evidence === evidence &&
+          item.timestamp === timestamp &&
+          item.ruleId === ruleId,
+      )
+      if (!current || roomKind(value.type) !== roomKind(card)) {
+        setEditorMessage(
+          '此建议已失效或房间类型不符，请重新选择建议或改为手动记录。',
+        )
+        return
+      }
+      dispatch({
+        type: 'place',
+        placement: {
+          cell,
+          card,
+          anchor,
+          source,
+          evidence,
+          timestamp,
+          ruleId,
+          stage,
+        },
+        room: value,
+      })
+      setSelectedPlacement(undefined)
+      setEditorMessage('')
+      return
+    }
     patch({
       rooms: [...board.rooms.filter(({ id }) => id !== value.id), value],
+      ...(board.reservedCells && {
+        reservedCells: board.reservedCells.filter((id) => id !== value.id),
+      }),
     })
   }
 
@@ -158,16 +249,19 @@ function App({
         createdAt: new Date().toISOString(),
         gameVersion: normalizeVersion(board.version) || null,
         before: board,
+        availableCards: board.cards,
         recommendations: [
-          ...recommendations,
+          ...recommendations.map(({ text }) => text),
           ...candidates.map(
             ({ card, cell }) => `${card} → ${cell}（未实测候选）`,
           ),
         ],
         actualActions: [],
+        actionDraft: '',
+        placements: [],
         roomRemovals: [],
         strategyVersion: pack?.version ?? 'none',
-        note: '',
+        userFeedback: '',
       },
     })
   }
@@ -195,7 +289,8 @@ function App({
             游戏版本{' '}
             <input
               value={board.version}
-              placeholder="例如 0.5.5"
+              placeholder="例如 0.5.5h"
+              readOnly={!!roundVersion}
               onChange={(event) => patch({ version: event.target.value })}
               onBlur={() => {
                 const version = normalizeVersion(board.version)
@@ -247,10 +342,18 @@ function App({
               }}
             />
           </label>
+          {!canMarkRound && (
+            <p className="warn" role="status">
+              当前棋盘的版本与本轮记录不同。
+              <button onClick={() => patch({ version: roundVersion })}>
+                恢复本轮版本 {roundVersion}
+              </button>
+            </p>
+          )}
           {!validVersion && (
             <p className="warn">
               {board.version
-                ? '当前游戏版本未通过此攻略的版本门槛。'
+                ? '此攻略没有适用于当前版本的已验证规则或已声明候选。'
                 : '填写游戏版本后可查看匹配建议。'}
             </p>
           )}
@@ -270,7 +373,7 @@ function App({
               <BoardView
                 board={board}
                 selected={selected}
-                highlighted={new Set(candidates.map(({ cell }) => cell))}
+                highlighted={new Set(activePlacements.map(({ cell }) => cell))}
                 onSelect={selectCell}
               />
             </>
@@ -280,12 +383,18 @@ function App({
           {!replayBoard && (
             <>
               <RoomEditor
-                key={JSON.stringify([selected, suggestedType, room?.id])}
+                key={JSON.stringify([
+                  selected,
+                  selectedPlacement?.card,
+                  selectedPlacement?.anchor,
+                  room?.id,
+                ])}
                 selected={selected}
                 room={room}
-                suggestedType={suggestedType}
+                placement={selectedPlacement}
+                onCancelPlacement={() => setSelectedPlacement(undefined)}
                 linking={linking}
-                canCollapse={!!active?.afterPlacement}
+                canCollapse={!!active?.afterPlacement && canMarkRound}
                 onRecord={recordRoom}
                 onToggleLock={() =>
                   patch({
@@ -303,11 +412,49 @@ function App({
                   dispatch({ type: 'removeRoom', id: selected, kind })
                 }}
               />
-              <CardsPanel board={board} onChange={patch} />
+              {selected && !room && (
+                <button
+                  aria-pressed={
+                    board.reservedCells?.includes(selected) ?? false
+                  }
+                  onClick={() => {
+                    const reserved = board.reservedCells ?? []
+                    patch({
+                      reservedCells: reserved.includes(selected)
+                        ? reserved.filter((id) => id !== selected)
+                        : [...reserved, selected],
+                    })
+                    setSelectedPlacement(undefined)
+                  }}
+                >
+                  {board.reservedCells?.includes(selected)
+                    ? '取消保留此格'
+                    : '保留此空格'}
+                </button>
+              )}
+              <CardsPanel
+                board={board}
+                onChange={patch}
+                onCommitCards={() => dispatch({ type: 'observeCards' })}
+              />
               <AdvicePanel
                 recommendations={recommendations}
                 candidates={candidates}
                 onPick={pickCandidate}
+                canPlace={canPlace}
+                guide={guide}
+                badges={board.badges}
+                snakeStage={pack?.snake ? board.snakeStage : undefined}
+                onSnakeStage={
+                  pack?.snake
+                    ? (value) => {
+                        setSelectedPlacement(undefined)
+                        patch({ snakeStage: value })
+                      }
+                    : undefined
+                }
+                guideVersions={pack?.candidateVersions}
+                gameVersion={board.version}
               />
             </>
           )}
@@ -326,7 +473,13 @@ function App({
               setReplay(value)
             }}
             onStart={startRound}
-            onMark={(stage, note) => dispatch({ type: 'mark', stage, note })}
+            canStart={canStart}
+            canMark={canMarkRound}
+            onMark={(stage) => {
+              setSelectedPlacement(undefined)
+              dispatch({ type: 'mark', stage })
+            }}
+            onDraft={(id, note) => dispatch({ type: 'draft', id, note })}
             onImport={(rounds) => dispatch({ type: 'import', rounds })}
             onDelete={(id) => {
               setReplay(undefined)

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import { dirname, join } from 'node:path'
 import { createSessionStore, loadPlaybooks } from './storage'
 
@@ -56,7 +56,16 @@ if (!app.requestSingleInstanceLock()) {
     win.on('closed', () => {
       window = undefined
     })
-    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    win.webContents.setWindowOpenHandler(({ url }) => {
+      const target = new URL(url)
+      if (
+        target.protocol === 'https:' &&
+        target.hostname === 'www.youtube.com'
+      ) {
+        void shell.openExternal(target.href).catch(console.error)
+      }
+      return { action: 'deny' }
+    })
     win.webContents.on('will-navigate', (event) => event.preventDefault())
     if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
       void win.loadURL(process.env.ELECTRON_RENDERER_URL)

@@ -7,3 +7,19 @@
 - https://github.com/akashdeepo/Temple-Optimizer
 - https://github.com/Denzeriko/RuneHelper
 核对发布日期、实际游戏版本、作者、许可证、实战录像、搭建顺序、维护过程。只采用 0.5+；0.5.5 不自动视为 1.0 兼容。每个规则须有来源、时间戳、条件、操作、例外和版本。未验证规则保持 disabled。当前没有提取完成的可执行主播规则，不发布虚构推荐。第三方代码尚未复制。
+
+## 2026-12-11 补查
+
+- Hydra 首选 Hax [00:26 房间顺序](https://www.youtube.com/watch?v=HKO4Ims1lj0&t=26s) 和 [04:43 供电](https://www.youtube.com/watch?v=HKO4Ims1lj0&t=283s)。已用作者章节与 [Exile Codex 文字摘要](https://exile.codex-wiki.com/guides/temple-is-easy-how-to-make-100-divines-per-hour-path-of) 交叉检查房间顺序。仓库内的 [Hydra 攻略候选](strategies/HYDRA.md) 记录可用内容和边界。
+- 同类农房链与速刷女王参考 [Spud the King](https://www.youtube.com/watch?v=N7h7J-FhqHk)。空图到女王路径参考 Master T [07:54 起路](https://www.youtube.com/watch?v=en1IMZvMJAg&t=474s)、[15:40 建筑师](https://www.youtube.com/watch?v=en1IMZvMJAg&t=940s)、[19:53 继续修路](https://www.youtube.com/watch?v=en1IMZvMJAg&t=1193s)。[Guides Factory](https://guides-factory.com/guides/poe2-temple-guide) 对两条路线有文字整理。女王包仍待从实战验证可执行条件。
+- 官方 [0.5.5h 公告](https://www.pathofexile.com/forum/view-thread/4016665) 确认后缀属于版本标识。[1.0 更新说明](https://pathofexile2.com/community/post/683)列出了神庙门、信标掉落及阿兹里相关的修复，没有列出房间摆放或升级机制重做。[可检索的完整补丁说明](https://guidesofexile.com/poe2/patch-notes-1-0#bug-fixes-leagues)提供交叉核对。攻略包明确为 1.0 开放试用候选，实战验证另行记录。
+
+## 研究文档和第三方实现
+
+- [Hax Hydra](strategies/research/hax-hydra.md)
+- [SnooBAE85 高增益蛇链](strategies/research/snoobae85-snake.md)
+- [Spud 女王与铁匠](strategies/research/spud-temple.md)
+
+[Temple Solver](https://github.com/superness/poe2templesolver/tree/3472f30)拆分了房型、棋盘、连接检查和 Sulozor 编解码，提交日期 2026-01-07。[Temple Optimizer](https://github.com/akashdeepo/Temple-Optimizer/tree/942a7f5)展示了牌面、徽章和局部候选的交互，提交日期 2025-12-31。两份仓库均未标注授权许可证，且早于 0.5；本实现仅参考数据边界和交互思路，代码、资产、旧版房间连接及锁蛇规则均未引入。[Sulozor](https://sulozor.github.io/#/atziri-temple)可作成品布局的参照，导入导出列为后续任务。
+
+默认九格边长的棋盘在左下标出入口，女王在同一轴线的右上对侧。建筑师仍由玩家按游戏画面标记。参考 [九乘九棋盘与两个外侧地标](https://poe2source.com/learn/poe2/endgame/vaal-building-the-temple)。这些视觉参照不会自动建立连接。

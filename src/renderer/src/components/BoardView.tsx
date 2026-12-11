@@ -16,19 +16,20 @@ export function BoardView({ board, selected, highlighted, onSelect }: Props) {
   return (
     <svg
       viewBox="0 0 600 650"
-      aria-label="神庙地图"
+      aria-label="神庙地图，入口在左下，女王在对面右上"
       role={onSelect ? undefined : 'img'}
     >
       {Array.from({ length: board.size * board.size }, (_, index) => {
         const id = `${Math.floor(index / board.size)},${index % board.size}`
         const [x, y] = position(id)
         const room = board.rooms.find((item) => item.id === id)
+        const reserved = board.reservedCells?.includes(id)
         return (
           <g
             key={id}
             className={onSelect ? 'editable-cell' : undefined}
             role={onSelect ? 'button' : undefined}
-            aria-label={`${id} ${room?.type ?? '空'}`}
+            aria-label={`${id} ${room?.type ?? (reserved ? '保留' : '空')}`}
             aria-pressed={onSelect ? id === selected : undefined}
             tabIndex={onSelect ? 0 : undefined}
             onClick={onSelect ? () => onSelect(id) : undefined}
@@ -48,7 +49,7 @@ export function BoardView({ board, selected, highlighted, onSelect }: Props) {
               width="36"
               height="36"
               transform={`rotate(45 ${x} ${y})`}
-              fill={room ? '#615031' : '#252a30'}
+              fill={room ? '#615031' : reserved ? '#403653' : '#252a30'}
               stroke={
                 id === selected
                   ? '#e4ba67'
@@ -59,7 +60,7 @@ export function BoardView({ board, selected, highlighted, onSelect }: Props) {
               strokeWidth={id === selected ? 3 : 1}
             />
             <text x={x} y={y} textAnchor="middle">
-              {room ? room.type.slice(0, 5) : id}
+              {room ? room.type.slice(0, 5) : reserved ? '保留' : id}
             </text>
             {room && (
               <text x={x} y={y + 12} textAnchor="middle">
@@ -67,6 +68,25 @@ export function BoardView({ board, selected, highlighted, onSelect }: Props) {
                 {room.locked ? ' L' : ''}
               </text>
             )}
+          </g>
+        )
+      })}
+      {[
+        { label: '入口 · 左下', row: board.size, color: '#e4ba67' },
+        { label: '女王 · 对面', row: -1, color: '#d89bcb' },
+      ].map(({ label, row, color }) => {
+        const [x, y] = position(`${row},${(board.size - 1) / 2}`)
+        return (
+          <g key={label} role="img" aria-label={label}>
+            <circle cx={x} cy={y} r="9" fill={color} />
+            <text
+              x={x + (row < 0 ? 15 : -15)}
+              y={y + 4}
+              textAnchor={row < 0 ? 'start' : 'end'}
+              className="landmark"
+            >
+              {label}
+            </text>
           </g>
         )
       })}

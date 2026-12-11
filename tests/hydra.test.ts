@@ -1,81 +1,100 @@
-import { describe, it, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { hydra } from '../src/advisor/hydra'
-import { initial } from '../src/shared/model'
-describe('candidate guide', () => {
-  const b = {
-    ...initial.board,
-    version: '0.5.5',
-    rooms: [{ id: '4,4', type: 'Smithy', tier: 1, locked: false }],
-    cards: ['Golem Works'],
-  }
-  it('suggests neighboring empty cells', () => expect(hydra(b)).toHaveLength(4))
-  it('excludes old versions', () =>
-    expect(hydra({ ...b, version: '0.4' })).toEqual([]))
-  it('avoids architect adjacency', () =>
-    expect(
-      hydra({
-        ...b,
-        rooms: [
-          ...b.rooms,
-          { id: '4,6', type: 'Architect', tier: 1, locked: false },
-        ],
-      }).some((c) => c.cell === '4,5'),
-    ).toBe(false))
-})
+import { initial, type Board, type Playbook } from '../src/shared/model'
 
-describe('candidate versions and board edges', () => {
-  const board = {
-    ...initial.board,
-    version: ' v0.6 ',
-    rooms: [
-      { id: '0,0', type: 'Smithy', tier: 1, locked: false },
-      { id: '8,8', type: '铁匠', tier: 1, locked: false },
-      { id: '9,8', type: 'Smithy', tier: 1, locked: false },
-    ],
-    cards: ['Golem Works\r', 'golemworks', ' GOLEM WORKS ', ' '],
-  }
+const pack: Playbook = {
+  id: initial.board.strategy,
+  version: 'synthetic',
+  candidateVersions: ['0.5.5'],
+  hydra: {
+    sourceVersion: '0.5.5',
+    chain: ['Smithy', 'Golem Works', 'Smithy', 'Depot'],
+    source: 'synthetic',
+    timestamp: '00:01',
+  },
+  rules: [],
+}
+const board: Board = {
+  ...initial.board,
+  version: '0.5.5',
+  rooms: [{ id: '4,4', type: 'Bronzeworks', tier: 1, locked: false }],
+  cards: ['Workshop', ' Golem Works\r ', ''],
+}
 
-  it('suggests distinct cells from both in-bounds anchors and deduplicates cards', () => {
-    const candidates = hydra(board)
+describe('source-backed candidate guide', () => {
+  it('deduplicates cards and suggests adjacent available cells with sources', () => {
+    const candidates = hydra(board, [pack])
     expect(candidates).toHaveLength(4)
-    expect(new Set(candidates.map(({ anchor }) => anchor))).toEqual(
-      new Set(['0,0', '8,8']),
-    )
-    expect(new Set(candidates.map(({ cell }) => cell))).toEqual(
-      new Set(['0,1', '1,0', '7,8', '8,7']),
-    )
+    expect(candidates[0]).toMatchObject({
+      anchor: '4,4',
+      card: 'Workshop',
+      evidence: 'candidate',
+      source: 'synthetic',
+    })
   })
 
-  it('requires explicit candidate support for 1.0', () => {
-    const next = { ...board, version: '1.0' }
-    const pack = {
-      id: next.strategy,
-      version: 'synthetic',
-      supportedVersions: ['1.0'],
-      rules: [],
+  it('abstains after placement and on undeclared patches', () => {
+    expect(hydra(board, [pack], false)).toEqual([])
+    for (const version of ['0.4', '0.5.5h', '0.6', '1.0']) {
+      expect(hydra({ ...board, version }, [pack])).toEqual([])
     }
-    expect(hydra(next, [pack])).toEqual([])
-    expect(hydra(next, [{ ...pack, candidateVersions: ['1.0'] }])).toHaveLength(
-      4,
-    )
+    expect(
+      hydra({ ...board, version: '1.0' }, [
+        { ...pack, candidateVersions: ['1.0'] },
+      ]),
+    ).toHaveLength(4)
+    expect(
+      hydra({ ...board, version: '0.4' }, [
+        { ...pack, candidateVersions: ['0.4'] },
+      ]),
+    ).toEqual([])
   })
 
-  it('offers Depot at the Smithy end of an existing Golem Works chain', () => {
-    const chain = {
+  it('avoids occupied cells, edges of the grid and potential cross-links', () => {
+    const corners = {
       ...board,
       rooms: [
-        { id: '4,4', type: 'Golem Works', tier: 1, locked: false },
-        { id: '4,5', type: 'Smithy', tier: 1, locked: false },
+        { id: '0,0', type: 'Smithy', tier: 1, locked: false },
+        { id: '8,8', type: '鑄造師', tier: 1, locked: false },
+        { id: '0,2', type: 'Architect', tier: 1, locked: false },
+        { id: '9,8', type: 'Smithy', tier: 1, locked: false },
       ],
-      edges: [['4,4', '4,5']] as [string, string][],
-      cards: ['Depot', 'Golem Works'],
     }
-    const candidates = hydra(chain)
-    expect(candidates).toHaveLength(3)
+    expect(new Set(hydra(corners, [pack]).map(({ cell }) => cell))).toEqual(
+      new Set(['1,0', '7,8', '8,7']),
+    )
+  })
+
+  it('offers Depot at the open end of an existing three-room chain', () => {
+    const chain: Board = {
+      ...board,
+      rooms: [
+        { id: '4,3', type: 'Smithy', tier: 1, locked: false },
+        { id: '4,4', type: 'Workshop', tier: 1, locked: false },
+        { id: '4,5', type: 'Bronzeworks', tier: 1, locked: false },
+      ],
+      edges: [
+        ['4,3', '4,4'],
+        ['4,4', '4,5'],
+      ],
+      cards: ['Depot'],
+    }
+    const candidates = hydra(chain, [pack])
+    expect(candidates).toHaveLength(6)
     expect(
       candidates.every(
-        ({ anchor, card }) => anchor === '4,5' && card === 'Depot',
+        ({ anchor, card }) =>
+          ['4,3', '4,5'].includes(anchor) && card === 'Depot',
       ),
     ).toBe(true)
+    const finished: Board = {
+      ...chain,
+      rooms: [
+        ...chain.rooms,
+        { id: '4,6', type: 'Depot', tier: 1, locked: false },
+      ],
+      edges: [...chain.edges, ['4,5', '4,6']],
+    }
+    expect(hydra(finished, [pack])).toEqual([])
   })
 })

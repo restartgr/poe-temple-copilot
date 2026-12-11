@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createSessionStore, loadPlaybooks } from '../src/main/storage'
-import { initial } from '../src/shared/model'
+import { initial, schemaVersion } from '../src/shared/model'
 import { UnsupportedSchemaVersion } from '../src/shared/schema'
 
 let dir: string
@@ -32,7 +32,7 @@ describe('session recovery', () => {
     expect(session.board).toMatchObject({ size: 11, cards: [], rooms })
     expect(session.activeRoundId).toBe('legacy')
     expect(session.history[0]).toMatchObject({
-      schemaVersion: 1,
+      schemaVersion,
       gameVersion: '0.5.5',
       createdAt: null,
       roomRemovals: [],

@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import type { Room, RoomRemoval } from '../../../shared/model'
+import type { Placement, Room, RoomRemoval } from '../../../shared/model'
 import { roomSuggestions } from '../../../shared/rooms'
 
 type Props = {
   selected: string
   room?: Room
-  suggestedType?: string
+  placement?: Placement
+  onCancelPlacement: () => void
   linking: boolean
   canCollapse: boolean
   onRecord: (room: Room) => void
@@ -17,7 +18,8 @@ type Props = {
 export function RoomEditor({
   selected,
   room,
-  suggestedType,
+  placement,
+  onCancelPlacement,
   linking,
   canCollapse,
   onRecord,
@@ -25,7 +27,7 @@ export function RoomEditor({
   onToggleLink,
   onRemove,
 }: Props) {
-  const [type, setType] = useState(suggestedType ?? room?.type ?? 'Smithy')
+  const [type, setType] = useState(placement?.card ?? room?.type ?? 'Smithy')
   const [tier, setTier] = useState(String(room?.tier ?? 1))
   const tierValue = Number(tier)
   const valid =
@@ -73,8 +75,9 @@ export function RoomEditor({
           })
         }
       >
-        记录房间
+        {placement ? `确认摆放并连接 ${placement.anchor}` : '记录房间'}
       </button>
+      {placement && <button onClick={onCancelPlacement}>改为手动记录</button>}
       <button disabled={!room} onClick={() => onRemove('manual')}>
         手动删除
       </button>

@@ -8,14 +8,25 @@ export type Board = {
   version: string
   strategy: string
   size: number
+  snakeStage?: SnakeStage
+  reservedCells?: string[]
 }
+export type SnakeStage = 'outer' | 'inner' | 'maintenance'
 export type Snapshot = Pick<
   Board,
   'rooms' | 'edges' | 'cards' | 'badges' | 'size'
 >
 export type RoundStage = 'before' | 'afterPlacement' | 'afterCollapse'
 export type RoomRemoval = { kind: 'manual' | 'collapse'; room: Room }
-export const schemaVersion = 1
+export type Placement = { cell: string; card: string; anchor: string }
+export type RecordedPlacement = Placement & {
+  evidence: 'verified' | 'candidate'
+  source: string
+  timestamp: string
+  ruleId?: string
+  stage?: 'extend' | 'outer' | 'repair'
+}
+export const schemaVersion = 2
 export type Round = {
   id: string
   schemaVersion: typeof schemaVersion
@@ -24,11 +35,14 @@ export type Round = {
   before: Board
   afterPlacement?: Board
   afterCollapse?: Board
+  availableCards: string[]
   recommendations: string[]
   actualActions: string[]
+  actionDraft: string
+  placements: RecordedPlacement[]
   roomRemovals: RoomRemoval[]
   strategyVersion: string
-  note: string
+  userFeedback: string
 }
 export type Session = {
   schemaVersion: typeof schemaVersion
@@ -71,11 +85,32 @@ export type Rule = {
   evidence: 'verified' | 'candidate'
   match: Snapshot | MatchPattern
   advice: string
+  placement?: { card: string; offset: string }
 }
 export type Playbook = {
   id: string
   version: string
   supportedVersions?: string[]
   candidateVersions?: string[]
+  snake?: {
+    sourceVersion: string
+    source: string
+    timestamp: string
+    outer: SnakeCandidateRule & { card: string; anchors: string[] }
+    repair: SnakeCandidateRule
+  }
+  hydra?: {
+    sourceVersion: string
+    chain: string[]
+    source: string
+    timestamp: string
+  }
   rules: Rule[]
+}
+
+type SnakeCandidateRule = {
+  id: string
+  timestamp: string
+  priority: number
+  explanation: string
 }

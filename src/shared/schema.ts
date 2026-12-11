@@ -7,10 +7,16 @@ import {
   type Round,
   type Session,
 } from './model'
-import { adjacent, isCellInBounds, normalizeCards } from './rooms'
+import {
+  adjacent,
+  isCellInBounds,
+  cleanCards,
+  mergeObservedCards,
+} from './rooms'
 import { normalizeVersion } from './version'
 
 const text = z.string().trim().min(1)
+const readableVersion = z.union([z.literal(1), z.literal(schemaVersion)])
 const coordinate = z.string().regex(/^(0|[1-9]\d*),(0|[1-9]\d*)$/)
 const offset = z.string().regex(/^(0|-?[1-9]\d*),(0|-?[1-9]\d*)$/)
 const gridSize = z.number().int().min(5).max(11)
@@ -47,6 +53,8 @@ const board = snapshot
     badges: z.string().default(''),
     version: z.string().default(''),
     strategy: text.default(initial.board.strategy),
+    reservedCells: z.array(coordinate).optional(),
+    snakeStage: z.enum(['outer', 'inner', 'maintenance']).optional(),
   })
   .transform((value) => {
     const minimumSize = Math.max(
@@ -59,7 +67,16 @@ const board = snapshot
     return {
       ...value,
       size: Math.max(value.size ?? initial.board.size, minimumSize),
-      cards: normalizeCards(value.cards),
+      cards: cleanCards(value.cards),
+      ...(value.reservedCells && {
+        reservedCells: [...new Set(value.reservedCells)].filter(
+          (id) =>
+            isCellInBounds(
+              id,
+              Math.max(value.size ?? initial.board.size, minimumSize),
+            ) && !value.rooms.some((room) => room.id === id),
+        ),
+      }),
     }
   })
   .refine(
@@ -70,14 +87,35 @@ const board = snapshot
 const round = z
   .object({
     id: text,
-    schemaVersion: z.literal(schemaVersion).optional(),
+    schemaVersion: readableVersion.optional(),
     createdAt: z.iso.datetime().nullable().default(null),
     gameVersion: z.string().nullable().optional(),
     before: board,
     afterPlacement: board.optional(),
     afterCollapse: board.optional(),
+    availableCards: z.array(z.string()).optional(),
     recommendations: z.array(z.string()).default([]),
     actualActions: z.array(z.string()).default([]),
+    actionDraft: z.string().default(''),
+    placements: z
+      .array(
+        z
+          .object({
+            cell: coordinate,
+            card: text,
+            anchor: coordinate,
+            evidence: z.enum(['verified', 'candidate']),
+            source: text,
+            timestamp: text,
+            ruleId: text.optional(),
+            stage: z.enum(['extend', 'outer', 'repair']).optional(),
+          })
+          .refine(
+            ({ cell, anchor }) => adjacent(cell, anchor),
+            '摆放连接必须相邻',
+          ),
+      )
+      .default([]),
     roomRemovals: z
       .array(
         z.object({
@@ -87,20 +125,39 @@ const round = z
       )
       .default([]),
     strategyVersion: z.string().default('none'),
-    note: z.string().default(''),
+    note: z.string().optional(),
+    userFeedback: z.string().optional(),
   })
   .refine(
     (value) => !value.afterCollapse || !!value.afterPlacement,
     '缺少摆放完成快照',
   )
-  .transform((value): Round => ({
-    ...value,
-    schemaVersion,
-    gameVersion:
+  .transform((value): Round => {
+    const versions = [value.before, value.afterPlacement, value.afterCollapse]
+      .filter((snapshot) => snapshot !== undefined)
+      .map((snapshot) => normalizeVersion(snapshot.version))
+    const [first] = versions
+    const version =
       value.gameVersion === undefined
-        ? normalizeVersion(value.before.version) || null
-        : value.gameVersion,
-  }))
+        ? first
+        : normalizeVersion(value.gameVersion ?? '')
+    const { note, ...record } = value
+    return {
+      ...record,
+      schemaVersion,
+      availableCards: value.availableCards
+        ? cleanCards(value.availableCards)
+        : mergeObservedCards(
+            value.before.cards,
+            value.afterPlacement?.cards ?? [],
+          ),
+      userFeedback: value.userFeedback ?? note ?? '',
+      gameVersion:
+        version && versions.every((entry) => entry === version)
+          ? version
+          : null,
+    }
+  })
 
 const history = z
   .array(round)
@@ -125,7 +182,7 @@ export function parseSession(value: unknown): Session {
   }
   const parsed = z
     .object({
-      schemaVersion: z.literal(schemaVersion).optional(),
+      schemaVersion: readableVersion.optional(),
       board,
       history: history.default([]),
       activeRoundId: text.nullable().optional(),
@@ -151,7 +208,7 @@ export function parseSession(value: unknown): Session {
 
 export function parseHistory(value: unknown): Round[] {
   return z
-    .object({ schemaVersion: z.literal(schemaVersion), rounds: history })
+    .object({ schemaVersion: readableVersion, rounds: history })
     .parse(value).rounds
 }
 
@@ -184,23 +241,61 @@ const version = text.refine(
   (value) => !!normalizeVersion(value),
   '无效的游戏版本',
 )
+const snakeRule = z.object({
+  id: text,
+  timestamp: text,
+  priority: z.number().int(),
+  explanation: text,
+})
+
 const strategy = z
   .object({
     id: text,
     version: text,
     supportedVersions: z.array(version).optional(),
     candidateVersions: z.array(version).optional(),
+    snake: z
+      .object({
+        sourceVersion: version,
+        source: text,
+        timestamp: text,
+        outer: snakeRule.extend({ card: text, anchors: z.array(text).min(1) }),
+        repair: snakeRule,
+      })
+      .optional(),
+    hydra: z
+      .object({
+        sourceVersion: version,
+        chain: z.array(text).min(2),
+        source: text,
+        timestamp: text,
+      })
+      .optional(),
     rules: z.array(
-      z.object({
-        id: text,
-        enabled: z.boolean(),
-        version,
-        source: z.string(),
-        timestamp: z.string(),
-        evidence: z.enum(['verified', 'candidate']),
-        match: z.union([pattern, snapshot.strict().refine(validGraph)]),
-        advice: text,
-      }),
+      z
+        .object({
+          id: text,
+          enabled: z.boolean(),
+          version,
+          source: z.string(),
+          timestamp: z.string(),
+          evidence: z.enum(['verified', 'candidate']),
+          match: z.union([pattern, snapshot.strict().refine(validGraph)]),
+          advice: text,
+          placement: z
+            .object({
+              card: text,
+              offset: offset.refine(
+                (value) => adjacent('0,0', value),
+                '摆放目标必须与锚点相邻',
+              ),
+            })
+            .optional(),
+        })
+        .refine(
+          (rule) => !rule.placement || 'mode' in rule.match,
+          '摆放动作需要锚点模式',
+        ),
     ),
   })
   .refine(
