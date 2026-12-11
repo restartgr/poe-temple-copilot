@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { isGuideVideoUrl } from '../src/shared/links'
-import { roomCatalog } from '../src/shared/roomCatalog'
-import { catalogRoom, roomKind, roomSuggestions } from '../src/shared/rooms'
+import { medallionCatalog, roomCatalog } from '../src/shared/poe2db'
+import {
+  catalogRoom,
+  mentionsMedallion,
+  roomKind,
+  roomSuggestions,
+} from '../src/shared/rooms'
 
 describe('PoE2DB room catalog', () => {
   it('matches type and tier names in all three languages', () => {
@@ -56,5 +61,22 @@ describe('guide links', () => {
     expect(isGuideVideoUrl('http://www.youtube.com/watch?v=x')).toBe(false)
     expect(isGuideVideoUrl('https://youtube.com.example.org/')).toBe(false)
     expect(isGuideVideoUrl('not a url')).toBe(false)
+  })
+})
+
+describe('PoE2DB medallions', () => {
+  it('recognizes medallion notes in all three languages', () => {
+    for (const note of [
+      "Puhuarte's Medallion x1",
+      'puhuarte',
+      '普希瓦爾聖徽',
+      '还有 普华特的纹章',
+    ]) {
+      expect(mentionsMedallion(note, "Puhuarte's Medallion"), note).toBe(true)
+    }
+    expect(mentionsMedallion('瓦爾羅特聖徽', "Puhuarte's Medallion")).toBe(
+      false,
+    )
+    expect(medallionCatalog).toHaveLength(9)
   })
 })

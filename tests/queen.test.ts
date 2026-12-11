@@ -46,7 +46,7 @@ describe('queen short route', () => {
     expect(plan({ ...base, cards: ['Smithy'] }).candidates).toEqual([])
     expect(plan({ ...base, size: 11 }).candidates).toEqual([])
     expect(plan({ ...base, version: '0.4' }).candidates).toEqual([])
-    expect(plan({ ...base, rooms: [] }).message).toContain('标记建筑师')
+    expect(plan({ ...base, rooms: [] }).message).toContain('标记建築師之室')
   })
 
   it('does not treat recorded but unconnected rooms as a new branch', () => {
@@ -93,7 +93,7 @@ describe('queen short route', () => {
     }
     expect(plan(board).canConfirmAccess).toBeUndefined()
     const accessLinked: Board = { ...board, edges: [...edges, ['1,4', '1,3']] }
-    expect(plan(accessLinked).message).toContain('真的接到女王房')
+    expect(plan(accessLinked).message).toContain('真的接到阿茲里的密室')
     const both: Board = {
       ...accessLinked,
       queen: { ...board.queen!, queenLinked: true },
@@ -101,7 +101,7 @@ describe('queen short route', () => {
     expect(plan(both).canConfirmAccess).toBe('1,3')
     expect(
       plan({ ...both, queen: { ...both.queen!, accessDone: '1,3' } }).message,
-    ).toContain('女王门已开启')
+    ).toContain('阿茲里的聖徽带到检查点')
     const broken: Board = {
       ...both,
       edges: both.edges.filter((edge) => !edge.includes(queenGate)),

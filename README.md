@@ -10,4 +10,4 @@ Status: initial development; not yet validated in-game. See DESIGN.md and RESEAR
 
 需要 Node.js 22.13+ 或 Node.js 24+。运行 `npm ci` 安装依赖，`npm run dev` 启动桌面应用。提交前运行 `npm run format:check`、`npm run lint`、`npm run typecheck`、`npm test` 和 `npm run build`。
 
-开始新一轮后，依次记录摆放完成和坍塌后。通过「回放轮次」查看当时的地图，或用历史导入和导出在本地迁移记录。
+开始新一轮后，依次记录摆放完成和不穩定后。通过「回放轮次」查看当时的地图，或用历史导入和导出在本地迁移记录。

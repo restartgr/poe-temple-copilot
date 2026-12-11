@@ -1,4 +1,4 @@
-// Generated from PoE2DB Atziri's Temple room tables (Rooms and Upgrades), retrieved 2026-12-11:
+// Generated from PoE2DB Atziri's Temple tables (Rooms, Upgrades and Medallions), retrieved 2026-12-11:
 // https://poe2db.tw/us/Atziris_Temple#Rooms
 // https://poe2db.tw/tw/Atziris_Temple#Rooms
 // https://poe2db.tw/cn/Atziris_Temple#Rooms
@@ -322,5 +322,50 @@ export const roomCatalog: readonly CatalogRoom[] = [
         ],
       },
     ],
+  },
+]
+
+// Medallions from the same pages (Medallions section), with PoE2DB's English effect text.
+export const medallionCatalog: readonly {
+  names: LocalizedName
+  effect: string
+}[] = [
+  {
+    names: ["Juatalotli's Medallion", '瓦爾羅特聖徽', '华塔洛蒂的纹章'],
+    effect: 'Use to prevent the next Destabilisation of a Room',
+  },
+  {
+    names: ["Hayoxi's Medallion", '荷霖蔡聖徽', '海幽夏的纹章'],
+    effect: 'Use to reroll a Restricted Room in the Temple',
+  },
+  {
+    names: ["Quipolatl's Medallion", '克特帕托聖徽', '奎波拉特尔的纹章'],
+    effect: 'Use to increase the Tier of a Room (does not stack)',
+  },
+  {
+    names: ["Uromoti's Medallion", '烏爾摩堤聖徽', '武罗摩提的纹章'],
+    effect: 'Use to add Room: {0}',
+  },
+  {
+    names: ["Xopec's Medallion", '柔派克聖徽', '肖佩克的纹章'],
+    effect: 'Use to increase Maximum Crystal Capacity by 6 (up to 60)',
+  },
+  {
+    names: ["Azcapa's Medallion", '阿茲卡帕聖徽', '阿兹卡帕的纹章'],
+    effect: 'Use to increase Maximum Medallion Capacity by 1 (up to 6)',
+  },
+  {
+    names: ["Estazunti's Medallion", '艾斯祖太聖徽', '埃斯塔祖提的纹章'],
+    effect:
+      'Use to place an additional Restricted Room Card after defeating the Architect',
+  },
+  {
+    names: ["Puhuarte's Medallion", '普希瓦爾聖徽', '普华特的纹章'],
+    effect: 'Use to reroll the Room Cards available for placement',
+  },
+  {
+    names: ["Zantipi's Medallion", '善堤比聖徽', '赞提佩的纹章'],
+    effect:
+      'Use to add one to the number of random Waystone Modifiers added to your Temple. This number reduces by 1 for every 10 Temples opened.',
   },
 ]

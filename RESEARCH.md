@@ -11,19 +11,21 @@
 ## 2026-12-11 补查
 
 - Hydra 首选 Hax [00:26 房间顺序](https://www.youtube.com/watch?v=HKO4Ims1lj0&t=26s) 和 [04:43 供电](https://www.youtube.com/watch?v=HKO4Ims1lj0&t=283s)。已用作者章节与 [Exile Codex 文字摘要](https://exile.codex-wiki.com/guides/temple-is-easy-how-to-make-100-divines-per-hour-path-of) 交叉检查房间顺序。仓库内的 [Hydra 攻略候选](strategies/HYDRA.md) 记录可用内容和边界。
-- 同类农房链与速刷女王参考 [Spud the King](https://www.youtube.com/watch?v=N7h7J-FhqHk)。空图到女王路径参考 Master T [07:54 起路](https://www.youtube.com/watch?v=en1IMZvMJAg&t=474s)、[15:40 建筑师](https://www.youtube.com/watch?v=en1IMZvMJAg&t=940s)、[19:53 继续修路](https://www.youtube.com/watch?v=en1IMZvMJAg&t=1193s)。[Guides Factory](https://guides-factory.com/guides/poe2-temple-guide) 对两条路线有文字整理。女王包仍待从实战验证可执行条件。
+- 同类农房链与速刷阿茲里参考 [Spud the King](https://www.youtube.com/watch?v=N7h7J-FhqHk)。空图到阿茲里路径参考 Master T [07:54 起路](https://www.youtube.com/watch?v=en1IMZvMJAg&t=474s)、[15:40 建築師](https://www.youtube.com/watch?v=en1IMZvMJAg&t=940s)、[19:53 继续修路](https://www.youtube.com/watch?v=en1IMZvMJAg&t=1193s)。[Guides Factory](https://guides-factory.com/guides/poe2-temple-guide) 对两条路线有文字整理。阿茲里包仍待从实战验证可执行条件。
 - 官方 [0.5.5h 公告](https://www.pathofexile.com/forum/view-thread/4016665) 确认后缀属于版本标识。[1.0 更新说明](https://pathofexile2.com/community/post/683)列出了神庙门、信标掉落及阿兹里相关的修复，没有列出房间摆放或升级机制重做。[可检索的完整补丁说明](https://guidesofexile.com/poe2/patch-notes-1-0#bug-fixes-leagues)提供交叉核对。攻略包明确为 1.0 开放试用候选，实战验证另行记录。
 
 ## 研究文档和第三方实现
 
 - [Hax Hydra](strategies/research/hax-hydra.md)
 - [SnooBAE85 高增益蛇链](strategies/research/snoobae85-snake.md)
-- [Spud 女王与铁匠](strategies/research/spud-temple.md)
+- [Spud 阿茲里与鑄造師](strategies/research/spud-temple.md)
 
-[Temple Solver](https://github.com/superness/poe2templesolver/tree/3472f30)拆分了房型、棋盘、连接检查和 Sulozor 编解码，提交日期 2026-01-07。[Temple Optimizer](https://github.com/akashdeepo/Temple-Optimizer/tree/942a7f5)展示了牌面、徽章和局部候选的交互，提交日期 2025-12-31。两份仓库均未标注授权许可证，且早于 0.5；本实现仅参考数据边界和交互思路，代码、资产、旧版房间连接及锁蛇规则均未引入。[Sulozor](https://sulozor.github.io/#/atziri-temple)可作成品布局的参照，导入导出列为后续任务。
+[Temple Solver](https://github.com/superness/poe2templesolver/tree/3472f30)拆分了房型、棋盘、连接检查和 Sulozor 编解码，提交日期 2026-01-07。[Temple Optimizer](https://github.com/akashdeepo/Temple-Optimizer/tree/942a7f5)展示了牌面、聖徽和局部候选的交互，提交日期 2025-12-31。两份仓库均未标注授权许可证，且早于 0.5；本实现仅参考数据边界和交互思路，代码、资产、旧版房间连接及锁蛇规则均未引入。[Sulozor](https://sulozor.github.io/#/atziri-temple)可作成品布局的参照，导入导出列为后续任务。
 
-默认九格边长的棋盘在左下标出入口，女王在同一轴线的右上对侧。建筑师仍由玩家按游戏画面标记。参考 [九乘九棋盘与两个外侧地标](https://poe2source.com/learn/poe2/endgame/vaal-building-the-temple)。这些视觉参照不会自动建立连接。
+默认九格边长的棋盘在左下标出門廳，阿茲里在同一轴线的右上对侧。建築師仍由玩家按游戏画面标记。参考 [九乘九棋盘与两个外侧地标](https://poe2source.com/learn/poe2/endgame/vaal-building-the-temple)。这些视觉参照不会自动建立连接。
 
 ## 房间名称表
 
-2026-12-11 从 PoE2DB 的 [英文](https://poe2db.tw/us/Atziris_Temple#Rooms)、[繁中](https://poe2db.tw/tw/Atziris_Temple#Rooms)和[简中](https://poe2db.tw/cn/Atziris_Temple#Rooms)房间表取得 29 种房型和 77 个阶名，并按页面里的房间图标逐条对齐三种语言。页面没有标注对应的游戏补丁。旧的别名表中有几项与 PoE2DB 不符，已删除，例如「駐軍」（PoE2DB 繁中为衛兵）、「黃金工坊」（为黃金熔爐）、「建築師密室」（为建築師之室），以及 Corridor、走廊、铁匠等表外叫法。升级表确认 Golem Works 升级 Smithy、Smithy 升级 Armoury，Depot 是 Armoury 的第 1 阶。这与 Hydra 的 Smithy → Golem Works → Smithy → Depot 顺序一致。
+2026-12-11 从 PoE2DB 的 [英文](https://poe2db.tw/us/Atziris_Temple#Rooms)、[繁中](https://poe2db.tw/tw/Atziris_Temple#Rooms)和[简中](https://poe2db.tw/cn/Atziris_Temple#Rooms)房间表取得 29 种房型和 77 个阶名，并按页面里的房间图标逐条对齐三种语言。页面没有标注对应的游戏补丁。旧的别名表中有几项与 PoE2DB 不符，已删除，例如「駐軍」（PoE2DB 繁中为衛兵）、「黃金工坊」（为黃金熔爐）、「建築師密室」（为建築師之室），以及 Corridor、走廊、鑄造師等表外叫法。升级表确认 Golem Works 升级 Smithy、Smithy 升级 Armoury，Depot 是 Armoury 的第 1 阶。这与 Hydra 的 Smithy → Golem Works → Smithy → Depot 顺序一致。
+
+同日从 PoE2DB 补核了聖徽（[繁中](https://poe2db.tw/tw/Atziris_Temple#Medallions)、[英文](https://poe2db.tw/us/Atziris_Temple#Medallions)、[简中](https://poe2db.tw/cn/Atziris_Temple#Medallions)）、[電力](https://poe2db.tw/tw/Power)、[0.5.0 神廟改动](https://poe2db.tw/us/Version_0.5.0)和[阿茲里](https://poe2db.tw/tw/Atziri%2C_the_Red_Queen)页面，研究文档中的相关说法已按这些页面更正：阿茲里的聖徽要带到检查点的阿茲里的密室入口；普希瓦爾聖徽不重骰限制房间；作用于房间的聖徽不能在进行中的神廟里使用。PoE2DB 繁中页面自身有两处不一致：控制台在房间表写作「希波卡多的控制台」，在阿茲里页面写作「賽匹卡托的控制台」，本项目采用房间表写法；Tablets Vault 与 Uniques Vault 的房型都写作「碑牌密庫」，这个名称不用于匹配。

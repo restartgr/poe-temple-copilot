@@ -53,7 +53,7 @@ export function RoomEditor({
           known.tier !== undefined &&
           known.tier !== tierValue && (
             <p className="warn" role="status">
-              PoE2DB 房间表中这是第 {known.tier} 阶的名称。
+              PoE2DB 房间表中这是第 {known.tier} 階的名称。
             </p>
           )
         ) : (
@@ -67,7 +67,7 @@ export function RoomEditor({
         ))}
       </datalist>
       <label>
-        等级{' '}
+        階級{' '}
         <input
           type="number"
           min="1"
@@ -92,7 +92,7 @@ export function RoomEditor({
         {placement
           ? placement.anchor === 'unlinked'
             ? '确认摆放皇家通道室'
-            : `确认摆放并连接 ${placement.anchor === 'foyer' ? '入口' : placement.anchor}`
+            : `确认摆放并连接 ${placement.anchor === 'foyer' ? '門廳' : placement.anchor}`
           : '记录房间'}
       </button>
       {placement && <button onClick={onCancelPlacement}>改为手动记录</button>}
@@ -103,10 +103,10 @@ export function RoomEditor({
         disabled={!room || !canCollapse}
         onClick={() => onRemove('collapse')}
       >
-        记录房间坍塌
+        记录房间不穩定
       </button>
       <button disabled={!room} onClick={onToggleLock}>
-        切换锁房
+        标记瓦爾羅特聖徽保护
       </button>
       <button disabled={!room} onClick={onToggleLink}>
         {linking ? '取消编辑连接' : '编辑连接'}

@@ -1,4 +1,4 @@
-import { ambiguousNames, roomCatalog } from './roomCatalog'
+import { ambiguousNames, medallionCatalog, roomCatalog } from './poe2db'
 
 export type RoomName = { kind: string; tier?: number }
 
@@ -89,4 +89,15 @@ export function adjacent(a: string, b: string): boolean {
   const [row, col] = a.split(',').map(Number)
   const [otherRow, otherCol] = b.split(',').map(Number)
   return Math.abs(row - otherRow) + Math.abs(col - otherCol) === 1
+}
+
+/** Whether free-form medallion notes mention the medallion with this English PoE2DB name. */
+export function mentionsMedallion(text: string, english: string): boolean {
+  const entry = medallionCatalog.find(({ names }) => names[0] === english)
+  if (!entry) return false
+  const value = normalizeName(text)
+  const stem = english.replace(/'s Medallion$/, '')
+  return [...entry.names, stem].some((name) =>
+    value.includes(normalizeName(name)),
+  )
 }

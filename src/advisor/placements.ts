@@ -46,6 +46,6 @@ export function placementLabel({ cell, card, anchor }: Placement): string {
   const connection =
     anchor === 'unlinked'
       ? '摆放后核对连线'
-      : `接 ${anchor === 'foyer' ? '入口' : anchor}`
+      : `接 ${anchor === 'foyer' ? '門廳' : anchor}`
   return `${card} → ${cell}（${connection}）`
 }

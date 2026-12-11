@@ -358,9 +358,9 @@ function App({
                 patch({ strategy: event.target.value })
               }}
             >
-              <option value="smithy-hydra">铁匠 Hydra</option>
+              <option value="smithy-hydra">鑄造師 Hydra</option>
               <option value="monster-snake">蛇链</option>
-              <option value="queen-rush">女王</option>
+              <option value="queen-rush">阿茲里短线</option>
               {packs
                 .filter(
                   ({ id }) =>
@@ -544,7 +544,7 @@ function App({
           )}
           {replayBoard && (
             <p>
-              房间牌 {replayBoard.cards.join('、') || '无'} · 徽章{' '}
+              房间牌 {replayBoard.cards.join('、') || '无'} · 聖徽{' '}
               {replayBoard.badges || '无'}
             </p>
           )}

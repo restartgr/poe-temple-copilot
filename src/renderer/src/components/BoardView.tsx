@@ -16,7 +16,7 @@ export function BoardView({ board, selected, highlighted, onSelect }: Props) {
   return (
     <svg
       viewBox="0 0 600 650"
-      aria-label="神庙地图，入口在左下，女王在对面右上"
+      aria-label="神廟地图，門廳在左下，阿茲里的密室在对面右上"
       role={onSelect ? undefined : 'img'}
     >
       {Array.from({ length: board.size * board.size }, (_, index) => {
@@ -65,15 +65,15 @@ export function BoardView({ board, selected, highlighted, onSelect }: Props) {
             {room && (
               <text x={x} y={y + 12} textAnchor="middle">
                 T{room.tier}
-                {room.locked ? ' L' : ''}
+                {room.locked ? ' 保' : ''}
               </text>
             )}
           </g>
         )
       })}
       {[
-        { label: '入口 · 左下', row: board.size, color: '#e4ba67' },
-        { label: '女王 · 对面', row: -1, color: '#d89bcb' },
+        { label: '門廳 · 左下', row: board.size, color: '#e4ba67' },
+        { label: '阿茲里的密室 · 对面', row: -1, color: '#d89bcb' },
       ].map(({ label, row, color }) => {
         const [x, y] = position(`${row},${(board.size - 1) / 2}`)
         return (

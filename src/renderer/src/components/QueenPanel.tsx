@@ -49,7 +49,7 @@ export function QueenPanel({
 
   return (
     <>
-      <h2>女王短线（待实机验证）</h2>
+      <h2>阿茲里短线（待实机验证）</h2>
       <p role="status">{plan.message}</p>
       {usable && (
         <>
@@ -68,8 +68,8 @@ export function QueenPanel({
                 })
               }
             >
-              <option value="architect">打建筑师 / 取皇家通道室</option>
-              <option value="atziri">接皇家通道室 / 打女王</option>
+              <option value="architect">击败建築師 / 取得皇家通道室</option>
+              <option value="atziri">接皇家通道室 / 挑战阿茲里</option>
             </select>
           </label>
           <label>
@@ -83,7 +83,7 @@ export function QueenPanel({
                 })
               }
             />
-            实机已连左下入口
+            实机已连左下門廳
           </label>
           <label>
             <input
@@ -100,7 +100,7 @@ export function QueenPanel({
                 })
               }
             />
-            实机已连女王房
+            实机已连阿茲里的密室
           </label>
           {reachableArchitect &&
             progress.goal === 'architect' &&
@@ -108,7 +108,7 @@ export function QueenPanel({
             !hasAccessCard && (
               <button
                 onClick={() =>
-                  onAction('建筑师已击败，控制台出现皇家通道室', {
+                  onAction('建築師已击败，希波卡多的控制台出现皇家通道室', {
                     cards: [...board.cards, '皇家通道室'],
                   })
                 }
@@ -119,7 +119,7 @@ export function QueenPanel({
           {hasAccessCard && !accessOnBoard && (
             <>
               <button aria-pressed={recording} onClick={onMarkCells}>
-                {recording ? '完成录入高亮格' : '录入皇家通道高亮格'}
+                {recording ? '完成录入高亮格' : '录入皇家通道室高亮格'}
               </button>
               {!!accessCells.length && (
                 <button onClick={onClearCells}>
@@ -134,12 +134,12 @@ export function QueenPanel({
           {plan.canConfirmAccess && (
             <button
               onClick={() =>
-                onAction('已在实机完成皇家通道室', {
+                onAction('已在实机与皇家通道室互动', {
                   queen: { ...progress, accessDone: plan.canConfirmAccess },
                 })
               }
             >
-              实机已完成皇家通道室
+              实机已与皇家通道室互动
             </button>
           )}
           {!recording &&
