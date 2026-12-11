@@ -66,6 +66,11 @@ const conversions = [
   },
 ]
 
+const conversionBlockers: Record<string, string> = {
+  spymaster: 'commander',
+  'synthflesh lab': 'armoury',
+}
+
 /** Restricted rooms and fixed rooms: they are not placed from ordinary Room Cards. */
 const notFromCards = new Set([
   'architect',
@@ -136,6 +141,9 @@ function stateOf(board: Board): State {
 }
 
 function linked(a: Cell, b: Cell): boolean {
+  // CONN-3: a Path links to a Generator only through an exit facing it.
+  if (a.kind === 'generator' && b.kind === 'path') return faces(b, a.id)
+  if (b.kind === 'generator' && a.kind === 'path') return faces(a, b.id)
   if (a.kind === 'path' || b.kind === 'path') return true
   if (a.kind === 'architect' || b.kind === 'architect') return true
   return interacts(a.kind, b.kind)
@@ -168,6 +176,66 @@ function reachable(state: State): Set<string> {
   return seen
 }
 
+/**
+ * Power, from the PoE2 Wiki rules in ex3ma1's knowledge audit (0.5.5), strict reading:
+ * POWER-1 a Generator powers the Paths it connects to, and a powered Path powers adjacent rooms;
+ * POWER-2 only these rooms take power, each Generator counting once, up to the cap in tiers;
+ * POWER-3 the reach is 3, 4 and 5 steps for Generator tiers 1, 2 and 3 (5 for tier 4), the room
+ * itself counting as a step; POWER-5 power only runs along Paths; POWER-6 the first Path needs an
+ * exit facing the Generator; POWER-7 Path to Path and Path to room only through drawn exits.
+ * A Generator not linked to the Foyer powers nothing. A Path whose exits were not entered is
+ * treated as open on every side. The player confirmed in game that power raises the tier;
+ * the reach and the strict reading are untested.
+ */
+export const powerCaps: ReadonlyMap<string, number> = new Map([
+  ['smithy', 1],
+  ['synthflesh lab', 1],
+  ['transcendent barracks', 1],
+  ['golem works', 2],
+])
+const powerReach = (tier: number) => Math.min(2 + tier, 5)
+
+const faces = (cell: Cell, target: string) =>
+  !cell.exits || cell.exits.some((exit) => exitTarget(cell.id, exit) === target)
+
+const powerCache = new WeakMap<Map<string, Cell>, Map<string, number>>()
+
+/** How many Generators power each room, by cell id. */
+function powered(state: State): Map<string, number> {
+  const cached = powerCache.get(state.cells)
+  if (cached) return cached
+  const counts = new Map<string, number>()
+  const reach = reachable(state)
+  for (const generator of state.cells.values()) {
+    if (generator.kind !== 'generator' || !reach.has(generator.id)) continue
+    const range = powerReach(ruleTier(state, generator))
+    const steps = new Map<string, number>()
+    const queue: Cell[] = []
+    for (const path of adjacentKinds(state, generator.id))
+      if (path.kind === 'path' && faces(path, generator.id)) {
+        steps.set(path.id, 1)
+        queue.push(path)
+      }
+    const reached = new Set<string>()
+    while (queue.length) {
+      const path = queue.shift()!
+      const step = steps.get(path.id)!
+      if (step >= range) continue
+      for (const next of adjacentKinds(state, path.id)) {
+        if (!faces(path, next.id)) continue
+        if (next.kind === 'path') {
+          if (steps.has(next.id) || !faces(next, path.id)) continue
+          steps.set(next.id, step + 1)
+          queue.push(next)
+        } else if (powerCaps.has(next.kind)) reached.add(next.id)
+      }
+    }
+    for (const id of reached) counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+  powerCache.set(state.cells, counts)
+  return counts
+}
+
 function adjacentKinds(state: State, id: string): Cell[] {
   return neighbors(id)
     .map((next) => state.cells.get(next))
@@ -175,8 +243,8 @@ function adjacentKinds(state: State, id: string): Cell[] {
 }
 
 /**
- * The tier the rules give a room from its neighbours. Power and Quipolatl's Medallion are not
- * counted, so the result never exceeds what the player sees; the higher value is kept.
+ * The tier the rules give a room from its neighbours and from power. Quipolatl's Medallion is
+ * not counted, so the result never exceeds what the player sees; the higher value is kept.
  */
 function ruleTier(state: State, cell: Cell, depth = 0): number {
   const [low, high] = tierRange.get(cell.kind) ?? [1, 1]
@@ -203,7 +271,31 @@ function ruleTier(state: State, cell: Cell, depth = 0): number {
     ))
       tier += Math.min(max, around.filter(({ kind }) => kind === source).length)
   }
+  const power = powerCaps.get(cell.kind)
+  if (power) tier += Math.min(power, powered(state).get(cell.id) ?? 0)
   return Math.min(tier, cap)
+}
+
+/** Each cell's room kind and tier after placing a card, as the rules see them. */
+export function simulate(
+  board: Board,
+  card: string,
+  id: string,
+): Map<string, { kind: string; tier: number }> {
+  const after = place(stateOf(board), card, id)
+  return new Map(
+    [...after.cells.values()].map((cell) => [
+      cell.id,
+      { kind: cell.kind, tier: effectiveTier(after, cell) },
+    ]),
+  )
+}
+
+/** The tier the rules give the room at a cell, or undefined for an empty cell. */
+export function tierAt(board: Board, id: string): number | undefined {
+  const state = stateOf(board)
+  const cell = state.cells.get(id)
+  return cell && effectiveTier(state, cell)
 }
 
 function effectiveTier(state: State, cell: Cell, depth = 0): number {
@@ -347,6 +439,14 @@ function place(state: State, card: string, id: string): State {
     const rule = conversions.find(
       ({ from, by }) =>
         cell.kind === from &&
+        // CONV-4 (Wiki, untested): a Garrison already linked to the conflicting room
+        // (Commander for Spymaster, Armoury for Synthflesh Lab) does not convert.
+        !(
+          from === 'garrison' &&
+          adjacentKinds({ ...state, cells }, cell.id).some(
+            (next) => next.kind === conversionBlockers[by],
+          )
+        ) &&
         adjacentKinds({ ...state, cells }, cell.id).some(
           (next) => next.kind === by,
         ),
@@ -358,9 +458,11 @@ function place(state: State, card: string, id: string): State {
         tier: Math.max(cell.tier, tierRange.get(rule.to)?.[0] ?? 1),
       })
   }
-  const next = { ...state, cells }
-  cells.set(id, { ...cells.get(id)!, tier: ruleTier(next, cells.get(id)!) })
-  return next
+  // Work out the new room's tier, then return a fresh map: power results are cached per map.
+  const tier = ruleTier({ ...state, cells }, cells.get(id)!)
+  const done = new Map(cells)
+  done.set(id, { ...cells.get(id)!, tier })
+  return { ...state, cells: done }
 }
 
 function describe(before: State, after: State, id: string): string[] {

@@ -162,6 +162,7 @@ const round = z
         z.object({
           kind: z.enum(['manual', 'collapse']),
           room,
+          becamePath: z.boolean().optional(),
         }),
       )
       .default([]),

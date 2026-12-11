@@ -20,7 +20,7 @@ type Props = {
   onRecord: (room: Room) => void
   onToggleLock: () => void
   onToggleLink: () => void
-  onRemove: (kind: RoomRemoval['kind']) => void
+  onRemove: (kind: RoomRemoval['kind'], becamePath?: boolean) => void
 }
 
 export function RoomEditor({
@@ -142,6 +142,13 @@ export function RoomEditor({
         onClick={() => onRemove('collapse')}
       >
         记录房间不穩定
+      </button>
+      <button
+        disabled={!room || !canCollapse || roomKind(room.type) === 'path'}
+        onClick={() => onRemove('collapse', true)}
+        title="0.5.0 起：不穩定的房间如果还连着别的房间，会变成路徑而不是消失"
+      >
+        不穩定后变成路徑
       </button>
       <button disabled={!room} onClick={onToggleLock}>
         标记瓦爾羅特聖徽保护

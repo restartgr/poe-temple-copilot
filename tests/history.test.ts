@@ -36,6 +36,27 @@ const round: Round = {
 }
 
 describe('round snapshots', () => {
+  it('records a collapsing room that turns into a Path', () => {
+    let session: Session = sessionReducer(
+      { ...initial, board },
+      { type: 'start', round: { ...round, before: board } },
+    )
+    session = sessionReducer(session, { type: 'mark', stage: 'afterPlacement' })
+    session = sessionReducer(session, {
+      type: 'removeRoom',
+      id: syntheticRoom.id,
+      kind: 'collapse',
+      becamePath: true,
+    })
+    expect(session.board.rooms).toEqual([
+      { id: syntheticRoom.id, type: 'Path', tier: 1, locked: false },
+    ])
+    expect(session.history[0].roomRemovals).toEqual([
+      { kind: 'collapse', room: syntheticRoom, becamePath: true },
+    ])
+    expect(parseSession(session)).toEqual(session)
+  })
+
   it('records three snapshots and distinguishes room collapse from manual removal', () => {
     const second = { ...syntheticRoom, id: '10,9' }
     let session: Session = {

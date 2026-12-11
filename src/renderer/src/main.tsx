@@ -425,8 +425,9 @@ function App({
     }
     return {
       stage: '打完神廟后',
-      title: '在棋盘上点每个被删除的房间，点「记录房间不穩定」',
-      detail: '删完后点下面按钮结束本轮。没有房间被删除也直接点。',
+      title: '在棋盘上点每个不穩定的房间，按游戏里的结果记录',
+      detail:
+        '房间消失点「记录房间不穩定」；变成路徑点「不穩定后变成路徑」。记完后点下面按钮结束本轮，没有房间不穩定也直接点。',
       action: canMarkRound
         ? {
             label: '本轮结束',
@@ -667,9 +668,9 @@ function App({
                 setLinking(!linking)
                 setEditorMessage('')
               }}
-              onRemove={(kind) => {
+              onRemove={(kind, becamePath) => {
                 setLinking(false)
-                dispatch({ type: 'removeRoom', id: selected, kind })
+                dispatch({ type: 'removeRoom', id: selected, kind, becamePath })
               }}
             />
             {selected && !room && (
