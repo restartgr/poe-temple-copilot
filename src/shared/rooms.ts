@@ -51,7 +51,16 @@ const knownRooms = [
   ['transcendent barracks', 'Transcendent Barracks', 'Steelflesh Quarters'],
   ['generator', 'Generator', 'Dynamo', '發電機', '发电机'],
   ['path', 'Path', 'Corridor', '通道', '走廊', '路徑', '路径', '道路'],
-  ['royal access chamber', 'Royal Access Chamber', '皇家通道室', '皇家通道'],
+  [
+    'royal access chamber',
+    '觐见厅',
+    '覲見廳',
+    '皇家觐见厅',
+    '皇家覲見廳',
+    'Royal Access Chamber',
+    '皇家通道室',
+    '皇家通道',
+  ],
   ["atziri's chamber", "Atziri's Chamber", '阿茲里的密室', '阿兹里的密室'],
 ]
 

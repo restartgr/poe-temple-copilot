@@ -77,7 +77,7 @@ export function RoomEditor({
       >
         {placement
           ? placement.anchor === 'unlinked'
-            ? '确认摆放皇家通道室'
+            ? '确认摆放觐见厅'
             : `确认摆放并连接 ${placement.anchor === 'foyer' ? '入口' : placement.anchor}`
           : '记录房间'}
       </button>

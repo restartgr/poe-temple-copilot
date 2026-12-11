@@ -71,7 +71,7 @@ describe('queen short route', () => {
   })
 
   it('allows only marked access locations from the special console, without making up edges', () => {
-    const board = { ...base, cards: ['皇家通道室'] }
+    const board = { ...base, cards: ['觐见厅'] }
     expect(plan(board).candidates).toEqual([])
     expect(
       plan({ ...board, reservedCells: ['0,3'] }, ['0,3', '1,4', '5,4'], false)
@@ -81,7 +81,7 @@ describe('queen short route', () => {
 
   it('requires both connections and then actual access room completion before suggesting the boss', () => {
     const path = Array.from({ length: 9 }, (_, index) => room(`${index},4`))
-    const rooms = [...path, room('1,3', '皇家通道室')]
+    const rooms = [...path, room('1,3', '觐见厅')]
     const edges: Board['edges'] = path
       .slice(1)
       .map(({ id }, index) => [path[index].id, id])
@@ -92,6 +92,16 @@ describe('queen short route', () => {
       queen: { goal: 'atziri', foyerLinked: true },
     }
     expect(plan(board).canConfirmAccess).toBeUndefined()
+    const onlyQueen: Board = {
+      ...board,
+      queen: { ...board.queen!, queenLinked: true },
+    }
+    expect(plan(onlyQueen).canConfirmAccess).toBeUndefined()
+    expect(plan(onlyQueen).candidates[0]).toMatchObject({ stage: 'access' })
+    expect(plan(onlyQueen).message).toContain('觐见厅')
+    const withoutAccess: Board = { ...onlyQueen, rooms: path }
+    expect(plan(withoutAccess).message).toContain('棋盘没有觐见厅')
+    expect(plan(withoutAccess).candidates).toEqual([])
     const accessLinked: Board = { ...board, edges: [...edges, ['1,4', '1,3']] }
     expect(plan(accessLinked).message).toContain('真的接到女王房')
     const both: Board = {
