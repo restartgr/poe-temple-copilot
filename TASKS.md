@@ -23,7 +23,7 @@ Issues [#1–#8](https://github.com/restartgr/poe-temple-copilot/issues?q=is%3Ai
 | 动态摆放推荐         | 根据已录入的棋盘和手牌给出房间、坐标、排序、理由和证据。无可靠覆盖时提示证据缺口。Hydra 和蛇链有「本轮计划」：规则引擎对每张牌试遍可摆格、按神廟价值打分，给出手牌顺序、可以不摆的牌和克特帕托聖徽目标。 | 实机核对引擎采用的 Wiki 摆放与连接规则；路徑开口、電力和聖徽加成尚未计入；阿茲里短线还没有接入引擎。 |
 | 不穩定后修复         | 阿茲里短线可按更新后的图重算。蛇链可检查上一轮确认不穩定、原格已空、邻房仍在且手上有同类牌的单连接末房。                                                                                                 | 核实并实现 Hydra 供电和断链修复，以及蛇链中段断口、多格损失和成型维护。                              |
 
-Hydra 和蛇链候选分别由 [hydra.ts](src/advisor/hydra.ts) 和 [snake.ts](src/advisor/snake.ts) 生成。当前两份策略 JSON 的通用 `rules` 数组为空，代码直接读取包中的策略专用配置。覆盖范围及来源见 [Hax Hydra](strategies/research/hax-hydra.md)、[SnooBAE85 蛇链](strategies/research/snoobae85-snake.md) 和 [Spud 阿茲里与鑄造師](strategies/research/spud-temple.md)。[PR #10](https://github.com/restartgr/poe-temple-copilot/pull/10)
+Hydra 和蛇链候选分别由 [hydra.ts](src/advisor/hydra.ts) 和 [snake.ts](src/advisor/snake.ts) 生成。当前两份策略 JSON 的通用 `rules` 数组为空，代码直接读取包中的策略专用配置。覆盖范围及来源见 [Hax Hydra](strategies/research/hax-hydra.md)、[SnooBAE85 蛇链](strategies/research/snoobae85-snake.md) 、[Spud 阿茲里与鑄造師](strategies/research/spud-temple.md) 和 [bilibili 视频中的 Sulozor 三套布局](strategies/research/bilibili-sulozor.md)。[PR #10](https://github.com/restartgr/poe-temple-copilot/pull/10)
 
 ## 待验收
 
