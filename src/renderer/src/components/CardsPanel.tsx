@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Board } from '../../../shared/model'
-import { cleanCards } from '../../../shared/rooms'
+import { medallionCatalog } from '../../../shared/poe2db'
+import { cleanCards, roomKind, uniqueCardTypes } from '../../../shared/rooms'
 
 export function CardsPanel({
   board,
@@ -32,8 +33,63 @@ export function CardsPanel({
           onCommitCards()
         }}
       />
+      {!!board.cards.length && (
+        <fieldset className="skips">
+          <legend>本轮不打算摆的牌（候选会忽略）</legend>
+          {uniqueCardTypes(board.cards).map((card) => {
+            const skipped = (board.skippedCards ?? []).some(
+              (item) => roomKind(item) === roomKind(card),
+            )
+            return (
+              <label key={roomKind(card)}>
+                <input
+                  type="checkbox"
+                  checked={skipped}
+                  onChange={() =>
+                    onChange({
+                      skippedCards: skipped
+                        ? (board.skippedCards ?? []).filter(
+                            (item) => roomKind(item) !== roomKind(card),
+                          )
+                        : [...(board.skippedCards ?? []), card],
+                    })
+                  }
+                />
+                跳过 {card}
+              </label>
+            )
+          })}
+        </fieldset>
+      )}
+      <fieldset className="medallions">
+        <legend>持有的聖徽（PoE2DB 名称）</legend>
+        {medallionCatalog.map(({ names: [english, zhTW], effect }) => (
+          <label key={english} title={`${english}：${effect}`}>
+            <span>{zhTW}</span>
+            <input
+              type="number"
+              min="0"
+              max="99"
+              step="1"
+              value={board.medallions?.[english] ?? 0}
+              onChange={(event) => {
+                const count = Number(event.target.value)
+                if (!Number.isInteger(count) || count < 0 || count > 99) return
+                const rest = Object.fromEntries(
+                  Object.entries(board.medallions ?? {}).filter(
+                    ([name]) => name !== english,
+                  ),
+                )
+                onChange({
+                  medallions: count ? { ...rest, [english]: count } : rest,
+                })
+              }}
+            />
+          </label>
+        ))}
+      </fieldset>
       <label>
-        聖徽{' '}
+        聖徽备注{' '}
         <input
           value={board.badges}
           onChange={(event) => onChange({ badges: event.target.value })}

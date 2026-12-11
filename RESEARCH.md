@@ -1,12 +1,14 @@
 # Evidence registry
+
 候选资料（此前讨论的链接，尚未逐段审查视频或源码，不代表已确认内容）：
+
 - Hax Hydra: https://www.youtube.com/watch?v=HKO4Ims1lj0
 - 高增益蛇链: https://www.youtube.com/watch?v=wUJ-IWQ2HsE
 - https://guides-factory.com/guides/poe2-temple-guide
 - https://github.com/superness/poe2templesolver
 - https://github.com/akashdeepo/Temple-Optimizer
 - https://github.com/Denzeriko/RuneHelper
-核对发布日期、实际游戏版本、作者、许可证、实战录像、搭建顺序、维护过程。只采用 0.5+；0.5.5 不自动视为 1.0 兼容。每个规则须有来源、时间戳、条件、操作、例外和版本。未验证规则保持 disabled。当前没有提取完成的可执行主播规则，不发布虚构推荐。第三方代码尚未复制。
+  核对发布日期、实际游戏版本、作者、许可证、实战录像、搭建顺序、维护过程。只采用 0.5+；0.5.5 不自动视为 1.0 兼容。每个规则须有来源、时间戳、条件、操作、例外和版本。未验证规则保持 disabled。当前没有提取完成的可执行主播规则，不发布虚构推荐。第三方代码尚未复制。
 
 ## 2026-12-11 补查
 
@@ -30,6 +32,10 @@
 
 同日从 PoE2DB 补核了聖徽（[繁中](https://poe2db.tw/tw/Atziris_Temple#Medallions)、[英文](https://poe2db.tw/us/Atziris_Temple#Medallions)、[简中](https://poe2db.tw/cn/Atziris_Temple#Medallions)）、[電力](https://poe2db.tw/tw/Power)、[0.5.0 神廟改动](https://poe2db.tw/us/Version_0.5.0)和[阿茲里](https://poe2db.tw/tw/Atziri%2C_the_Red_Queen)页面，研究文档中的相关说法已按这些页面更正：阿茲里的聖徽要带到检查点的阿茲里的密室入口；普希瓦爾聖徽不重骰限制房间；作用于房间的聖徽不能在进行中的神廟里使用。PoE2DB 繁中页面自身有两处不一致：控制台在房间表写作「希波卡多的控制台」，在阿茲里页面写作「賽匹卡托的控制台」，本项目采用房间表写法；Tablets Vault 与 Uniques Vault 的房型都写作「碑牌密庫」，这个名称不用于匹配。
 
+## 逐张摆放建议
+
+2026-12-11 读了 ex3ma1/atziri-temple-assistant 的 `docs/knowledge-audit.md` 与优化器源码。它为每张手牌试遍合法空格、按目标打分，再比较不同首张的贪心摆法；规则按来源标 A–D 级，只用确认的规则选建议。本项目按这一思路重写了规则引擎（见 DESIGN「本轮计划」），没有复制代码或数值表：房间价值改为「階級 × 攻略权重」。同日核对 [PoE2DB Room Upgrades](https://poe2db.tw/us/Room_Upgrades)：大多数房间靠相邻房间升级，部分靠有電力的路徑；默认最高 3 階；電力由發電機经相连路徑传给相邻房间，鑄造師、合膚實驗室、超凡營房和魔像工坊可借電力升级。供电距离 PoE2DB 只写「随階級增加」，引擎暂不计入。
+
 ## 截图识别（暂缓）
 
 2026-12-11 决定暂不做截图识别，棋盘继续手动录入。以后重启时从这里开始。
@@ -48,4 +54,3 @@ GGG [开发者文档](https://www.pathofexile.com/developer/docs)「API Policies
 - [Denzeriko/RuneHelper](https://github.com/Denzeriko/RuneHelper)、[nokranger/poe-price-check](https://github.com/nokranger/poe-price-check) 读的是文字面板，分别用自训练模型和 Windows OCR，对图标为主的神廟帮助不大。
 
 重启时的建议范围：玩家用系统截图后粘贴，不由程序截屏；只识别房型和路徑并生成待确认草稿，阶级、连线和聖徽仍手动录入；图标不进公开仓库，运行时从 PoE2DB 获取或由玩家本地提供；公开测试只用合成图，真实截图只留在本地 `private/` 用于调参。需要先取得 1.0 客户端的实机截图。
-

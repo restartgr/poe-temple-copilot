@@ -7,11 +7,13 @@ import {
   type Round,
   type Session,
 } from './model'
+import { medallionCatalog } from './poe2db'
 import {
   adjacent,
   isCellInBounds,
   cleanCards,
   mergeObservedCards,
+  uniqueCardTypes,
 } from './rooms'
 import { normalizeVersion } from './version'
 
@@ -58,6 +60,18 @@ const board = snapshot
     version: z.string().default(''),
     strategy: text.default(initial.board.strategy),
     reservedCells: z.array(coordinate).optional(),
+    medallions: z
+      .record(
+        z
+          .string()
+          .refine(
+            (name) => medallionCatalog.some(({ names }) => names[0] === name),
+            '未知的聖徽',
+          ),
+        z.number().int().min(0).max(99),
+      )
+      .optional(),
+    skippedCards: z.array(z.string()).optional(),
     snakeStage: z.enum(['outer', 'inner', 'maintenance']).optional(),
     queen: z
       .object({
@@ -80,6 +94,9 @@ const board = snapshot
       ...value,
       size: Math.max(value.size ?? initial.board.size, minimumSize),
       cards: cleanCards(value.cards),
+      ...(value.skippedCards && {
+        skippedCards: uniqueCardTypes(value.skippedCards),
+      }),
       ...(value.reservedCells && {
         reservedCells: [...new Set(value.reservedCells)].filter(
           (id) =>
@@ -132,6 +149,7 @@ const round = z
                 'architect',
                 'access',
                 'atziri',
+                'plan',
               ])
               .optional(),
           })

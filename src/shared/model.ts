@@ -11,6 +11,10 @@ export type Board = {
   snakeStage?: SnakeStage
   queen?: QueenProgress
   reservedCells?: string[]
+  /** Medallion counts keyed by PoE2DB English name, e.g. "Puhuarte's Medallion". */
+  medallions?: Record<string, number>
+  /** Room cards the player chose not to place this round. Candidates ignore them. */
+  skippedCards?: string[]
 }
 export type SnakeStage = 'outer' | 'inner' | 'maintenance'
 export type QueenProgress = {
@@ -31,7 +35,8 @@ export type RecordedPlacement = Placement & {
   source: string
   timestamp: string
   ruleId?: string
-  stage?: 'extend' | 'outer' | 'repair' | 'architect' | 'access' | 'atziri'
+  stage?:
+    'extend' | 'outer' | 'repair' | 'architect' | 'access' | 'atziri' | 'plan'
 }
 export const schemaVersion = 3
 export type Round = {

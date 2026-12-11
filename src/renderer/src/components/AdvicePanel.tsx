@@ -1,12 +1,18 @@
 import type { Recommendation } from '../../../advisor'
 import type { Candidate } from '../../../advisor/placements'
+import {
+  beneficial,
+  kindLabel,
+  ruleSources,
+  type HandPlan,
+} from '../../../advisor/engine'
+import { roomKind } from '../../../shared/rooms'
 import type {
   Playbook,
   RecordedPlacement,
   SnakeStage,
 } from '../../../shared/model'
 import { isGuideVideoUrl } from '../../../shared/links'
-import { mentionsMedallion } from '../../../shared/rooms'
 import { includesVersion, normalizeVersion } from '../../../shared/version'
 
 function label({ card, cell, anchor }: RecordedPlacement) {
@@ -16,23 +22,27 @@ function label({ card, cell, anchor }: RecordedPlacement) {
 export function AdvicePanel({
   recommendations,
   candidates,
+  handPlan,
+  quipolatl,
   onPick,
   canPlace,
   guide,
   guideVersions,
   gameVersion,
-  badges,
+  hasPuhuarte,
   snakeStage,
   onSnakeStage,
 }: {
   recommendations: Recommendation[]
   candidates: Candidate[]
+  handPlan?: HandPlan
+  quipolatl?: { id: string; gain: number }
   onPick: (placement: RecordedPlacement) => void
   canPlace: boolean
   guide?: Playbook['hydra'] | Playbook['snake']
   guideVersions?: string[]
   gameVersion: string
-  badges: string
+  hasPuhuarte: boolean
   snakeStage?: SnakeStage
   onSnakeStage?: (stage: SnakeStage) => void
 }) {
@@ -103,6 +113,58 @@ export function AdvicePanel({
               )}
             </>
           )}
+          {canPlace && handPlan && (
+            <section aria-label="本轮计划">
+              <h3>本轮计划（规则推演，未实测）</h3>
+              {handPlan.steps.length ? (
+                <ol>
+                  {handPlan.steps.map((step, index) => (
+                    <li key={JSON.stringify([step.anchor, step.cell])}>
+                      <button disabled={index > 0} onClick={() => onPick(step)}>
+                        {kindLabel(roomKind(step.card))} → {step.cell}
+                        （接 {step.anchor === 'foyer' ? '門廳' : step.anchor}）
+                      </button>
+                      <span className="hint"> {step.reason}</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p>
+                  手上的牌摆下去都不能让神廟价值增加 {beneficial} 以上。
+                  {hasPuhuarte &&
+                    '可考虑普希瓦爾聖徽重骰房间牌（限制房间不受影响）。'}
+                </p>
+              )}
+              {!!handPlan.kept.length && (
+                <p>
+                  本轮可以不摆：
+                  {handPlan.kept
+                    .map((card) => kindLabel(roomKind(card)))
+                    .join('、')}
+                  。没用上的牌在开启神廟时会消失；游戏要求至少摆一张时以游戏为准。
+                </p>
+              )}
+              {quipolatl && (
+                <p>克特帕托聖徽（房间 +1 階）：优先给 {quipolatl.id}。</p>
+              )}
+              <p className="hint">
+                做法参考
+                ex3ma1/atziri-temple-assistant：每张牌试遍所有能放的格，按「已连門廳的房间
+                階級 ×
+                攻略权重」算价值，逐张选最优，比较不同首张的结果。升级与转换依据
+                <a
+                  href={ruleSources.roomUpgrades}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  PoE2DB
+                </a>
+                ；摆放与连接规则来自 0.5.5 的 PoE2
+                Wiki，路徑开口、電力和聖徽加成未计入。 以游戏内高亮为准。先摆第
+                1 步，确认后会重算。
+              </p>
+            </section>
+          )}
           {canPlace &&
             (candidates.length ? (
               candidates.map((candidate) => (
@@ -145,7 +207,7 @@ export function AdvicePanel({
           {canPlace &&
             includesVersion(gameVersion, guideVersions) &&
             !candidates.length &&
-            mentionsMedallion(badges, "Puhuarte's Medallion") && (
+            hasPuhuarte && (
               <p>
                 若本轮缺计划中的房间牌，可考虑普希瓦爾聖徽。按 PoE2DB
                 说明，它重骰可供放置的房间，限制房间不受影响。使用后再更新牌面。

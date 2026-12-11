@@ -1,6 +1,7 @@
 import {
   Component,
   useEffect,
+  useMemo,
   useReducer,
   useState,
   type ReactNode,
@@ -11,6 +12,7 @@ import { hydra } from '../../advisor/hydra'
 import { snake } from '../../advisor/snake'
 import { queenEntrance, queenGate, queenRoute } from '../../advisor/queen'
 import { placementLabel } from '../../advisor/placements'
+import { planHand, quipolatlTarget } from '../../advisor/engine'
 import type { TempleApi } from '../../shared/ipc'
 import {
   initial,
@@ -20,7 +22,14 @@ import {
   type Room,
   type RecordedPlacement,
 } from '../../shared/model'
-import { adjacent, isCellInBounds, roomKind } from '../../shared/rooms'
+import {
+  adjacent,
+  hasMedallion,
+  isCellInBounds,
+  roomKind,
+  withoutSkippedCards,
+} from '../../shared/rooms'
+import { medallionCatalog } from '../../shared/poe2db'
 import {
   includesVersion,
   isSupportedVersion,
@@ -70,6 +79,13 @@ class ErrorBoundary extends Component<
   }
 }
 
+function formatMedallions(board: Board): string {
+  const counts = medallionCatalog
+    .filter(({ names }) => (board.medallions?.[names[0]] ?? 0) > 0)
+    .map(({ names }) => `${names[1]} ×${board.medallions?.[names[0]]}`)
+  return [...counts, board.badges.trim()].filter(Boolean).join('、')
+}
+
 function App({
   loaded,
   packs,
@@ -92,6 +108,8 @@ function App({
   const { closing, saveError, retrySave } = useSessionPersistence(session)
 
   const board = session.board
+  // Advisors ignore the cards the player chose to skip this round.
+  const playable = withoutSkippedCards(board)
   const room = board.rooms.find(({ id }) => id === selected)
   const active = session.history.find(({ id }) => id === session.activeRoundId)
   const replayBoard =
@@ -102,13 +120,13 @@ function App({
   const canPlace = canMarkRound && !active?.afterPlacement
   const queenPlan =
     pack?.queen && canMarkRound
-      ? queenRoute(board, pack, { canPlace, accessCells })
+      ? queenRoute(playable, pack, { canPlace, accessCells })
       : undefined
-  const recommendations = advise(board, packs, canPlace)
+  const recommendations = advise(playable, packs, canPlace)
   const candidates =
     canPlace && pack?.snake
       ? snake(
-          board,
+          playable,
           pack,
           selectedPlacement?.anchor ?? selected,
           session.history
@@ -118,7 +136,17 @@ function App({
             )
             .at(-1),
         )
-      : hydra(board, packs, canPlace)
+      : hydra(playable, packs, canPlace)
+  // Rule-engine plan for the whole hand, for the farming strategies only.
+  const planReady =
+    canPlace &&
+    !!(pack?.hydra || pack?.snake) &&
+    includesVersion(board.version, pack?.candidateVersions) &&
+    isSupportedVersion(board.version, pack?.candidateVersions)
+  const handPlan = useMemo(
+    () => (planReady ? planHand(withoutSkippedCards(board), pack) : undefined),
+    [planReady, board, pack],
+  )
   const guide = pack?.hydra ?? pack?.snake
   const activePlacements = [
     ...recommendations.flatMap(({ placement }) =>
@@ -126,6 +154,7 @@ function App({
     ),
     ...candidates,
     ...(queenPlan?.candidates ?? []),
+    ...(handPlan?.steps.slice(0, 1) ?? []),
   ]
   const validVersion =
     !!pack?.rules.some(
@@ -523,10 +552,16 @@ function App({
                 <AdvicePanel
                   recommendations={recommendations}
                   candidates={candidates}
+                  handPlan={handPlan}
+                  quipolatl={
+                    handPlan && hasMedallion(board, "Quipolatl's Medallion")
+                      ? quipolatlTarget(board, pack)
+                      : undefined
+                  }
                   onPick={pickCandidate}
                   canPlace={canPlace}
                   guide={guide}
-                  badges={board.badges}
+                  hasPuhuarte={hasMedallion(board, "Puhuarte's Medallion")}
                   snakeStage={pack?.snake ? board.snakeStage : undefined}
                   onSnakeStage={
                     pack?.snake
@@ -545,7 +580,9 @@ function App({
           {replayBoard && (
             <p>
               房间牌 {replayBoard.cards.join('、') || '无'} · 聖徽{' '}
-              {replayBoard.badges || '无'}
+              {formatMedallions(replayBoard) || '无'}
+              {!!replayBoard.skippedCards?.length &&
+                ` · 跳过 ${replayBoard.skippedCards.join('、')}`}
             </p>
           )}
           <HistoryPanel
