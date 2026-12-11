@@ -35,11 +35,12 @@ describe('source-backed candidate guide', () => {
 
   it('abstains after placement and on undeclared patches', () => {
     expect(hydra(board, [pack], false)).toEqual([])
-    for (const version of ['0.4', '0.5.5h', '0.6', '1.0']) {
+    for (const version of ['0.4', '0.5.4', '0.6', '1.0', '1.0.1']) {
       expect(hydra({ ...board, version }, [pack])).toEqual([])
     }
+    expect(hydra({ ...board, version: '0.5.5h' }, [pack])).toHaveLength(4)
     expect(
-      hydra({ ...board, version: '1.0' }, [
+      hydra({ ...board, version: '1.0.0b' }, [
         { ...pack, candidateVersions: ['1.0'] },
       ]),
     ).toHaveLength(4)

@@ -13,7 +13,14 @@ describe('shipped strategy packs', () => {
       'smithy-hydra',
     ])
     for (const pack of packs) {
-      for (const version of ['0.5.5', '0.5.5h', '1.0']) {
+      for (const version of [
+        '0.5.5',
+        '0.5.5h',
+        '1.0',
+        '1.0.0',
+        '1.0.0b',
+        'v1.0D',
+      ]) {
         expect(includesVersion(version, pack.candidateVersions)).toBe(true)
       }
       expect(includesVersion('1.0.1', pack.candidateVersions)).toBe(false)
