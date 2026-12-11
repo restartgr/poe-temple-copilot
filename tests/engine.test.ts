@@ -125,4 +125,65 @@ describe('rule engine', () => {
       ),
     ).toEqual({ id: '7,3', gain: 3 })
   })
+
+  describe('strict world for contested rules', () => {
+    it('does not count a Spymaster upgrading the Legion Barracks (TIER-11u)', () => {
+      const [move] = bestMoves(
+        board([...spine, room('7,3', 'Garrison')], ['Spymaster']),
+        undefined,
+      )
+      expect(move.changes).toContain('7,3 衛兵 1→2 階')
+      expect(move.possible).toContain('7,3 衛兵 1→3 階')
+    })
+
+    it('does not count a Synthflesh Lab upgrading the Transcendent Barracks (TIER-12u)', () => {
+      const [move] = bestMoves(
+        board([...spine, room('7,3', 'Garrison')], ['Synthflesh Lab']),
+        undefined,
+      )
+      expect(move.changes).toContain('7,3 衛兵 1→2 階')
+      expect(move.possible).toContain('7,3 衛兵 1→3 階')
+    })
+
+    it('keeps a Garrison linked to an Armoury unconverted (CONV-4)', () => {
+      const rest = [...spine, room('6,4', 'Path')]
+      const cells = Array.from(
+        { length: 81 },
+        (_, i) => `${Math.floor(i / 9)},${i % 9}`,
+      )
+      const [move] = bestMoves(
+        {
+          ...board(
+            [...rest, room('6,3', 'Garrison'), room('5,3', 'Armoury')],
+            ['Synthflesh Lab'],
+          ),
+          reservedCells: cells.filter((id) => id !== '7,3'),
+        },
+        undefined,
+      )
+      expect(move.cell).toBe('7,3')
+      expect(move.changes.join()).not.toContain('转为')
+      expect(move.possible).toContain('6,3 转为超凡營房')
+    })
+
+    it('does not link a second Armoury to one Garrison (CONN-7)', () => {
+      const b = board(
+        [...spine, room('7,3', 'Garrison'), room('6,3', 'Armoury')],
+        ['Armoury', 'Smithy'],
+      )
+      expect(anchorFor(b, 'Armoury', '7,2')).toBeUndefined()
+      const two = board([...b.rooms, room('7,2', 'Armoury')], ['Smithy'])
+      // Neither Armoury is relied on once the Garrison has two.
+      expect(anchorFor(two, 'Smithy', '6,2')).toBeUndefined()
+    })
+
+    it('links a Generator to a Path only when the link is recorded (CONN-3)', () => {
+      const b = board([...spine, room('7,3', 'Generator')], ['Thaumaturge'])
+      expect(anchorFor(b, 'Generator', '6,4')).toBeDefined()
+      expect(anchorFor(b, 'Thaumaturge', '7,2')).toBeUndefined()
+      expect(
+        anchorFor({ ...b, edges: [['7,4', '7,3']] }, 'Thaumaturge', '7,2'),
+      ).toEqual({ id: '7,3', label: '7,3' })
+    })
+  })
 })
