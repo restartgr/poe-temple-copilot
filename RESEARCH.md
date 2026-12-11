@@ -36,6 +36,16 @@
 
 2026-12-11 读了 ex3ma1/atziri-temple-assistant 的 `docs/knowledge-audit.md` 与优化器源码。它为每张手牌试遍合法空格、按目标打分，再比较不同首张的贪心摆法；规则按来源标 A–D 级，只用确认的规则选建议。本项目按这一思路重写了规则引擎（见 DESIGN「本轮计划」），没有复制代码或数值表：房间价值改为「階級 × 攻略权重」。同日核对 [PoE2DB Room Upgrades](https://poe2db.tw/us/Room_Upgrades)：大多数房间靠相邻房间升级，部分靠有電力的路徑；默认最高 3 階；電力由發電機经相连路徑传给相邻房间，鑄造師、合膚實驗室、超凡營房和魔像工坊可借電力升级。供电距离 PoE2DB 只写「随階級增加」，引擎暂不计入。
 
+## 路徑开口与选牌
+
+路徑的 11 种开口形状、选牌面板（路徑页 + 房间页）和牌上的落点提示，参考了 ex3ma1/atziri-temple-assistant 的做法，没有复制代码。开口规则（新路徑须有开口朝向相邻路徑或門廳，發電機须有路徑开口朝向它）来自 0.5.5 PoE2 Wiki，经 ex3ma1 的 knowledge-audit 整理，未在 1.0 实测。手牌规则（每轮 6 张；牌面写 1 階名称；转换房、建築師之室、阿茲里的密室不会成为牌；限制房是另一套奖励）来自同一份 knowledge-audit 的 CARD-1、CARD-3、CARD-5，同样未在 1.0 实测。房间图标地址取自 PoE2DB 阿茲里神廟页 Rooms 表（2026-12-11），图标与房名逐个按表中相邻文字核对。
+
+## ex3ma1 规则覆盖与 Sulozor 对照
+
+对照 ex3ma1 `docs/knowledge-audit.md` 的规则表（2026-12-11）。已实现：GRID-1/2/4/5/8、CARD-1/3/4/5、PLACE-1~6/8/9、CONN-1~6/8/9、TIER-1~13/15、CONV-1~4、POWER-1~8（严格读法）、DESTAB-2（手动记录）、DESTAB-5。未实现：CONN-7（同类升级者超上限不相连）、CONN-10 与 GRID-6/7、PROG-1~7（阿茲里短线面板只部分覆盖）、TIER-14（克特帕托聖徽只提示位置，不计入价值）、DESTAB-1/3/4（不穩定概率，按项目规则不臆造）、CARD-6/8。TIER-11u 与 TIER-12u 采用 PoE2DB 的升级表（情報師升軍團營房、合膚實驗室升超凡營房都计入），与 ex3ma1 的严格读法不同。
+
+玩家提供的三张 Sulozor 规划器截图（鑄造師 Hydra、蛇链、阿茲里短线）不入库，只记录对照结果。鑄造師图 28 个房间的階級与引擎一致（含電力加階）。蛇链图 50 个房间中 43 个一致；不一致的 7 个都是奇術師与腐化之室：Sulozor 中两侧各一个奇術師的腐化之室为 3 階，引擎按 PoE2DB「Upgraded by: Thaumaturge」（无 x2）给 2 階；贴着 1 階獻祭之室的奇術師在 Sulozor 中为 2 階，引擎按 TIER-6 取獻祭之室的階級给 1 階。待游戏内实测。截图来源：玩家提供的 bilibili 视频 <https://www.bilibili.com/video/BV1fACeznELt/>，截图中是 Sulozor 规划器画面（sulozor.github.io）。视频标题、作者、时间点与适用版本尚未核对（本环境无法访问 bilibili）。三套布局逐格记录在 [strategies/research/bilibili-sulozor.md](strategies/research/bilibili-sulozor.md)。
+
 ## 截图识别（暂缓）
 
 2026-12-11 决定暂不做截图识别，棋盘继续手动录入。以后重启时从这里开始。

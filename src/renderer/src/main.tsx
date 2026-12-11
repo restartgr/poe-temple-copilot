@@ -24,10 +24,10 @@ import {
 } from '../../shared/model'
 import {
   adjacent,
+  displayName,
   hasMedallion,
   isCellInBounds,
   roomKind,
-  withoutSkippedCards,
 } from '../../shared/rooms'
 import { medallionCatalog } from '../../shared/poe2db'
 import {
@@ -39,6 +39,7 @@ import { AdvicePanel } from './components/AdvicePanel'
 import { BoardView } from './components/BoardView'
 import { CardsPanel } from './components/CardsPanel'
 import { HistoryPanel, type Replay } from './components/HistoryPanel'
+import { NextStep, type Step } from './components/NextStep'
 import { QueenPanel } from './components/QueenPanel'
 import { RoomEditor } from './components/RoomEditor'
 import { useSessionPersistence } from './persistence'
@@ -108,25 +109,35 @@ function App({
   const { closing, saveError, retrySave } = useSessionPersistence(session)
 
   const board = session.board
-  // Advisors ignore the cards the player chose to skip this round.
-  const playable = withoutSkippedCards(board)
   const room = board.rooms.find(({ id }) => id === selected)
   const active = session.history.find(({ id }) => id === session.activeRoundId)
   const replayBoard =
     replay && session.history.find(({ id }) => id === replay.id)?.[replay.stage]
   const pack = packs.find(({ id }) => id === board.strategy)
+  // Versions the bundled playbooks name. The player picks one instead of typing it.
+  const gameVersions = [
+    ...new Set(
+      packs
+        .flatMap((p) => [
+          ...(p.supportedVersions ?? []),
+          ...(p.candidateVersions ?? []),
+        ])
+        .map(normalizeVersion)
+        .filter(Boolean),
+    ),
+  ].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
   const roundVersion = roundSnapshotVersion(active)
   const canMarkRound = !active || roundVersionMatches(active, board)
   const canPlace = canMarkRound && !active?.afterPlacement
   const queenPlan =
     pack?.queen && canMarkRound
-      ? queenRoute(playable, pack, { canPlace, accessCells })
+      ? queenRoute(board, pack, { canPlace, accessCells })
       : undefined
-  const recommendations = advise(playable, packs, canPlace)
+  const recommendations = advise(board, packs, canPlace)
   const candidates =
     canPlace && pack?.snake
       ? snake(
-          playable,
+          board,
           pack,
           selectedPlacement?.anchor ?? selected,
           session.history
@@ -136,7 +147,7 @@ function App({
             )
             .at(-1),
         )
-      : hydra(playable, packs, canPlace)
+      : hydra(board, packs, canPlace)
   // Rule-engine plan for the whole hand, for the farming strategies only.
   const planReady =
     canPlace &&
@@ -144,7 +155,7 @@ function App({
     includesVersion(board.version, pack?.candidateVersions) &&
     isSupportedVersion(board.version, pack?.candidateVersions)
   const handPlan = useMemo(
-    () => (planReady ? planHand(withoutSkippedCards(board), pack) : undefined),
+    () => (planReady ? planHand(board, pack) : undefined),
     [planReady, board, pack],
   )
   const guide = pack?.hydra ?? pack?.snake
@@ -345,6 +356,91 @@ function App({
     })
   }
 
+  // The single next action, so the player can follow the tool without reading the panels.
+  function nextStep(): Step {
+    if (!normalizeVersion(board.version))
+      return { stage: '准备', title: '在左上角选择游戏版本' }
+    if (!active && !board.cards.length)
+      return {
+        stage: '本轮开始前',
+        title: '在下方「本轮房间牌」点「+ 添加」，选出控制台给的牌',
+        detail:
+          '路徑按牌面开口选形状；同一种牌有几张就点几次。点错了点牌上的 ×。',
+      }
+    if (!active)
+      return {
+        stage: '本轮开始前',
+        title: `手上 ${board.cards.length} 张牌，开始本轮`,
+        action: canStart ? { label: '开始本轮', run: startRound } : undefined,
+      }
+    if (!active.afterPlacement) {
+      const step = handPlan?.steps[0]
+      const total = (handPlan?.steps.length ?? 0) + active.placements.length
+      if (step)
+        return {
+          stage: `摆放 第 ${active.placements.length + 1} 步 / 共 ${total} 步`,
+          title: `把「${displayName(step.card)}」摆到 ${step.cell}（棋盘上的 ①）`,
+          detail: `${step.reason}。游戏里这一格不能放时，改用下方房间编辑手动记录实际位置。`,
+          action: {
+            label: '我已在游戏里摆好',
+            run: () =>
+              dispatch({
+                type: 'place',
+                placement: {
+                  cell: step.cell,
+                  card: step.card,
+                  anchor: step.anchor,
+                  source: step.source,
+                  evidence: step.evidence,
+                  timestamp: step.timestamp,
+                  ruleId: step.ruleId,
+                  stage: step.stage,
+                },
+                room: {
+                  id: step.cell,
+                  type: step.card,
+                  tier: step.tier,
+                  locked: false,
+                },
+              }),
+          },
+        }
+      return {
+        stage: '摆放',
+        title: queenPlan
+          ? '按右侧阿茲里短线面板摆放，摆完点下面按钮'
+          : board.cards.length
+            ? `剩下的牌不用摆（${board.cards.map(displayName).join('、')}），去开启神廟`
+            : '牌都摆完了，去开启神廟',
+        action: canMarkRound
+          ? {
+              label: '已开启神廟',
+              run: () => {
+                setSelectedPlacement(undefined)
+                dispatch({ type: 'mark', stage: 'afterPlacement' })
+              },
+            }
+          : undefined,
+      }
+    }
+    return {
+      stage: '打完神廟后',
+      title: '在棋盘上点每个不穩定的房间，按游戏里的结果记录',
+      detail:
+        '房间消失点「记录房间不穩定」；变成路徑点「不穩定后变成路徑」。记完后点下面按钮结束本轮，没有房间不穩定也直接点。',
+      action: canMarkRound
+        ? {
+            label: '本轮结束',
+            run: () => {
+              setSelectedPlacement(undefined)
+              clearAccessCells()
+              dispatch({ type: 'mark', stage: 'afterCollapse' })
+            },
+          }
+        : undefined,
+    }
+  }
+
   return (
     <main inert={closing}>
       <h1>
@@ -366,16 +462,23 @@ function App({
         <header>
           <label>
             游戏版本{' '}
-            <input
+            <select
               value={board.version}
-              placeholder="例如 1.0（字母后缀忽略）"
-              readOnly={!!roundVersion}
+              disabled={!!roundVersion}
               onChange={(event) => patch({ version: event.target.value })}
-              onBlur={() => {
-                const version = normalizeVersion(board.version)
-                if (version && version !== board.version) patch({ version })
-              }}
-            />
+            >
+              <option value="">请选择</option>
+              {[
+                ...new Set([
+                  ...gameVersions,
+                  ...(board.version ? [board.version] : []),
+                ]),
+              ].map((version) => (
+                <option key={version} value={version}>
+                  {version}
+                </option>
+              ))}
+            </select>
           </label>
           <label>
             攻略{' '}
@@ -437,13 +540,13 @@ function App({
             <p className="warn">
               {board.version
                 ? `此攻略没有适用于 ${normalizeVersion(board.version) || board.version} 的已验证规则或已声明候选。${pack?.candidateVersions?.length ? `已声明的候选版本：${pack.candidateVersions.join('、')}。` : ''}`
-                : '填写游戏版本后可查看匹配建议。'}
+                : '选择游戏版本后可查看匹配建议。'}
             </p>
           )}
         </header>
       )}
-      <section className="workspace">
-        <div>
+      <section className="top">
+        <div className="board">
           {replayBoard ? (
             <BoardView board={replayBoard} />
           ) : (
@@ -463,72 +566,30 @@ function App({
                       : activePlacements.map(({ cell }) => cell),
                   )
                 }
+                marks={
+                  new Map(
+                    (handPlan?.steps ?? []).map(({ cell }, index) => [
+                      cell,
+                      String(index + 1),
+                    ]),
+                  )
+                }
                 onSelect={selectCell}
               />
             </>
           )}
         </div>
-        <aside>
+        <div className="panel advice">
+          {!replayBoard && <NextStep step={nextStep()} />}
+          {replayBoard && (
+            <p>
+              <strong>回放中</strong> · 房间牌{' '}
+              {replayBoard.cards.map(displayName).join('、') || '无'} · 聖徽{' '}
+              {formatMedallions(replayBoard) || '无'}
+            </p>
+          )}
           {!replayBoard && (
             <>
-              <RoomEditor
-                key={JSON.stringify([
-                  selected,
-                  selectedPlacement?.card,
-                  selectedPlacement?.anchor,
-                  room?.id,
-                ])}
-                selected={selected}
-                room={room}
-                placement={selectedPlacement}
-                onCancelPlacement={() => setSelectedPlacement(undefined)}
-                linking={linking}
-                canCollapse={!!active?.afterPlacement && canMarkRound}
-                onRecord={recordRoom}
-                onToggleLock={() =>
-                  patch({
-                    rooms: board.rooms.map((item) =>
-                      item === room ? { ...item, locked: !item.locked } : item,
-                    ),
-                  })
-                }
-                onToggleLink={() => {
-                  setLinking(!linking)
-                  setEditorMessage('')
-                }}
-                onRemove={(kind) => {
-                  setLinking(false)
-                  dispatch({ type: 'removeRoom', id: selected, kind })
-                }}
-              />
-              {selected && !room && (
-                <button
-                  aria-pressed={
-                    board.reservedCells?.includes(selected) ?? false
-                  }
-                  onClick={() => {
-                    const reserved = board.reservedCells ?? []
-                    patch({
-                      reservedCells: reserved.includes(selected)
-                        ? reserved.filter((id) => id !== selected)
-                        : [...reserved, selected],
-                    })
-                    setSelectedPlacement(undefined)
-                  }}
-                >
-                  {board.reservedCells?.includes(selected)
-                    ? '取消保留此格'
-                    : '保留此空格'}
-                </button>
-              )}
-              <CardsPanel
-                board={board}
-                onChange={(change) => {
-                  if (change.cards) clearAccessCells()
-                  patch(change)
-                }}
-                onCommitCards={() => dispatch({ type: 'observeCards' })}
-              />
               {queenPlan && pack ? (
                 <QueenPanel
                   board={board}
@@ -577,14 +638,75 @@ function App({
               )}
             </>
           )}
-          {replayBoard && (
-            <p>
-              房间牌 {replayBoard.cards.join('、') || '无'} · 聖徽{' '}
-              {formatMedallions(replayBoard) || '无'}
-              {!!replayBoard.skippedCards?.length &&
-                ` · 跳过 ${replayBoard.skippedCards.join('、')}`}
-            </p>
-          )}
+        </div>
+      </section>
+      <section className="inputs">
+        {!replayBoard && (
+          <div className="panel">
+            <RoomEditor
+              key={JSON.stringify([
+                selected,
+                selectedPlacement?.card,
+                selectedPlacement?.anchor,
+                room?.id,
+              ])}
+              selected={selected}
+              room={room}
+              placement={selectedPlacement}
+              onCancelPlacement={() => setSelectedPlacement(undefined)}
+              linking={linking}
+              canCollapse={!!active?.afterPlacement && canMarkRound}
+              onRecord={recordRoom}
+              onToggleLock={() =>
+                patch({
+                  rooms: board.rooms.map((item) =>
+                    item === room ? { ...item, locked: !item.locked } : item,
+                  ),
+                })
+              }
+              onToggleLink={() => {
+                setLinking(!linking)
+                setEditorMessage('')
+              }}
+              onRemove={(kind, becamePath) => {
+                setLinking(false)
+                dispatch({ type: 'removeRoom', id: selected, kind, becamePath })
+              }}
+            />
+            {selected && !room && (
+              <button
+                aria-pressed={board.reservedCells?.includes(selected) ?? false}
+                onClick={() => {
+                  const reserved = board.reservedCells ?? []
+                  patch({
+                    reservedCells: reserved.includes(selected)
+                      ? reserved.filter((id) => id !== selected)
+                      : [...reserved, selected],
+                  })
+                  setSelectedPlacement(undefined)
+                }}
+              >
+                {board.reservedCells?.includes(selected)
+                  ? '取消保留此格'
+                  : '保留此空格'}
+              </button>
+            )}
+          </div>
+        )}
+        {!replayBoard && (
+          <div className="panel">
+            <CardsPanel
+              board={board}
+              plan={handPlan?.steps}
+              onChange={(change) => {
+                if (change.cards) clearAccessCells()
+                patch(change)
+              }}
+              onCommitCards={() => dispatch({ type: 'observeCards' })}
+            />
+          </div>
+        )}
+        <div className="panel">
           <HistoryPanel
             history={session.history}
             active={active}
@@ -610,7 +732,7 @@ function App({
             }}
             onNote={(id, note) => dispatch({ type: 'note', id, note })}
           />
-        </aside>
+        </div>
       </section>
     </main>
   )

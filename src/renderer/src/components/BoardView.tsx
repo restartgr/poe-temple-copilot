@@ -1,4 +1,7 @@
 import type { Board } from '../../../shared/model'
+import { cardExits, displayName } from '../../../shared/rooms'
+import { exitVectors } from './PathIcon'
+import { gameIconUrl, roomColor } from './RoomIcon'
 
 function position(id: string) {
   const [row, col] = id.split(',').map(Number)
@@ -9,10 +12,18 @@ type Props = {
   board: Board
   selected?: string
   highlighted?: ReadonlySet<string>
+  /** Step numbers of the turn plan, drawn on their cells. */
+  marks?: ReadonlyMap<string, string>
   onSelect?: (id: string) => void
 }
 
-export function BoardView({ board, selected, highlighted, onSelect }: Props) {
+export function BoardView({
+  board,
+  selected,
+  highlighted,
+  marks,
+  onSelect,
+}: Props) {
   return (
     <svg
       viewBox="0 0 600 650"
@@ -29,7 +40,7 @@ export function BoardView({ board, selected, highlighted, onSelect }: Props) {
             key={id}
             className={onSelect ? 'editable-cell' : undefined}
             role={onSelect ? 'button' : undefined}
-            aria-label={`${id} ${room?.type ?? (reserved ? '保留' : '空')}`}
+            aria-label={`${id} ${room ? displayName(room.type) : reserved ? '保留' : '空'}`}
             aria-pressed={onSelect ? id === selected : undefined}
             tabIndex={onSelect ? 0 : undefined}
             onClick={onSelect ? () => onSelect(id) : undefined}
@@ -43,13 +54,20 @@ export function BoardView({ board, selected, highlighted, onSelect }: Props) {
                 : undefined
             }
           >
+            {room && <title>{displayName(room.type)}</title>}
             <rect
               x={x - 18}
               y={y - 18}
               width="36"
               height="36"
               transform={`rotate(45 ${x} ${y})`}
-              fill={room ? '#615031' : reserved ? '#403653' : '#252a30'}
+              fill={
+                room
+                  ? (roomColor(room.type) ?? '#615031')
+                  : reserved
+                    ? '#403653'
+                    : '#252a30'
+              }
               stroke={
                 id === selected
                   ? '#e4ba67'
@@ -59,11 +77,62 @@ export function BoardView({ board, selected, highlighted, onSelect }: Props) {
               }
               strokeWidth={id === selected ? 3 : 1}
             />
-            <text x={x} y={y} textAnchor="middle">
-              {room ? room.type.slice(0, 5) : reserved ? '保留' : id}
-            </text>
+            {room &&
+              cardExits(room.type)?.map((exit) => {
+                const [dx, dy] = exitVectors[exit]
+                return (
+                  <line
+                    key={exit}
+                    className="exit"
+                    x1={x + dx * 6}
+                    y1={y + dy * 6}
+                    x2={x + dx * 12.5}
+                    y2={y + dy * 12.5}
+                  />
+                )
+              })}
+            {room && gameIconUrl(room.type) && (
+              <image
+                href={gameIconUrl(room.type)}
+                x={x - 13}
+                y={y - 21}
+                width="26"
+                height="26"
+                pointerEvents="none"
+              />
+            )}
+            {!(room && gameIconUrl(room.type)) && (
+              <text x={x} y={y} textAnchor="middle">
+                {room
+                  ? displayName(room.type)
+                      .replace(/[↗↘↙↖]/g, '')
+                      .trim()
+                      .slice(0, 4)
+                  : reserved
+                    ? '保留'
+                    : id}
+              </text>
+            )}
+            {marks?.has(id) && !room && (
+              <>
+                <circle cx={x} cy={y + 11} r="7" className="step-mark" />
+                <text
+                  x={x}
+                  y={y + 14}
+                  textAnchor="middle"
+                  className="step-text"
+                >
+                  {marks.get(id)}
+                </text>
+              </>
+            )}
             {room && (
-              <text x={x} y={y + 12} textAnchor="middle">
+              <text
+                x={x}
+                y={gameIconUrl(room.type) ? y + 16 : y + 12}
+                textAnchor="middle"
+                className="tier"
+              >
                 T{room.tier}
                 {room.locked ? ' 保' : ''}
               </text>

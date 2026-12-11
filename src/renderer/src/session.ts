@@ -11,6 +11,7 @@ import {
   isCellInBounds,
   mergeObservedCards,
   roomKind,
+  withoutCard,
 } from '../../shared/rooms'
 import { normalizeVersion } from '../../shared/version'
 import { placementIsAvailable, placementLabel } from '../../advisor/placements'
@@ -24,7 +25,12 @@ type Action =
   | { type: 'queenAction'; label: string; patch: Partial<Board> }
   | { type: 'draft'; id: string; note: string }
   | { type: 'place'; placement: RecordedPlacement; room: Room }
-  | { type: 'removeRoom'; id: string; kind: 'manual' | 'collapse' }
+  | {
+      type: 'removeRoom'
+      id: string
+      kind: 'manual' | 'collapse'
+      becamePath?: boolean
+    }
   | { type: 'import'; rounds: Round[] }
   | { type: 'delete'; id: string }
   | { type: 'note'; id: string; note: string }
@@ -82,7 +88,6 @@ export function sessionReducer(session: Session, action: Action): Session {
           ? {
               ...session.board,
               cards: [],
-              skippedCards: undefined,
               ...(session.board.queen && {
                 queen: { ...session.board.queen, accessDone: undefined },
               }),
@@ -147,9 +152,6 @@ export function sessionReducer(session: Session, action: Action): Session {
         !placementIsAvailable(board, placement)
       )
         return session
-      const usedCard = board.cards.findIndex(
-        (card) => roomKind(card) === roomKind(placement.card),
-      )
       return {
         ...session,
         board: {
@@ -161,7 +163,7 @@ export function sessionReducer(session: Session, action: Action): Session {
           ...(placement.anchor === 'foyer' && {
             queen: { ...queenProgress(board), foyerLinked: true },
           }),
-          cards: board.cards.filter((_, index) => index !== usedCard),
+          cards: withoutCard(board.cards, placement.card),
         },
         history: session.history.map((round) =>
           round === active
@@ -191,7 +193,13 @@ export function sessionReducer(session: Session, action: Action): Session {
         ...session,
         board: {
           ...session.board,
-          rooms: session.board.rooms.filter(({ id }) => id !== action.id),
+          rooms: action.becamePath
+            ? session.board.rooms.map((item) =>
+                item.id === action.id
+                  ? { id: item.id, type: 'Path', tier: 1, locked: false }
+                  : item,
+              )
+            : session.board.rooms.filter(({ id }) => id !== action.id),
           ...(session.board.queen && {
             queen: {
               ...session.board.queen,
@@ -202,9 +210,9 @@ export function sessionReducer(session: Session, action: Action): Session {
               }),
             },
           }),
-          edges: session.board.edges.filter(
-            (edge) => !edge.includes(action.id),
-          ),
+          edges: action.becamePath
+            ? session.board.edges
+            : session.board.edges.filter((edge) => !edge.includes(action.id)),
         },
         history: session.history.map((round) =>
           round !== active
@@ -213,7 +221,11 @@ export function sessionReducer(session: Session, action: Action): Session {
                 ...round,
                 roomRemovals: [
                   ...round.roomRemovals,
-                  { kind: action.kind, room },
+                  {
+                    kind: action.kind,
+                    room,
+                    ...(action.becamePath && { becamePath: true }),
+                  },
                 ],
               },
         ),

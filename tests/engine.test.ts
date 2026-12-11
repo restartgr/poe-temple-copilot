@@ -114,7 +114,7 @@ describe('rule engine', () => {
       undefined,
     )
     expect(move.cell).toBe('7,2')
-    expect(move.reason).toContain('新房间 2 階')
+    expect(move.reason).toContain('新房间 1→2 階')
   })
 
   it('points Quipolatl at a focused room below the cap', () => {

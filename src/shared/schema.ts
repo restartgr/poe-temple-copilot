@@ -13,7 +13,6 @@ import {
   isCellInBounds,
   cleanCards,
   mergeObservedCards,
-  uniqueCardTypes,
 } from './rooms'
 import { normalizeVersion } from './version'
 
@@ -71,7 +70,6 @@ const board = snapshot
         z.number().int().min(0).max(99),
       )
       .optional(),
-    skippedCards: z.array(z.string()).optional(),
     snakeStage: z.enum(['outer', 'inner', 'maintenance']).optional(),
     queen: z
       .object({
@@ -94,9 +92,6 @@ const board = snapshot
       ...value,
       size: Math.max(value.size ?? initial.board.size, minimumSize),
       cards: cleanCards(value.cards),
-      ...(value.skippedCards && {
-        skippedCards: uniqueCardTypes(value.skippedCards),
-      }),
       ...(value.reservedCells && {
         reservedCells: [...new Set(value.reservedCells)].filter(
           (id) =>
@@ -167,6 +162,7 @@ const round = z
         z.object({
           kind: z.enum(['manual', 'collapse']),
           room,
+          becamePath: z.boolean().optional(),
         }),
       )
       .default([]),

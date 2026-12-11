@@ -13,8 +13,6 @@ export type Board = {
   reservedCells?: string[]
   /** Medallion counts keyed by PoE2DB English name, e.g. "Puhuarte's Medallion". */
   medallions?: Record<string, number>
-  /** Room cards the player chose not to place this round. Candidates ignore them. */
-  skippedCards?: string[]
 }
 export type SnakeStage = 'outer' | 'inner' | 'maintenance'
 export type QueenProgress = {
@@ -28,7 +26,12 @@ export type Snapshot = Pick<
   'rooms' | 'edges' | 'cards' | 'badges' | 'size'
 >
 export type RoundStage = 'before' | 'afterPlacement' | 'afterCollapse'
-export type RoomRemoval = { kind: 'manual' | 'collapse'; room: Room }
+export type RoomRemoval = {
+  kind: 'manual' | 'collapse'
+  room: Room
+  /** Since 0.5.0 a collapsing room that still has other links turns into a plain Path (Wiki). */
+  becamePath?: boolean
+}
 export type Placement = { cell: string; card: string; anchor: string }
 export type RecordedPlacement = Placement & {
   evidence: 'verified' | 'candidate'
