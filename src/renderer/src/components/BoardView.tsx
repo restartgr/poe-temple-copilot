@@ -36,7 +36,8 @@ export function BoardView({
   }
   return (
     <svg
-      viewBox="0 0 600 650"
+      // Tall enough for the bottom cell of this grid size, so smaller grids leave no empty band.
+      viewBox={`0 0 600 ${70 + 2 * (board.size - 1) * 27}`}
       aria-label="神廟地图，門廳在左下，阿茲里的密室在对面右上"
       role={onSelect ? undefined : 'img'}
     >

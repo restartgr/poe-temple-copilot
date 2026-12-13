@@ -233,9 +233,11 @@ export function HistoryPanel({
         </>
       ) : (
         <>
-          <button disabled={!!active || !canStart} onClick={onStart}>
-            开始新一轮
-          </button>
+          {!active && (
+            <button className="primary" disabled={!canStart} onClick={onStart}>
+              开始新一轮
+            </button>
+          )}
           {active && (
             <textarea
               aria-label="实际操作 / 反馈"
@@ -271,32 +273,41 @@ export function HistoryPanel({
               <StepList round={active} latest={8} />
             </details>
           )}
-          <button
-            disabled={!active || !!active.afterPlacement || !canMark}
-            onClick={() => onMark('afterPlacement')}
-          >
-            记录摆放完成
-          </button>
-          <button
-            disabled={!active?.afterPlacement || !canMark}
-            onClick={() => onMark('afterCollapse')}
-          >
-            记录房间不穩定后
-          </button>
-          {active && !active.afterPlacement && (
-            <button
-              onClick={() => {
-                if (window.confirm('撤销这轮记录？当前地图会保留。')) {
-                  onDelete(active.id)
-                }
-              }}
-            >
-              撤销开始本轮
-            </button>
-          )}
+          <div className="button-row">
+            {active && !active.afterPlacement && (
+              <button
+                className="primary"
+                disabled={!canMark}
+                onClick={() => onMark('afterPlacement')}
+              >
+                记录摆放完成
+              </button>
+            )}
+            {active?.afterPlacement && (
+              <button
+                className="primary"
+                disabled={!canMark}
+                onClick={() => onMark('afterCollapse')}
+              >
+                记录房间不穩定后
+              </button>
+            )}
+            {active && !active.afterPlacement && (
+              <button
+                onClick={() => {
+                  if (window.confirm('撤销这轮记录？当前地图会保留。')) {
+                    onDelete(active.id)
+                  }
+                }}
+              >
+                撤销开始本轮
+              </button>
+            )}
+          </div>
         </>
       )}
-      <label>
+      <h3 className="subhead">回放与导出</h3>
+      <label className="field">
         回放轮次
         <select
           value={replay?.id ?? ''}
@@ -317,37 +328,40 @@ export function HistoryPanel({
           ))}
         </select>
       </label>
-      <button
-        disabled={!history.length}
-        onClick={() => download(history, 'temple-history.json')}
-      >
-        导出全部历史
-      </button>
-      <button
-        disabled={!history.some((round) => round.afterCollapse)}
-        onClick={() =>
-          save(
-            samplesCsv(researchSamples(history)),
-            'text/csv',
-            'temple-collapse-samples.csv',
-          )
-        }
-      >
-        导出不穩定研究表（CSV）
-      </button>
-      <label>
-        导入历史{' '}
-        <input
-          type="file"
-          accept=".json,application/json"
-          disabled={importing}
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
-            if (file) void importFile(file)
-          }}
-        />
-      </label>
+      <div className="button-row">
+        <button
+          disabled={!history.length}
+          onClick={() => download(history, 'temple-history.json')}
+        >
+          导出全部历史
+        </button>
+        <button
+          disabled={!history.some((round) => round.afterCollapse)}
+          onClick={() =>
+            save(
+              samplesCsv(researchSamples(history)),
+              'text/csv',
+              'temple-collapse-samples.csv',
+            )
+          }
+        >
+          导出不穩定研究表（CSV）
+        </button>
+        <label className={`file-button${importing ? ' disabled' : ''}`}>
+          导入历史
+          <input
+            className="visually-hidden"
+            type="file"
+            accept=".json,application/json"
+            disabled={importing}
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (file) void importFile(file)
+            }}
+          />
+        </label>
+      </div>
       {importMessage && <p role="status">{importMessage}</p>}
     </>
   )

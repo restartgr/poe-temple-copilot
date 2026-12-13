@@ -76,22 +76,22 @@ export function AdvicePanel({
               。候选：不可叠加，能否超过 3 階未核实。
             </p>
           )}
-          <p className="hint">
-            做法参考
-            ex3ma1/atziri-temple-assistant：每张牌试遍所有能放的格，按「已连門廳的房间
-            階級 ×
-            攻略权重」算价值，逐张选最优，比较不同首张的结果。升级与转换依据
-            <a href={ruleSources.roomUpgrades} target="_blank" rel="noreferrer">
-              PoE2DB
-            </a>
-            ；摆放与连接规则来自 0.5.5 的 PoE2
-            Wiki（含路徑开口朝向；没选形状的路徑按四面都通算），電力按發電機階級的范围沿路徑计算并加階，聖徽加成未计入。以游戏内高亮为准。先摆第
-            1 步，确认后会重算。
-          </p>
+          <p className="hint">先摆第 1 步，确认后会重算。以游戏内高亮为准。</p>
         </section>
       )}
       <details>
         <summary>依据、攻略候选与其他建议</summary>
+        <p className="hint">
+          做法参考
+          ex3ma1/atziri-temple-assistant：每张牌试遍所有能放的格，按「已连門廳的房间
+          階級 ×
+          攻略权重」算价值，逐张选最优，比较不同首张的结果。升级与转换依据
+          <a href={ruleSources.roomUpgrades} target="_blank" rel="noreferrer">
+            PoE2DB
+          </a>
+          ；摆放与连接规则来自 0.5.5 的 PoE2
+          Wiki（含路徑开口朝向；没选形状的路徑按四面都通算），電力按發電機階級的范围沿路徑计算并加階，聖徽加成未计入。以游戏内高亮为准。
+        </p>
         <h2>建议</h2>
         {!canPlace ? (
           <p>本轮摆放已结束或版本待校正。</p>

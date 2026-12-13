@@ -1,6 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, net, shell } from 'electron'
 import { dirname, join } from 'node:path'
 import { isGuideVideoUrl } from '../shared/links'
+import { ninjaSource } from './ninja'
+import { createPriceService } from './prices'
 import { createSessionStore, loadPlaybooks } from './storage'
 
 if (!app.requestSingleInstanceLock()) {
@@ -21,6 +23,44 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('strategies', () =>
       loadPlaybooks(join(strategies, 'strategies')),
     )
+    // Market prices of temple rewards, read hourly. Only GET requests; nothing about the player is sent.
+    const prices = createPriceService({
+      file: join(root, 'data', 'prices.json'),
+      source: ninjaSource,
+      fetchJson: async (url) => {
+        const response = await net.fetch(url, {
+          headers: {
+            Accept: 'application/json',
+            'User-Agent': `TempleCopilot/${app.getVersion()}`,
+          },
+        })
+        if (!response.ok)
+          throw new Error(`价格请求失败：HTTP ${response.status}`)
+        return response.json()
+      },
+      onUpdate: (state) => {
+        if (window && !window.isDestroyed())
+          window.webContents.send('prices:update', state)
+      },
+    })
+    const pricesReady = prices.start()
+    ipcMain.handle('prices', async () => (await pricesReady, prices.get()))
+    ipcMain.handle('prices:refresh', async () => {
+      await pricesReady
+      return prices.refresh()
+    })
+    ipcMain.handle('prices:options', async (_event, options: unknown) => {
+      await pricesReady
+      const { enabled, league } = (options ?? {}) as {
+        enabled?: unknown
+        league?: unknown
+      }
+      return prices.setOptions({
+        enabled: typeof enabled === 'boolean' ? enabled : undefined,
+        league: typeof league === 'string' ? league.slice(0, 80) : undefined,
+      })
+    })
+    app.on('before-quit', () => prices.stop())
 
     const win = new BrowserWindow({
       width: 1200,

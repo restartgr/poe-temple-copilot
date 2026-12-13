@@ -5,6 +5,17 @@ const temple: TempleApi = {
   load: () => ipcRenderer.invoke('load'),
   save: (session) => ipcRenderer.invoke('save', session),
   strategies: () => ipcRenderer.invoke('strategies'),
+  prices: () => ipcRenderer.invoke('prices'),
+  refreshPrices: () => ipcRenderer.invoke('prices:refresh'),
+  setPriceOptions: (options) => ipcRenderer.invoke('prices:options', options),
+  onPrices: (listener) => {
+    const handler = (_event: unknown, state: Parameters<typeof listener>[0]) =>
+      listener(state)
+    ipcRenderer.on('prices:update', handler)
+    return () => {
+      ipcRenderer.removeListener('prices:update', handler)
+    }
+  },
   onCloseRequested: (flush) => {
     const handler = () => {
       void flush().then(

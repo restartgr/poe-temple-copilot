@@ -39,7 +39,7 @@ async function replaceFile(from: string, to: string) {
   }
 }
 
-async function writeAtomic(file: string, session: Session) {
+export async function writeAtomic(file: string, session: unknown) {
   const temp = `${file}.${randomUUID()}.tmp`
   await mkdir(dirname(file), { recursive: true })
   try {
