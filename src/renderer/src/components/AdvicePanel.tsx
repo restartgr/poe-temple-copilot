@@ -73,7 +73,10 @@ export function AdvicePanel({
             </p>
           )}
           {quipolatl && (
-            <p>克特帕托聖徽（房间 +1 階）：优先给 {quipolatl.id}。</p>
+            <p>
+              克特帕托聖徽（房间 +1 階）：优先给 {quipolatl.id}
+              。候选：不可叠加，能否超过 3 階未核实。
+            </p>
           )}
           <p className="hint">
             做法参考
