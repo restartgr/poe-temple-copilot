@@ -41,7 +41,33 @@ export type RecordedPlacement = Placement & {
   stage?:
     'extend' | 'outer' | 'repair' | 'architect' | 'access' | 'atziri' | 'plan'
 }
-export const schemaVersion = 3
+export const schemaVersion = 4
+/** Board changes made by one recorded step. Rooms are compared by cell. */
+export type BoardDiff = {
+  roomsAdded?: Room[]
+  roomsRemoved?: Room[]
+  roomsChanged?: { from: Room; to: Room }[]
+  edgesAdded?: Edge[]
+  edgesRemoved?: Edge[]
+  cardsAdded?: string[]
+  cardsRemoved?: string[]
+  /** New values of other board fields that changed, e.g. badges, medallions, strategy. */
+  fields?: Record<string, unknown>
+}
+export type StepPhase = 'placing' | 'collapsing' | 'done'
+/** One action taken during a round, in order, for later review of the strategy and of collapses. */
+export type RoundStep = {
+  seq: number
+  at: string
+  /** Round phase when the step was taken. */
+  phase: StepPhase
+  action: string
+  label: string
+  diff?: BoardDiff
+  /** Advice the app showed when the step was taken. */
+  advice?: string[]
+  note?: string
+}
 export type Round = {
   id: string
   schemaVersion: typeof schemaVersion
@@ -58,6 +84,8 @@ export type Round = {
   roomRemovals: RoomRemoval[]
   strategyVersion: string
   userFeedback: string
+  /** Step log since schema 4. Older rounds have none. */
+  steps?: RoundStep[]
 }
 export type Session = {
   schemaVersion: typeof schemaVersion

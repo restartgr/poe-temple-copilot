@@ -204,11 +204,11 @@ function linked(state: State, a: Cell, b: Cell, world: World): boolean {
   )
 }
 
-/** Cells linked to the Foyer: recorded links plus the Wiki link rules between adjacent rooms. */
-function reachable(state: State, world: World = 'strict'): Set<string> {
+/** Link hops from the Foyer cell: recorded links plus the Wiki link rules between adjacent rooms. */
+function hops(state: State, world: World = 'strict'): Map<string, number> {
   const start = state.cells.get(foyerCell(state.size))
-  if (!start) return new Set()
-  const seen = new Set([start.id])
+  if (!start) return new Map()
+  const seen = new Map([[start.id, 0]])
   const queue = [start]
   const recorded = new Map<string, string[]>()
   for (const [a, b] of state.edges) {
@@ -228,11 +228,25 @@ function reachable(state: State, world: World = 'strict'): Set<string> {
         !linked(state, cell, next, world)
       )
         continue
-      seen.add(id)
+      seen.set(id, seen.get(cell.id)! + 1)
       queue.push(next)
     }
   }
   return seen
+}
+
+/** Cells linked to the Foyer: recorded links plus the Wiki link rules between adjacent rooms. */
+function reachable(state: State, world: World = 'strict'): Set<string> {
+  return new Set(hops(state, world).keys())
+}
+
+/**
+ * Link hops from the Foyer cell for every room linked to it; unlinked rooms are absent.
+ * Collapse research describes the temple as linked in game, so it keeps the lenient reading
+ * (unknown Path exits open, every upgrader linked) rather than the strict scoring one.
+ */
+export function foyerHops(board: Board): Map<string, number> {
+  return hops(stateOf(board), 'lenient')
 }
 
 /**
