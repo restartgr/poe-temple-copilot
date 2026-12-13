@@ -11,6 +11,7 @@ import {
   addSnapshot,
   canRefreshManually,
   change24h,
+  formatPrice,
   findReward,
   initialPrices,
   isStale,
@@ -199,5 +200,20 @@ describe('price service', () => {
     expect(state.failures).toBe(1)
     expect(state.snapshots.length).toBe(1)
     expect(timers.at(-1)?.ms).toBe(5 * 60 * 1000)
+  })
+})
+
+describe('price format', () => {
+  const rates = { chaos: 20, exalted: 100 }
+  it('uses d from 1 divine, c from 1 chaos and e below', () => {
+    expect(formatPrice(2.5, 'divine', rates)).toBe('2.5d')
+    expect(formatPrice(1, 'divine', rates)).toBe('1.0d')
+    expect(formatPrice(0.5, 'divine', rates)).toBe('10.0c')
+    expect(formatPrice(0.05, 'divine', rates)).toBe('1.0c')
+    expect(formatPrice(0.01, 'divine', rates)).toBe('1.0e')
+    expect(formatPrice(0.002, 'divine', rates)).toBe('0.20e')
+    expect(formatPrice(40, 'chaos', rates)).toBe('2.0d')
+    expect(formatPrice(0.5, 'divine', {})).toBe('0.50d')
+    expect(formatPrice(3, 'ex', {})).toBe('3.0 ex')
   })
 })

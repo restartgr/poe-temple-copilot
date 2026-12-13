@@ -271,3 +271,30 @@ export function change24h(state: PriceState, id: string): number | undefined {
   if (!earlier || !earlier.value) return undefined
   return current.value / earlier.value - 1
 }
+
+function amount(value: number) {
+  return value >= 100
+    ? value.toFixed(0)
+    : value >= 10
+      ? value.toFixed(1)
+      : value.toPrecision(2)
+}
+
+/**
+ * A price in the largest currency it reaches: d (神聖石) from 1 divine, else c (混沌石) from 1 chaos,
+ * else e (崇高石). `rates` says how many chaos and exalted one divine buys, as poe.ninja gives them.
+ */
+export function formatPrice(
+  value: number,
+  unit: string,
+  rates: Record<string, number>,
+): string {
+  const divine = unit === 'divine' ? value : rates[unit] && value / rates[unit]
+  if (divine === undefined || divine === 0 || !Number.isFinite(divine))
+    return value === 0 ? '0' : `${amount(value)} ${unit}`
+  if (divine >= 1) return `${amount(divine)}d`
+  const chaos = rates.chaos && divine * rates.chaos
+  if (chaos && chaos >= 1) return `${amount(chaos)}c`
+  const exalted = rates.exalted && divine * rates.exalted
+  return exalted ? `${amount(exalted)}e` : `${amount(divine)}d`
+}

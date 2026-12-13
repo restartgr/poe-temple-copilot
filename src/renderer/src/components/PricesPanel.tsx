@@ -6,8 +6,7 @@ import {
   isStale,
   latestSnapshot,
   templeRewards,
-  type PriceQuote,
-  type PriceSnapshot,
+  formatPrice,
   type PriceState,
   type RewardGroup,
 } from '../../../shared/prices'
@@ -22,26 +21,6 @@ function percent(value?: number) {
   if (value === undefined) return '—'
   const rounded = Math.round(value * 100)
   return `${rounded > 0 ? '+' : ''}${rounded}%`
-}
-
-function amount(value: number) {
-  return value >= 100
-    ? value.toFixed(0)
-    : value >= 10
-      ? value.toFixed(1)
-      : value.toPrecision(2)
-}
-
-/** The quote converted into another currency with the snapshot's rates, as poe.ninja shows it. */
-function inCurrency(
-  entry: PriceQuote | undefined,
-  snapshot: PriceSnapshot | undefined,
-  currency: string,
-) {
-  if (!entry || !snapshot) return '—'
-  if (entry.unit === currency) return amount(entry.value)
-  const rate = snapshot.rates[currency]
-  return rate ? amount(entry.value * rate) : '—'
 }
 
 function localTime(value?: string) {
@@ -153,11 +132,12 @@ export function PricesPanel() {
             <thead>
               <tr>
                 <th>名称</th>
-                <th>混沌石</th>
-                <th>崇高石</th>
+                <th title="1d 以上显示神聖石 d，1c 以上显示混沌石 c，其余显示崇高石 e">
+                  价格
+                </th>
                 <th>24 小时</th>
                 <th>7 天</th>
-                <th title="每小时成交额，以神聖石计">交易量/小时</th>
+                <th title="每小时成交额">交易量/小时</th>
               </tr>
             </thead>
             <tbody>
@@ -170,13 +150,16 @@ export function PricesPanel() {
                       <td title={item.en}>
                         <Icon src={item.icon} /> {item.tw}
                       </td>
-                      <td>{inCurrency(entry, latest, 'chaos')}</td>
-                      <td>{inCurrency(entry, latest, 'exalted')}</td>
+                      <td>
+                        {entry && latest
+                          ? formatPrice(entry.value, entry.unit, latest.rates)
+                          : '—'}
+                      </td>
                       <td>{percent(change24h(state, item.id))}</td>
                       <td>{percent(entry?.change7d)}</td>
                       <td>
-                        {entry?.volume !== undefined && entry.unit === 'divine'
-                          ? amount(entry.volume)
+                        {entry?.volume !== undefined && latest
+                          ? formatPrice(entry.volume, entry.unit, latest.rates)
                           : '—'}
                       </td>
                     </tr>
