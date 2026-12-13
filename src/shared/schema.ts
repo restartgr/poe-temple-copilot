@@ -20,6 +20,7 @@ const text = z.string().trim().min(1)
 const readableVersion = z.union([
   z.literal(1),
   z.literal(2),
+  z.literal(3),
   z.literal(schemaVersion),
 ])
 const coordinate = z.string().regex(/^(0|[1-9]\d*),(0|[1-9]\d*)$/)
@@ -108,6 +109,30 @@ const board = snapshot
     '房间坐标或连接无效',
   )
 
+const edge = z.tuple([coordinate, coordinate])
+const step = z.object({
+  seq: z.number().int().min(1),
+  at: z.iso.datetime(),
+  phase: z.enum(['placing', 'collapsing', 'done']),
+  action: text,
+  label: z.string(),
+  diff: z
+    .object({
+      roomsAdded: z.array(room).optional(),
+      roomsRemoved: z.array(room).optional(),
+      roomsChanged: z.array(z.object({ from: room, to: room })).optional(),
+      edgesAdded: z.array(edge).optional(),
+      edgesRemoved: z.array(edge).optional(),
+      cardsAdded: z.array(z.string()).optional(),
+      cardsRemoved: z.array(z.string()).optional(),
+      // A log entry: keep whatever board fields an older or newer build wrote.
+      fields: z.record(z.string(), z.unknown()).optional(),
+    })
+    .optional(),
+  advice: z.array(z.string()).optional(),
+  note: z.string().optional(),
+})
+
 const round = z
   .object({
     id: text,
@@ -167,6 +192,7 @@ const round = z
       )
       .default([]),
     strategyVersion: z.string().default('none'),
+    steps: z.array(step).optional(),
     note: z.string().optional(),
     userFeedback: z.string().optional(),
   })

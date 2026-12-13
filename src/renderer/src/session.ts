@@ -17,6 +17,7 @@ import { normalizeVersion } from '../../shared/version'
 import { placementIsAvailable, placementLabel } from '../../advisor/placements'
 import { queenEntrance, queenGate, queenProgress } from '../../advisor/queen'
 
+export type SessionAction = Action
 type Action =
   | { type: 'board'; patch: Partial<Board> }
   | { type: 'start'; round: Round }
@@ -34,6 +35,8 @@ type Action =
   | { type: 'import'; rounds: Round[] }
   | { type: 'delete'; id: string }
   | { type: 'note'; id: string; note: string }
+  /** A free-text line in the active round's step log. */
+  | { type: 'stepNote'; note: string }
 
 export function sessionReducer(session: Session, action: Action): Session {
   const active = session.history.find(({ id }) => id === session.activeRoundId)
@@ -245,6 +248,9 @@ export function sessionReducer(session: Session, action: Action): Session {
         activeRoundId:
           session.activeRoundId === action.id ? null : session.activeRoundId,
       }
+    case 'stepNote':
+      // The step log wrapper records the note; a new object marks the session as changed.
+      return active && action.note.trim() ? { ...session } : session
     case 'note':
       return {
         ...session,

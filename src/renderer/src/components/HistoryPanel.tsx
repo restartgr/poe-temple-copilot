@@ -2,7 +2,13 @@ import { placementLabel } from '../../../advisor/placements'
 import { useState } from 'react'
 import type { Round, RoundStage } from '../../../shared/model'
 import { parseHistory } from '../../../shared/schema'
+import { displayName } from '../../../shared/rooms'
 import { exportRounds } from '../session'
+import {
+  collapseSummary,
+  researchSamples,
+  samplesCsv,
+} from '../../../research/collapse'
 
 const stages: Record<RoundStage, string> = {
   before: '摆放前',
@@ -25,17 +31,58 @@ type Props = {
   onImport: (rounds: Round[]) => void
   onDelete: (id: string) => void
   onNote: (id: string, note: string) => void
+  onStepNote: (note: string) => void
 }
 
-function download(rounds: Round[], filename: string) {
-  const url = URL.createObjectURL(
-    new Blob([exportRounds(rounds)], { type: 'application/json' }),
+const outcomeText = {
+  kept: '保留',
+  removed: '消失',
+  becamePath: '变成路徑',
+  tierChanged: '等级变化',
+  typeChanged: '类型变化',
+} as const
+
+const phaseText = { placing: '摆放', collapsing: '不穩定', done: '结束' }
+
+function StepList({ round, latest }: { round: Round; latest?: number }) {
+  const steps = round.steps ?? []
+  if (!steps.length) return <p>本轮没有步骤记录（旧版本记录的轮次）。</p>
+  const shown = latest ? steps.slice(-latest) : steps
+  return (
+    <ol aria-label="本轮步骤" className="steps">
+      {shown.map((step) => (
+        <li key={step.seq} value={step.seq}>
+          <small>
+            {new Date(step.at).toLocaleTimeString()} · {phaseText[step.phase]}
+          </small>{' '}
+          {step.note ? `备注：${step.note}` : step.label}
+          {!!step.advice?.length && (
+            <details>
+              <summary>当时的建议（{step.advice.length}）</summary>
+              <ul>
+                {step.advice.map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </li>
+      ))}
+    </ol>
   )
+}
+
+function save(text: string, type: string, filename: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }))
   const link = document.createElement('a')
   link.href = url
   link.download = filename
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function download(rounds: Round[], filename: string) {
+  save(exportRounds(rounds), 'application/json', filename)
 }
 
 export function HistoryPanel({
@@ -51,7 +98,9 @@ export function HistoryPanel({
   onImport,
   onDelete,
   onNote,
+  onStepNote,
 }: Props) {
+  const [stepNote, setStepNote] = useState('')
   const [importMessage, setImportMessage] = useState('')
   const [importing, setImporting] = useState(false)
   const record = history.find(({ id }) => id === replay?.id)
@@ -113,6 +162,58 @@ export function HistoryPanel({
               ))}
             </ul>
           )}
+          <details open>
+            <summary>步骤记录（{record.steps?.length ?? 0}）</summary>
+            <StepList round={record} />
+          </details>
+          {record.afterCollapse &&
+            (() => {
+              const summary = collapseSummary(record, history)
+              return (
+                <details open>
+                  <summary>
+                    不穩定结果：{summary.affected.length}/{summary.rooms}{' '}
+                    个房间受影响
+                  </summary>
+                  <table className="collapse">
+                    <thead>
+                      <tr>
+                        <th>格</th>
+                        <th>房间</th>
+                        <th>结果</th>
+                        <th>距門廳</th>
+                        <th>依赖它</th>
+                        <th>链末端</th>
+                        <th>本轮新放</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {summary.affected.map((sample) => (
+                        <tr key={sample.cell}>
+                          <td>{sample.cell}</td>
+                          <td>
+                            {displayName(sample.name)} T{sample.tier}
+                          </td>
+                          <td>
+                            {outcomeText[sample.outcome]}
+                            {sample.tierAfter !== null &&
+                              sample.tierAfter !== sample.tier &&
+                              ` → T${sample.tierAfter}`}
+                          </td>
+                          <td>{sample.foyerHops ?? '未连通'}</td>
+                          <td>{sample.dependents}</td>
+                          <td>{sample.chainEnd ? '是' : ''}</td>
+                          <td>{sample.placedThisRound ? '是' : ''}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {!!summary.appeared.length && (
+                    <p>开启后新出现：{summary.appeared.join('、')}</p>
+                  )}
+                </details>
+              )
+            })()}
           <details>
             <summary>记录详情</summary>
             <pre>{JSON.stringify(record, null, 2)}</pre>
@@ -142,6 +243,33 @@ export function HistoryPanel({
               value={active.actionDraft}
               onChange={(event) => onDraft(active.id, event.target.value)}
             />
+          )}
+          {active && (
+            <form
+              className="step-note"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (!stepNote.trim()) return
+                onStepNote(stepNote.trim())
+                setStepNote('')
+              }}
+            >
+              <input
+                aria-label="记一笔"
+                placeholder="记一笔：例如 徽章用在 3,4 / 游戏里这格放不下"
+                value={stepNote}
+                onChange={(event) => setStepNote(event.target.value)}
+              />
+              <button type="submit" disabled={!stepNote.trim()}>
+                记一笔
+              </button>
+            </form>
+          )}
+          {active && (
+            <details open>
+              <summary>本轮步骤（{active.steps?.length ?? 0}）</summary>
+              <StepList round={active} latest={8} />
+            </details>
           )}
           <button
             disabled={!active || !!active.afterPlacement || !canMark}
@@ -194,6 +322,18 @@ export function HistoryPanel({
         onClick={() => download(history, 'temple-history.json')}
       >
         导出全部历史
+      </button>
+      <button
+        disabled={!history.some((round) => round.afterCollapse)}
+        onClick={() =>
+          save(
+            samplesCsv(researchSamples(history)),
+            'text/csv',
+            'temple-collapse-samples.csv',
+          )
+        }
+      >
+        导出不穩定研究表（CSV）
       </button>
       <label>
         导入历史{' '}
