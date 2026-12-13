@@ -39,6 +39,7 @@ import { AdvicePanel } from './components/AdvicePanel'
 import { BoardView } from './components/BoardView'
 import { CardsPanel } from './components/CardsPanel'
 import { HistoryPanel, type Replay } from './components/HistoryPanel'
+import { PricesPanel } from './components/PricesPanel'
 import { NextStep, type Step } from './components/NextStep'
 import { QueenPanel } from './components/QueenPanel'
 import { RoomEditor } from './components/RoomEditor'
@@ -746,6 +747,9 @@ function App({
             onStepNote={(note) => dispatch({ type: 'stepNote', note })}
           />
         </div>
+      </section>
+      <section className="panel">
+        <PricesPanel />
       </section>
     </main>
   )

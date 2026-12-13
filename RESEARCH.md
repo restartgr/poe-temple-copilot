@@ -66,3 +66,7 @@ GGG [开发者文档](https://www.pathofexile.com/developer/docs)「API Policies
 - [Denzeriko/RuneHelper](https://github.com/Denzeriko/RuneHelper)、[nokranger/poe-price-check](https://github.com/nokranger/poe-price-check) 读的是文字面板，分别用自训练模型和 Windows OCR，对图标为主的神廟帮助不大。
 
 重启时的建议范围：玩家用系统截图后粘贴，不由程序截屏；只识别房型和路徑并生成待确认草稿，阶级、连线和聖徽仍手动录入；图标不进公开仓库，运行时从 PoE2DB 获取或由玩家本地提供；公开测试只用合成图，真实截图只留在本地 `private/` 用于调参。需要先取得 1.0 客户端的实机截图。
+
+## 神廟奖励与市价
+
+2026-12-13 从 PoE2DB 阿茲里的神廟页面（[繁中](https://poe2db.tw/tw/Atziris_Temple)、[英文](https://poe2db.tw/us/Atziris_Temple)）取得奖励列表：物品 7 种、通貨 14 种、傳奇 6 种，与玩家提供的游戏内截图一致。瓦爾虹吸器在 PoE2DB 归入物品，不算通貨。玩家指定的价格来源是 poe.ninja 的 PoE2 經濟頁（赛季 `conquerorsofwraeclast`，通貨分类）；开发环境访问时收到 Cloudflare 验证页，接口格式尚未核对。

@@ -452,3 +452,42 @@ table.collapse td {
   border-bottom: 1px solid #8884;
   text-align: left;
 }
+
+.prices summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.prices details {
+  margin-top: 8px;
+}
+.price-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin: 8px 0;
+}
+.price-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.price-table th,
+.price-table td {
+  padding: 3px 8px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+.price-table th:first-child,
+.price-table td:first-child {
+  text-align: left;
+}
+.price-icon {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  vertical-align: middle;
+}
+.muted {
+  color: var(--muted);
+  font-size: 0.9em;
+}

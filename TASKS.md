@@ -37,6 +37,7 @@ Hydra 和蛇链候选分别由 [hydra.ts](src/advisor/hydra.ts) 和 [snake.ts](s
 
 ## 后续优先级
 
+- [ ] 神廟奖励市价：取得 poe.ninja PoE2 通貨接口的真实返回后接入来源解析；在 Windows 上确认 app 能直接连上 poe.ninja、物品图标能加载。
 - [ ] P1 Sulozor 蓝图导入导出、游戏浮窗。
 - 截图、图标识别和 OCR 暂缓，继续手动录入。调研结论与 GGG 规则见 RESEARCH.md「截图识别（暂缓）」。
 - [ ] P2/P3 私人策略优化、不穩定统计和假设检验。个人数据及私有研究留在本地。
