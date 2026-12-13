@@ -1,10 +1,6 @@
 import type { Board, Playbook, QueenProgress } from '../shared/model'
 import { isCellInBounds, roomKind } from '../shared/rooms'
-import {
-  includesVersion,
-  isSupportedVersion,
-  normalizeVersion,
-} from '../shared/version'
+import { isSupportedVersion, normalizeVersion } from '../shared/version'
 import {
   adjacentOffsets,
   offsetCell,
@@ -82,13 +78,9 @@ export function queenRoute(
     connected,
     ...extra,
   })
-  if (
-    !guide ||
-    !isSupportedVersion(board.version, pack.candidateVersions) ||
-    !includesVersion(board.version, pack.candidateVersions)
-  ) {
+  if (!guide || !isSupportedVersion(board.version)) {
     return status(
-      `阿茲里短线没有为 ${normalizeVersion(board.version) || '未填写的版本'} 声明候选。已声明：${pack?.candidateVersions?.join('、') || '无'}。`,
+      `阿茲里短线只适用于 0.5 及以后的版本，当前记录为 ${normalizeVersion(board.version) || '未填写'}。`,
     )
   }
   if (board.size !== 9) return status('阿茲里短线需要实机的 9×9 棋盘。')

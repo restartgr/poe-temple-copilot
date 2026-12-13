@@ -3,6 +3,7 @@ import {
   exportRounds,
   sessionReducer,
   validGridSize,
+  withCurrentVersion,
 } from '../src/renderer/src/session'
 import {
   initial,
@@ -215,4 +216,22 @@ it('reads schema 1 exports and initializes the new draft and placement fields', 
     rounds: [{ ...legacyRound, schemaVersion: 1 }],
   })
   expect(loaded).toMatchObject({ schemaVersion, actionDraft, placements })
+})
+
+describe('fixed game version', () => {
+  it('moves an idle working board to the live version but keeps a running round', () => {
+    for (const version of ['', '0.5.5']) {
+      expect(
+        withCurrentVersion({ ...initial, board: { ...board, version } }).board
+          .version,
+      ).toBe('1.0')
+    }
+    const running: Session = {
+      ...initial,
+      board,
+      history: [round],
+      activeRoundId: round.id,
+    }
+    expect(withCurrentVersion(running)).toBe(running)
+  })
 })

@@ -8,7 +8,7 @@ import type {
   SnakeStage,
 } from '../../../shared/model'
 import { isGuideVideoUrl } from '../../../shared/links'
-import { includesVersion, normalizeVersion } from '../../../shared/version'
+import { isSupportedVersion, normalizeVersion } from '../../../shared/version'
 
 function label({ card, cell, anchor }: RecordedPlacement) {
   return `${displayName(card)} → ${cell}（接 ${anchor}）`
@@ -22,7 +22,6 @@ export function AdvicePanel({
   onPick,
   canPlace,
   guide,
-  guideVersions,
   gameVersion,
   hasPuhuarte,
   snakeStage,
@@ -35,7 +34,6 @@ export function AdvicePanel({
   onPick: (placement: RecordedPlacement) => void
   canPlace: boolean
   guide?: Playbook['hydra'] | Playbook['snake']
-  guideVersions?: string[]
   gameVersion: string
   hasPuhuarte: boolean
   snakeStage?: SnakeStage
@@ -117,7 +115,7 @@ export function AdvicePanel({
           <>
             <h2>{onSnakeStage ? '高增益蛇链' : 'Hydra'} 攻略候选（未实测）</h2>
             <p>
-              {guideVersions?.join('、')}
+              基于 {guide.sourceVersion}，0.5 起通用
               {'chain' in guide &&
                 ` · ${guide.chain.map(displayName).join(' → ')}`}
             </p>
@@ -193,7 +191,7 @@ export function AdvicePanel({
                 ))}
               </ul>
             )}
-            {includesVersion(gameVersion, guideVersions) &&
+            {isSupportedVersion(gameVersion) &&
               normalizeVersion(gameVersion) !==
                 normalizeVersion(guide.sourceVersion) && (
                 <p className="warn">
@@ -202,7 +200,7 @@ export function AdvicePanel({
                 </p>
               )}
             {canPlace &&
-              includesVersion(gameVersion, guideVersions) &&
+              isSupportedVersion(gameVersion) &&
               !candidates.length &&
               hasPuhuarte && (
                 <p>

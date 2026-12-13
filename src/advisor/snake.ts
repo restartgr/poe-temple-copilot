@@ -1,10 +1,6 @@
 import type { Board, Playbook, Round } from '../shared/model'
 import { roomKind, uniqueCardTypes } from '../shared/rooms'
-import {
-  includesVersion,
-  isSupportedVersion,
-  normalizeVersion,
-} from '../shared/version'
+import { isSupportedVersion } from '../shared/version'
 import {
   adjacentOffsets,
   hasSingleNeighbor,
@@ -20,12 +16,7 @@ export function snake(
   lastRound?: Round,
 ): Candidate[] {
   const guide = pack?.snake
-  if (
-    !guide ||
-    !isSupportedVersion(board.version, pack.candidateVersions) ||
-    !includesVersion(board.version, pack.candidateVersions)
-  )
-    return []
+  if (!guide || !isSupportedVersion(board.version)) return []
 
   const result: Candidate[] = []
   const outer = board.snakeStage === 'outer'
@@ -66,7 +57,7 @@ export function snake(
   if (
     lastRound?.afterPlacement &&
     lastRound.afterCollapse &&
-    lastRound.gameVersion === normalizeVersion(board.version) &&
+    isSupportedVersion(lastRound.gameVersion ?? '') &&
     lastRound.afterCollapse.strategy === board.strategy &&
     lastRound.afterPlacement.strategy === board.strategy &&
     lastRound.afterCollapse.size === board.size &&

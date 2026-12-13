@@ -97,9 +97,12 @@ describe('snake trial rules', () => {
         roomRemovals: [{ kind: 'manual', room: lost }],
       }),
     ).toEqual([])
+    expect(snake(current, pack, '', { ...round, gameVersion: '0.4' })).toEqual(
+      [],
+    )
     expect(
       snake(current, pack, '', { ...round, gameVersion: '0.5.5' }),
-    ).toEqual([])
+    ).toHaveLength(1)
     expect(
       snake(
         { ...current, rooms: [...board.rooms, { ...lost, type: 'Path' }] },

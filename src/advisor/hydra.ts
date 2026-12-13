@@ -1,6 +1,6 @@
 import type { Board, Playbook, Room } from '../shared/model'
 import { isCellInBounds, uniqueCardTypes, roomKind } from '../shared/rooms'
-import { includesVersion, isSupportedVersion } from '../shared/version'
+import { isSupportedVersion } from '../shared/version'
 import {
   adjacentOffsets,
   hasSingleNeighbor,
@@ -20,8 +20,7 @@ export function hydra(
     !canPlace ||
     board.strategy !== 'smithy-hydra' ||
     !guide ||
-    !isSupportedVersion(board.version, pack.candidateVersions) ||
-    !includesVersion(board.version, pack.candidateVersions)
+    !isSupportedVersion(board.version)
   )
     return []
 
