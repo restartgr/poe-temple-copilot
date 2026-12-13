@@ -7,7 +7,7 @@ import {
 } from '../../../advisor/queen'
 import type { Board, Playbook, RecordedPlacement } from '../../../shared/model'
 import { roomKind } from '../../../shared/rooms'
-import { includesVersion } from '../../../shared/version'
+import { isSupportedVersion } from '../../../shared/version'
 
 type Props = {
   board: Board
@@ -35,8 +35,7 @@ export function QueenPanel({
   onAction,
 }: Props) {
   const progress = queenProgress(board)
-  const usable =
-    board.size === 9 && includesVersion(board.version, pack.candidateVersions)
+  const usable = board.size === 9 && isSupportedVersion(board.version)
   const hasAccessCard = board.cards.some(
     (card) => roomKind(card) === 'royal access chamber',
   )

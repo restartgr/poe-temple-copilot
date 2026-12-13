@@ -13,7 +13,7 @@ import {
   roomKind,
   withoutCard,
 } from '../../shared/rooms'
-import { normalizeVersion } from '../../shared/version'
+import { CURRENT_GAME_VERSION, normalizeVersion } from '../../shared/version'
 import { placementIsAvailable, placementLabel } from '../../advisor/placements'
 import { queenEntrance, queenGate, queenProgress } from '../../advisor/queen'
 
@@ -90,6 +90,7 @@ export function sessionReducer(session: Session, action: Action): Session {
         board: complete
           ? {
               ...session.board,
+              version: CURRENT_GAME_VERSION,
               cards: [],
               ...(session.board.queen && {
                 queen: { ...session.board.queen, accessDone: undefined },
@@ -289,4 +290,17 @@ export function validGridSize(input: string, board: Board): number | undefined {
 
 export function exportRounds(rounds: Round[]) {
   return JSON.stringify({ schemaVersion, rounds }, null, 2) + '\n'
+}
+
+/**
+ * The game version is no longer picked by hand. Outside a running round the working board is
+ * always the live version; a running round keeps the version its snapshots were taken in.
+ */
+export function withCurrentVersion<T extends Session>(session: T): T {
+  if (session.activeRoundId || session.board.version === CURRENT_GAME_VERSION)
+    return session
+  return {
+    ...session,
+    board: { ...session.board, version: CURRENT_GAME_VERSION },
+  }
 }

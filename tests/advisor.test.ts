@@ -49,7 +49,7 @@ describe('evidence and version gates', () => {
     ).toEqual([])
   })
 
-  it.each(['0.4', '1.0', ''])(
+  it.each(['0.4', '0.3.1', ''])(
     'rejects a matching but unsupported %s',
     (version) => {
       expect(
@@ -60,17 +60,21 @@ describe('evidence and version gates', () => {
     },
   )
 
-  it('requires explicit 1.0 support and always blocks 0.4', () => {
-    for (const version of ['1.0', '0.4']) {
-      const stated = {
-        ...pack,
-        supportedVersions: [version],
-        rules: [{ ...rule, version }],
-      }
-      expect(advise({ ...board, version }, [stated])).toHaveLength(
-        version === '1.0' ? 1 : 0,
-      )
+  it('applies any 0.5+ rule to any 0.5+ board and always blocks 0.4', () => {
+    // 1.0 did not change temple rules, so a 0.5.5 rule carries over to 1.0 and later patches.
+    for (const version of ['0.5', '1.0', '1.0.0b', '1.0.1']) {
+      expect(advise({ ...board, version }, [pack])).toHaveLength(1)
     }
+    expect(
+      advise({ ...board, version: '0.4' }, [
+        { ...pack, rules: [{ ...rule, version: '0.4' }] },
+      ]),
+    ).toEqual([])
+    expect(
+      advise({ ...board, version: '1.0' }, [
+        { ...pack, rules: [{ ...rule, version: '0.4' }] },
+      ]),
+    ).toEqual([])
   })
 
   it('normalizes whitespace and v prefixes and emits a verified matching rule', () => {

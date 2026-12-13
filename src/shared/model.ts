@@ -1,3 +1,4 @@
+import { CURRENT_GAME_VERSION } from './version'
 export type Room = { id: string; type: string; tier: number; locked: boolean }
 export type Edge = [string, string]
 export type Board = {
@@ -100,7 +101,7 @@ export const initial: Session = {
     edges: [],
     cards: [],
     badges: '',
-    version: '',
+    version: CURRENT_GAME_VERSION,
     strategy: 'smithy-hydra',
     size: 9,
   },

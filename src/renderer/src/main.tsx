@@ -31,7 +31,7 @@ import {
 } from '../../shared/rooms'
 import { medallionCatalog } from '../../shared/poe2db'
 import {
-  includesVersion,
+  CURRENT_GAME_VERSION,
   isSupportedVersion,
   normalizeVersion,
 } from '../../shared/version'
@@ -46,6 +46,7 @@ import { useSessionPersistence } from './persistence'
 import {
   roundSnapshotVersion,
   roundVersionMatches,
+  withCurrentVersion,
   sessionReducer,
   validGridSize,
   type SessionAction,
@@ -100,7 +101,7 @@ function App({
   packs: Playbook[]
   warnings: string[]
 }) {
-  const [session, send] = useReducer(loggedReducer, loaded)
+  const [session, send] = useReducer(loggedReducer, loaded, withCurrentVersion)
   const [selected, setSelected] = useState('')
   const [linking, setLinking] = useState(false)
   const [markingAccess, setMarkingAccess] = useState(false)
@@ -118,18 +119,6 @@ function App({
   const replayBoard =
     replay && session.history.find(({ id }) => id === replay.id)?.[replay.stage]
   const pack = packs.find(({ id }) => id === board.strategy)
-  // Versions the bundled playbooks name. The player picks one instead of typing it.
-  const gameVersions = [
-    ...new Set(
-      packs
-        .flatMap((p) => [
-          ...(p.supportedVersions ?? []),
-          ...(p.candidateVersions ?? []),
-        ])
-        .map(normalizeVersion)
-        .filter(Boolean),
-    ),
-  ].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
   const roundVersion = roundSnapshotVersion(active)
   const canMarkRound = !active || roundVersionMatches(active, board)
   const canPlace = canMarkRound && !active?.afterPlacement
@@ -156,8 +145,7 @@ function App({
   const planReady =
     canPlace &&
     !!(pack?.hydra || pack?.snake) &&
-    includesVersion(board.version, pack?.candidateVersions) &&
-    isSupportedVersion(board.version, pack?.candidateVersions)
+    isSupportedVersion(board.version)
   const handPlan = useMemo(
     () => (planReady ? planHand(board, pack) : undefined),
     [planReady, board, pack],
@@ -171,17 +159,16 @@ function App({
     ...(queenPlan?.candidates ?? []),
     ...(handPlan?.steps.slice(0, 1) ?? []),
   ]
+  const usableVersion = isSupportedVersion(board.version)
   const validVersion =
-    !!pack?.rules.some(
+    usableVersion &&
+    (!!pack?.rules.some(
       (rule) =>
         rule.enabled &&
         rule.evidence === 'verified' &&
-        normalizeVersion(rule.version) === normalizeVersion(board.version) &&
-        isSupportedVersion(board.version, pack.supportedVersions),
+        isSupportedVersion(rule.version),
     ) ||
-    (!!(guide || pack?.queen) &&
-      includesVersion(board.version, pack?.candidateVersions) &&
-      isSupportedVersion(board.version, pack?.candidateVersions))
+      !!(guide || pack?.queen))
   const canStart = !!normalizeVersion(board.version)
 
   // Advice shown right now, attached to each logged step so a wrong strategy call can be traced.
@@ -377,8 +364,6 @@ function App({
 
   // The single next action, so the player can follow the tool without reading the panels.
   function nextStep(): Step {
-    if (!normalizeVersion(board.version))
-      return { stage: '准备', title: '在左上角选择游戏版本' }
     if (!active && !board.cards.length)
       return {
         stage: '本轮开始前',
@@ -479,26 +464,9 @@ function App({
         <p>历史回放 · 游戏版本 {replayBoard.version || '未记录'}</p>
       ) : (
         <header>
-          <label>
-            游戏版本{' '}
-            <select
-              value={board.version}
-              disabled={!!roundVersion}
-              onChange={(event) => patch({ version: event.target.value })}
-            >
-              <option value="">请选择</option>
-              {[
-                ...new Set([
-                  ...gameVersions,
-                  ...(board.version ? [board.version] : []),
-                ]),
-              ].map((version) => (
-                <option key={version} value={version}>
-                  {version}
-                </option>
-              ))}
-            </select>
-          </label>
+          <span title="1.0 没有改动神廟规则，0.5 起的攻略都可用">
+            游戏版本 {normalizeVersion(board.version) || CURRENT_GAME_VERSION}
+          </span>
           <label>
             攻略{' '}
             <select
@@ -557,9 +525,9 @@ function App({
           )}
           {!validVersion && (
             <p className="warn">
-              {board.version
-                ? `此攻略没有适用于 ${normalizeVersion(board.version) || board.version} 的已验证规则或已声明候选。${pack?.candidateVersions?.length ? `已声明的候选版本：${pack.candidateVersions.join('、')}。` : ''}`
-                : '选择游戏版本后可查看匹配建议。'}
+              {usableVersion
+                ? '此攻略没有已验证规则或候选。'
+                : `${normalizeVersion(board.version) || board.version || '未记录的版本'} 早于 0.5，不提供攻略建议。`}
             </p>
           )}
         </header>
@@ -651,7 +619,6 @@ function App({
                         }
                       : undefined
                   }
-                  guideVersions={pack?.candidateVersions}
                   gameVersion={board.version}
                 />
               )}
