@@ -187,36 +187,49 @@ export function CardsPanel({
           )}
         </div>
       )}
-      <fieldset className="medallions">
-        <legend>持有的聖徽（PoE2DB 名称）</legend>
-        {medallionCatalog.map(({ names: [english, zhTW], effect }) => (
-          <label key={english} title={`${english}：${effect}`}>
-            <span>{zhTW}</span>
-            <input
-              type="number"
-              min="0"
-              max="99"
-              step="1"
-              value={board.medallions?.[english] ?? 0}
-              onChange={(event) => {
-                const count = Number(event.target.value)
-                if (!Number.isInteger(count) || count < 0 || count > 99) return
-                const rest = Object.fromEntries(
-                  Object.entries(board.medallions ?? {}).filter(
-                    ([name]) => name !== english,
-                  ),
-                )
-                onChange({
-                  medallions: count ? { ...rest, [english]: count } : rest,
-                })
-              }}
-            />
-          </label>
-        ))}
-      </fieldset>
-      <label>
-        聖徽备注{' '}
+      <h3 className="subhead">持有的聖徽</h3>
+      <div className="medallions">
+        {medallionCatalog.map(({ names: [english, zhTW], effect }) => {
+          const count = board.medallions?.[english] ?? 0
+          const set = (next: number) => {
+            if (next < 0 || next > 99) return
+            const rest = Object.fromEntries(
+              Object.entries(board.medallions ?? {}).filter(
+                ([name]) => name !== english,
+              ),
+            )
+            onChange({ medallions: next ? { ...rest, [english]: next } : rest })
+          }
+          return (
+            <div
+              key={english}
+              className={`medallion${count ? ' owned' : ''}`}
+              title={`${english}：${effect}`}
+            >
+              <span>{zhTW}</span>
+              <button
+                aria-label={`${zhTW} 减一`}
+                disabled={!count}
+                onClick={() => set(count - 1)}
+              >
+                −
+              </button>
+              <output aria-label={`${zhTW} 数量`}>{count}</output>
+              <button
+                aria-label={`${zhTW} 加一`}
+                disabled={count >= 99}
+                onClick={() => set(count + 1)}
+              >
+                +
+              </button>
+            </div>
+          )
+        })}
+      </div>
+      <label className="field">
+        聖徽备注
         <input
+          placeholder="其他说明，可留空"
           value={board.badges}
           onChange={(event) => onChange({ badges: event.target.value })}
         />
