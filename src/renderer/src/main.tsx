@@ -48,8 +48,12 @@ import {
   roundVersionMatches,
   sessionReducer,
   validGridSize,
+  type SessionAction,
 } from './session'
+import { withStepLog } from '../../research/steps'
 import './style.css'
+
+const loggedReducer = withStepLog(sessionReducer)
 
 declare global {
   interface Window {
@@ -96,7 +100,7 @@ function App({
   packs: Playbook[]
   warnings: string[]
 }) {
-  const [session, dispatch] = useReducer(sessionReducer, loaded)
+  const [session, send] = useReducer(loggedReducer, loaded)
   const [selected, setSelected] = useState('')
   const [linking, setLinking] = useState(false)
   const [markingAccess, setMarkingAccess] = useState(false)
@@ -179,6 +183,21 @@ function App({
       includesVersion(board.version, pack?.candidateVersions) &&
       isSupportedVersion(board.version, pack?.candidateVersions))
   const canStart = !!normalizeVersion(board.version)
+
+  // Advice shown right now, attached to each logged step so a wrong strategy call can be traced.
+  const shownAdvice = [
+    ...recommendations.map(({ text }) => text),
+    ...(handPlan?.steps ?? []).map(
+      (step, index) => `计划${index + 1}：${placementLabel(step)}`,
+    ),
+    ...[...candidates, ...(queenPlan?.candidates ?? [])].map(
+      (placement) => `候选：${placementLabel(placement)}`,
+    ),
+  ].slice(0, 12)
+
+  function dispatch(action: SessionAction) {
+    send({ ...action, advice: shownAdvice })
+  }
 
   function patch(change: Partial<Board>) {
     dispatch({ type: 'board', patch: change })
@@ -731,6 +750,7 @@ function App({
               dispatch({ type: 'delete', id })
             }}
             onNote={(id, note) => dispatch({ type: 'note', id, note })}
+            onStepNote={(note) => dispatch({ type: 'stepNote', note })}
           />
         </div>
       </section>

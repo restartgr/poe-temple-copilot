@@ -149,11 +149,11 @@ function linked(a: Cell, b: Cell): boolean {
   return interacts(a.kind, b.kind)
 }
 
-/** Cells linked to the Foyer: recorded links plus the Wiki link rules between adjacent rooms. */
-function reachable(state: State): Set<string> {
+/** Link hops from the Foyer cell: recorded links plus the Wiki link rules between adjacent rooms. */
+function hops(state: State): Map<string, number> {
   const start = state.cells.get(foyerCell(state.size))
-  if (!start) return new Set()
-  const seen = new Set([start.id])
+  if (!start) return new Map()
+  const seen = new Map([[start.id, 0]])
   const queue = [start]
   const recorded = new Map<string, string[]>()
   for (const [a, b] of state.edges) {
@@ -169,11 +169,21 @@ function reachable(state: State): Set<string> {
       const next = state.cells.get(id)
       if (!next || seen.has(id)) continue
       if (!recorded.get(cell.id)?.includes(id) && !linked(cell, next)) continue
-      seen.add(id)
+      seen.set(id, seen.get(cell.id)! + 1)
       queue.push(next)
     }
   }
   return seen
+}
+
+/** Cells linked to the Foyer: recorded links plus the Wiki link rules between adjacent rooms. */
+function reachable(state: State): Set<string> {
+  return new Set(hops(state).keys())
+}
+
+/** Link hops from the Foyer cell for every room linked to it; unlinked rooms are absent. */
+export function foyerHops(board: Board): Map<string, number> {
+  return hops(stateOf(board))
 }
 
 /**
