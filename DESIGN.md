@@ -63,6 +63,6 @@ Hydra 与蛇链攻略会给出本轮计划，由 `src/advisor/engine.ts` 计算�
 
 ## 神廟奖励市价
 
-价格面板列出 PoE2DB [阿茲里的神廟](https://poe2db.tw/tw/Atziris_Temple)页面上的全部奖励：通貨 14 种（默认展开），物品 7 种，傳奇 6 种。名称用 PoE2DB 繁中写法，按英文或繁中名称匹配市场数据。主进程每小时拉取一次价格，启动时如果缓存已超过 1 小时会先拉一次。每次随机错开最多 5 分钟；失败后依次隔 5 分钟、15 分钟、1 小时重试。手动刷新两次之间至少隔 5 分钟，也可以在面板里关掉自动更新。请求只发 GET，User-Agent 写 `TempleCopilot/版本号`，不发送任何玩家数据。遇到 Cloudflare 验证按失败处理，不做绕过。价格缓存写在 `data/prices.json`，与存档分开，保留 7 天的逐小时记录，用来计算 24 小时涨跌。拉取失败时显示上一次成功的价格；超过 2 小时没有更新时提示。赛季默认 `conquerorsofwraeclast`，可以在面板里改。价格只作参考，不参与摆放建议。
+价格面板列出 PoE2DB [阿茲里的神廟](https://poe2db.tw/tw/Atziris_Temple)页面上的全部奖励：通貨 14 种（默认展开），物品 7 种，傳奇 6 种。名称用 PoE2DB 繁中写法，按英文或繁中名称匹配市场数据。主进程每小时拉取一次价格，启动时如果缓存已超过 1 小时会先拉一次。每次随机错开最多 5 分钟；失败后依次隔 5 分钟、15 分钟、1 小时重试。手动刷新两次之间至少隔 5 分钟，也可以在面板里关掉自动更新。请求只发 GET，User-Agent 写 `TempleCopilot/版本号`，不发送任何玩家数据。遇到 Cloudflare 验证按失败处理，不做绕过。价格缓存写在 `data/prices.json`，与存档分开，保留 7 天的逐小时记录，用来计算 24 小时涨跌。拉取失败时显示上一次成功的价格；超过 2 小时没有更新时提示。赛季默认 `conquerorsofwraeclast`，面板里用下拉选，列表取自 poe.ninja。价格只作参考，不参与摆放建议。
 
-市场来源计划用 poe.ninja，但还没有拿到真实的接口返回：开发环境访问 poe.ninja 时收到的是 Cloudflare 验证页。接口地址和字段名不靠猜测，所以在核对真实返回之前不接入任何来源，面板显示「价格来源待接入」。
+价格来源是 poe.ninja 的 PoE2 接口：每次先读 `/poe2/api/data/index-state` 拿赛季列表，把赛季网址名换成接口要的赛季名，再读 `/poe2/api/economy/exchange/current/overview?league=<赛季名>&type=Currency`。接口价格以神聖石计（`core.primary`），按 `core.rates` 换算成混沌石和崇高石显示，与 poe.ninja 页面的「價值」「最熱門」两栏一致；7 天涨跌取 `sparkline.totalChange`，交易量取 `volumePrimaryValue`。14 种通貨和瓦爾虹吸器都在通貨分类里；其他物品与傳奇不在这个分类，显示「—」。

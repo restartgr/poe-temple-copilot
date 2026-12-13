@@ -1,7 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, net, shell } from 'electron'
 import { dirname, join } from 'node:path'
 import { isGuideVideoUrl } from '../shared/links'
-import { createPriceService, marketSource } from './prices'
+import { ninjaSource } from './ninja'
+import { createPriceService } from './prices'
 import { createSessionStore, loadPlaybooks } from './storage'
 
 if (!app.requestSingleInstanceLock()) {
@@ -25,7 +26,7 @@ if (!app.requestSingleInstanceLock()) {
     // Market prices of temple rewards, read hourly. Only GET requests; nothing about the player is sent.
     const prices = createPriceService({
       file: join(root, 'data', 'prices.json'),
-      source: marketSource,
+      source: ninjaSource,
       fetchJson: async (url) => {
         const response = await net.fetch(url, {
           headers: {

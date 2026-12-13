@@ -156,18 +156,25 @@ const quote = z.object({
   /** Price in `unit`, as the market states it. */
   value: z.number().finite().nonnegative(),
   unit: z.string(),
+  /** Relative change over the market's last 7 days, 0.25 for +25%. */
   change7d: z.number().finite().optional(),
+  /** Traded per hour, in `unit`. */
   volume: z.number().finite().nonnegative().optional(),
 })
+const league = z.object({ url: z.string(), name: z.string() })
 const snapshot = z.object({
   fetchedAt: z.string(),
   league: z.string(),
   source: z.string(),
   quotes: z.array(quote),
+  /** How many of each currency one `unit` buys at fetch time, e.g. { chaos: 20 }. */
+  rates: z.record(z.string(), z.number().finite().positive()).default({}),
 })
 export const priceStateSchema = z.object({
   enabled: z.boolean().default(true),
   league: z.string().trim().min(1).default(defaultLeague),
+  /** Leagues the market lists, for the league picker. */
+  leagues: z.array(league).default([]),
   snapshots: z.array(snapshot).default([]),
   lastAttemptAt: z.string().optional(),
   lastManualAt: z.string().optional(),
@@ -175,6 +182,7 @@ export const priceStateSchema = z.object({
   failures: z.number().int().nonnegative().default(0),
 })
 export type PriceQuote = z.infer<typeof quote>
+export type PriceLeague = z.infer<typeof league>
 export type PriceSnapshot = z.infer<typeof snapshot>
 export type PriceState = z.infer<typeof priceStateSchema>
 

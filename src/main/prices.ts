@@ -6,6 +6,7 @@ import {
   nextFetchDelay,
   parsePriceState,
   recordFailure,
+  type PriceLeague,
   type PriceQuote,
   type PriceState,
 } from '../shared/prices'
@@ -14,17 +15,19 @@ import { writeAtomic } from './storage'
 export type PriceSource = {
   /** Shown to the player next to the prices. */
   name: string
-  url(league: string): string
-  /** Turns the market's JSON into quotes for tracked rewards only. */
-  parse(json: unknown): PriceQuote[]
+  /** Reads the market for one league: quotes for tracked rewards only, plus the league list. */
+  load(
+    league: string,
+    fetchJson: (url: string) => Promise<unknown>,
+  ): Promise<{
+    leagues: PriceLeague[]
+    quotes?: PriceQuote[]
+    rates?: Record<string, number>
+    error?: string
+  }>
 }
 
-// poe.ninja's JSON has not been read from a real response yet: the site answers this project's
-// build machine with a Cloudflare challenge, and the field names must not be guessed. Until a
-// real response is checked, no market is wired in and the price panel says so.
-export const marketSource: PriceSource | undefined = undefined
-export const missingSource =
-  '价格来源待接入：还没有核对过 poe.ninja 的接口返回格式。'
+export const missingSource = '没有配置价格来源。'
 
 type Options = {
   file: string
@@ -77,14 +80,23 @@ export function createPriceService({
       }
       const league = state.league
       try {
-        const quotes = source.parse(await fetchJson(source.url(league)))
+        const result = await source.load(league, fetchJson)
+        if (result.leagues.length) state = { ...state, leagues: result.leagues }
+        if (result.error) throw new Error(result.error)
+        const quotes = result.quotes ?? []
         if (!quotes.length)
           throw new Error('返回里没有找到任何神廟奖励的价格。')
         const fetchedAt = new Date(now()).toISOString()
         await update(
           addSnapshot(
             state,
-            { fetchedAt, league, source: source.name, quotes },
+            {
+              fetchedAt,
+              league,
+              source: source.name,
+              quotes,
+              rates: result.rates ?? {},
+            },
             now(),
           ),
         )

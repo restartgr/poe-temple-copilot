@@ -6,6 +6,8 @@ import {
   isStale,
   latestSnapshot,
   templeRewards,
+  type PriceQuote,
+  type PriceSnapshot,
   type PriceState,
   type RewardGroup,
 } from '../../../shared/prices'
@@ -30,6 +32,18 @@ function amount(value: number) {
       : value.toPrecision(2)
 }
 
+/** The quote converted into another currency with the snapshot's rates, as poe.ninja shows it. */
+function inCurrency(
+  entry: PriceQuote | undefined,
+  snapshot: PriceSnapshot | undefined,
+  currency: string,
+) {
+  if (!entry || !snapshot) return '—'
+  if (entry.unit === currency) return amount(entry.value)
+  const rate = snapshot.rates[currency]
+  return rate ? amount(entry.value * rate) : '—'
+}
+
 function localTime(value?: string) {
   return value ? new Date(value).toLocaleString() : '未记录'
 }
@@ -51,7 +65,6 @@ function Icon({ src }: { src?: string }) {
 /** Market prices of the temple's rewards, fetched hourly by the main process. */
 export function PricesPanel() {
   const [state, setState] = useState<PriceState>(initialPrices)
-  const [league, setLeague] = useState(initialPrices.league)
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
@@ -59,7 +72,6 @@ export function PricesPanel() {
     void window.temple.prices().then((loaded) => {
       if (!alive) return
       setState(loaded)
-      setLeague(loaded.league)
     })
     const unsubscribe = window.temple.onPrices(setState)
     const clock = setInterval(() => setNow(Date.now()), 30_000)
@@ -91,20 +103,25 @@ export function PricesPanel() {
         </label>
         <label>
           赛季{' '}
-          <input
-            value={league}
-            onChange={(event) => setLeague(event.target.value)}
-            onBlur={() => {
-              if (league.trim() && league.trim() !== state.league)
-                void window.temple
-                  .setPriceOptions({ league: league.trim() })
-                  .then(setState)
-              else setLeague(state.league)
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.currentTarget.blur()
-            }}
-          />
+          <select
+            value={state.league}
+            onChange={(event) =>
+              void window.temple
+                .setPriceOptions({ league: event.target.value })
+                .then(setState)
+            }
+          >
+            {[
+              ...state.leagues,
+              ...(state.leagues.some(({ url }) => url === state.league)
+                ? []
+                : [{ url: state.league, name: state.league }]),
+            ].map(({ url, name }) => (
+              <option key={url} value={url}>
+                {name}
+              </option>
+            ))}
+          </select>
         </label>
         <button
           disabled={!state.enabled || !canRefreshManually(state, now)}
@@ -136,9 +153,11 @@ export function PricesPanel() {
             <thead>
               <tr>
                 <th>名称</th>
-                <th>价格</th>
+                <th>混沌石</th>
+                <th>崇高石</th>
                 <th>24 小时</th>
                 <th>7 天</th>
+                <th title="每小时成交额，以神聖石计">交易量/小时</th>
               </tr>
             </thead>
             <tbody>
@@ -151,11 +170,15 @@ export function PricesPanel() {
                       <td title={item.en}>
                         <Icon src={item.icon} /> {item.tw}
                       </td>
-                      <td>
-                        {entry ? `${amount(entry.value)} ${entry.unit}` : '—'}
-                      </td>
+                      <td>{inCurrency(entry, latest, 'chaos')}</td>
+                      <td>{inCurrency(entry, latest, 'exalted')}</td>
                       <td>{percent(change24h(state, item.id))}</td>
                       <td>{percent(entry?.change7d)}</td>
+                      <td>
+                        {entry?.volume !== undefined && entry.unit === 'divine'
+                          ? amount(entry.volume)
+                          : '—'}
+                      </td>
                     </tr>
                   )
                 })}
@@ -164,7 +187,8 @@ export function PricesPanel() {
         </details>
       ))}
       <p className="muted">
-        奖励列表取自 PoE2DB 阿茲里的神廟页面。价格只作参考，不参与摆放建议。
+        奖励列表取自 PoE2DB 阿茲里的神廟页面，价格取自 poe.ninja
+        的通貨分类，表里没有的物品显示「—」。价格只作参考，不参与摆放建议。
       </p>
     </details>
   )

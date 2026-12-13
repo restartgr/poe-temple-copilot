@@ -31,6 +31,7 @@ const snapshotAt = (ms: number, value: number, league = 'synthetic') => ({
   league,
   source: 'synthetic',
   quotes: [{ id: 'Architects_Orb', value, unit: 'ex' }],
+  rates: {},
 })
 
 describe('temple reward list', () => {
@@ -125,14 +126,19 @@ describe('price service', () => {
 
   const source: PriceSource = {
     name: 'synthetic market',
-    url: (league) => `https://example.invalid/${league}`,
-    parse: (json) =>
-      (json as { rows: { name: string; price: number }[] }).rows.flatMap(
-        ({ name, price }) => {
+    load: async (league, fetchJson) => {
+      const json = (await fetchJson(`https://example.invalid/${league}`)) as {
+        rows: { name: string; price: number }[]
+      }
+      return {
+        leagues: [{ url: league, name: league }],
+        rates: { chaos: 10 },
+        quotes: json.rows.flatMap(({ name, price }) => {
           const item = findReward(name)
           return item ? [{ id: item.id, value: price, unit: 'ex' }] : []
-        },
-      ),
+        }),
+      }
+    },
   }
 
   it('says the market is not wired in and never fetches without a source', async () => {

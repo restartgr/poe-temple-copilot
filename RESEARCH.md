@@ -69,4 +69,4 @@ GGG [开发者文档](https://www.pathofexile.com/developer/docs)「API Policies
 
 ## 神廟奖励与市价
 
-2026-12-13 从 PoE2DB 阿茲里的神廟页面（[繁中](https://poe2db.tw/tw/Atziris_Temple)、[英文](https://poe2db.tw/us/Atziris_Temple)）取得奖励列表：物品 7 种、通貨 14 种、傳奇 6 种，与玩家提供的游戏内截图一致。瓦爾虹吸器在 PoE2DB 归入物品，不算通貨。玩家指定的价格来源是 poe.ninja 的 PoE2 經濟頁（赛季 `conquerorsofwraeclast`，通貨分类）；开发环境访问时收到 Cloudflare 验证页，接口格式尚未核对。
+2026-12-13 从 PoE2DB 阿茲里的神廟页面（[繁中](https://poe2db.tw/tw/Atziris_Temple)、[英文](https://poe2db.tw/us/Atziris_Temple)）取得奖励列表：物品 7 种、通貨 14 种、傳奇 6 种，与玩家提供的游戏内截图一致。瓦爾虹吸器在 PoE2DB 归入物品，不算通貨。玩家指定的价格来源是 poe.ninja 的 PoE2 經濟頁（赛季 `conquerorsofwraeclast`，通貨分类）；网页会弹出 Cloudflare 验证，但 `/poe2/api/` 接口直接返回 JSON。2026-12-13 读取真实返回核对了字段，换算结果与玩家提供的 poe.ninja 截图逐项一致（例如科佩克奉獻寶珠 0.2674 神聖石 × 20.2 = 5.4 混沌石，7 天 +385%）。接口的 `league` 参数要用赛季名（Conquerors of Wraeclast），用网址名会返回空列表。
