@@ -179,4 +179,95 @@ describe('queen short route', () => {
       room('1,4', 'Royal Access Chamber'),
     )
   })
+
+  describe('short-route heuristics', () => {
+    const linked = (
+      rooms: Room[],
+      edges: Board['edges'],
+      cards: string[],
+      goal: 'architect' | 'atziri' = 'architect',
+    ): Board => ({
+      ...base,
+      rooms,
+      edges,
+      cards,
+      queen: { goal, foyerLinked: true },
+    })
+
+    it('prefers the central column only between equally short cells (STRAT-BR-1)', () => {
+      const { candidates } = plan(
+        linked([room('8,4'), room('6,2', '建築師之室')], [], ['路徑']),
+      )
+      expect(candidates.map(({ cell }) => cell)).toEqual(['7,4', '8,3', '8,5'])
+      expect(candidates[0].reason).toContain('STRAT-BR-1')
+      expect(candidates[1].reason).not.toContain('STRAT-BR-1')
+    })
+
+    it('warns about and ranks down a Path that closes a loop (STRAT-BR-2)', () => {
+      const { candidates } = plan(
+        linked(
+          [room('8,4'), room('7,4'), room('7,3'), room('3,1', '建築師之室')],
+          [
+            ['8,4', '7,4'],
+            ['7,4', '7,3'],
+          ],
+          ['路徑'],
+        ),
+      )
+      const loop = candidates.find(({ cell }) => cell === '8,3')!
+      expect(loop.reason).toContain('闭环')
+      expect(candidates.indexOf(loop)).toBeGreaterThan(
+        candidates.findIndex(({ cell }) => cell === '6,4'),
+      )
+    })
+
+    it('keeps the Royal Access Chamber unlinked outside the Atziri run (PROG-4)', () => {
+      const result = plan(
+        linked(
+          [
+            room('8,4'),
+            room('7,4'),
+            room('6,3', '皇家通道室'),
+            room('4,4', '建築師之室'),
+          ],
+          [['8,4', '7,4']],
+          ['路徑', 'Commander'],
+        ),
+      )
+      const early = result.candidates.filter(({ reason }) =>
+        reason.includes('PROG-4'),
+      )
+      expect(early.map(({ cell }) => cell).sort()).toEqual(['6,4', '7,3'])
+      expect(result.candidates.slice(-2)).toEqual(expect.arrayContaining(early))
+      expect(result.message).toContain('PROG-7')
+      expect(result.message).toContain('不要放在主路上')
+    })
+
+    it('says when the Royal Access Chamber is offered and when to link it (CARD-6, PROG-4)', () => {
+      expect(
+        plan(
+          linked(
+            [room('8,4'), room('7,4', '建築師之室')],
+            [['8,4', '7,4']],
+            ['路徑'],
+          ),
+        ).message,
+      ).toContain('区域等级达到 75')
+      expect(
+        plan(
+          linked(
+            [
+              room('8,4'),
+              room('7,4'),
+              room('3,3', '皇家通道室'),
+              room('4,4', '建築師之室'),
+            ],
+            [['8,4', '7,4']],
+            ['路徑'],
+            'atziri',
+          ),
+        ).message,
+      ).toContain('同一轮')
+    })
+  })
 })
