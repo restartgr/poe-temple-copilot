@@ -223,6 +223,28 @@ function App({
     setAccessCells([])
   }
 
+  /**
+   * Right-click on a placed room. After the temple was opened this records it as destabilised
+   * (the collapse research needs that), otherwise it is a manual removal.
+   */
+  function removeAt(id: string) {
+    const target = board.rooms.find((item) => item.id === id)
+    if (!target) return
+    const collapse = !!active?.afterPlacement && canMarkRound
+    setLinking(false)
+    setSelected(id)
+    dispatch({
+      type: 'removeRoom',
+      id,
+      kind: collapse ? 'collapse' : 'manual',
+    })
+    setEditorMessage(
+      collapse
+        ? `已把 ${id} ${displayName(target.type)} 记为不穩定后消失。若它变成了路徑，在房间编辑里改用「不穩定后变成路徑」。`
+        : `已删除 ${id} ${displayName(target.type)}。`,
+    )
+  }
+
   function selectCell(id: string) {
     if (markingAccess && pack?.queen) {
       if (
@@ -562,7 +584,11 @@ function App({
                   )
                 }
                 onSelect={selectCell}
+                onRemove={removeAt}
               />
+              <p className="board-hint">
+                左键选格 · 空格上点房间图标直接添加 · 右键删除房间
+              </p>
             </>
           )}
         </div>

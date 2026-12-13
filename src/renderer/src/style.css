@@ -1,68 +1,176 @@
 * {
   box-sizing: border-box;
 }
+:root {
+  --bg: #12151a;
+  --panel: #1c2128;
+  --panel-2: #232a33;
+  --line: #333c48;
+  --line-strong: #4a5563;
+  --text: #e8e6e1;
+  --muted: #98a1ac;
+  --gold: #e4ba67;
+  --gold-soft: rgba(228, 186, 103, 0.14);
+  --danger: #e0806b;
+  --good: #82cc78;
+  --radius: 10px;
+}
 body {
   margin: 0;
-  background: #15191e;
-  color: #eee;
-  font: 14px system-ui;
+  background:
+    radial-gradient(1200px 600px at 20% -10%, #1f2733 0%, transparent 60%),
+    var(--bg);
+  color: var(--text);
+  font:
+    14px/1.5 'Segoe UI',
+    'Microsoft YaHei UI',
+    'PingFang SC',
+    system-ui,
+    sans-serif;
+  min-height: 100vh;
 }
 main {
-  padding: 20px;
+  padding: 18px 22px 28px;
+  max-width: 1600px;
+  margin: 0 auto;
 }
 h1 {
-  margin: 0 0 20px;
+  margin: 0 0 14px;
+  font-size: 22px;
+  letter-spacing: 0.3px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+h1 small {
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 11px;
 }
 small {
   font-size: 13px;
-  color: #dbb56b;
+  color: var(--gold);
 }
 header {
   display: flex;
-  gap: 12px;
+  gap: 8px 18px;
   flex-wrap: wrap;
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  margin-bottom: 16px;
+}
+header label {
+  color: var(--muted);
+}
+header input[type='number'] {
+  width: 64px;
 }
 .top {
   display: grid;
-  grid-template-columns: minmax(420px, 640px) minmax(320px, 1fr);
-  gap: 20px;
+  grid-template-columns: minmax(420px, 700px) minmax(320px, 1fr);
+  gap: 16px;
   align-items: start;
 }
 .inputs {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 20px;
-  margin-top: 20px;
+  gap: 16px;
+  margin-top: 16px;
   align-items: start;
+}
+.board {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px 10px 10px;
+  position: sticky;
+  top: 12px;
+}
+.board-hint {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
 }
 svg {
   width: 100%;
-  max-height: 70vh;
+  max-height: 78vh;
 }
 svg text {
-  fill: #eee;
+  fill: var(--text);
   font-size: 9px;
   pointer-events: none;
+}
+svg text.coord {
+  fill: var(--muted);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+svg .editable-cell:hover text.coord,
+svg .editable-cell[aria-pressed='true'] text.coord {
+  opacity: 1;
 }
 svg .editable-cell {
   cursor: pointer;
 }
+svg .editable-cell rect {
+  transition:
+    filter 0.12s,
+    stroke 0.12s;
+}
+svg .editable-cell:hover rect {
+  filter: brightness(1.35);
+  stroke: var(--gold);
+}
 .panel {
-  background: #222831;
-  padding: 15px;
-  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+.panel > h2:first-child {
+  margin-top: 0;
 }
 input,
 textarea,
 button,
 select {
-  background: #303742;
-  border: 1px solid #5b6572;
-  color: #eee;
-  padding: 8px;
-  margin: 4px;
-  border-radius: 5px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  padding: 6px 10px;
+  margin: 3px;
+  border-radius: 7px;
   max-width: 100%;
+  font: inherit;
+  transition:
+    background 0.12s,
+    border-color 0.12s;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+input[type='file'] {
+  padding: 4px;
+  color: var(--muted);
+}
+input[type='file']::file-selector-button {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 4px 10px;
+  margin-right: 8px;
+  cursor: pointer;
 }
 textarea {
   width: 95%;
@@ -71,12 +179,38 @@ textarea {
 button {
   cursor: pointer;
 }
+button:hover:not(:disabled) {
+  background: #2d3540;
+  border-color: var(--gold);
+}
 button:disabled {
-  opacity: 0.4;
+  opacity: 0.38;
   cursor: default;
 }
+button.danger {
+  color: var(--danger);
+}
+button.danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: rgba(224, 128, 107, 0.12);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+  margin-top: 6px;
+}
+.actions-label {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 10px 3px 0;
+}
 .warn {
-  color: #e8b56a;
+  color: var(--gold);
+  background: var(--gold-soft);
+  border-radius: 7px;
+  padding: 6px 10px;
 }
 pre {
   white-space: pre-wrap;
@@ -84,6 +218,8 @@ pre {
 }
 h2 {
   font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
 }
 
 svg .editable-cell:focus-visible rect {
@@ -91,11 +227,15 @@ svg .editable-cell:focus-visible rect {
   stroke-width: 3px;
 }
 button[aria-pressed='true'] {
-  border-color: #e4ba67;
+  border-color: var(--gold);
+  background: var(--gold-soft);
 }
 header p {
   flex-basis: 100%;
   margin: 0;
+}
+header p.warn {
+  padding: 4px 10px;
 }
 @media (max-width: 900px) {
   .top {
@@ -119,7 +259,7 @@ svg text.step-text {
 }
 
 fieldset {
-  border: 1px solid #3c4450;
+  border: 1px solid var(--line);
   border-radius: 6px;
   margin: 8px 4px;
   padding: 6px 8px;
@@ -149,11 +289,12 @@ legend {
 }
 
 .next-step {
-  border: 2px solid #e4ba67;
-  border-radius: 8px;
+  border: 1px solid var(--gold);
+  border-radius: var(--radius);
   padding: 12px 16px;
   margin-bottom: 16px;
-  background: #2b2a24;
+  background: linear-gradient(180deg, #2d2a21 0%, #24231e 100%);
+  box-shadow: inset 3px 0 0 var(--gold);
 }
 .next-step h2 {
   font-size: 22px;
@@ -189,9 +330,9 @@ summary {
   display: flex;
   align-items: center;
   gap: 6px;
-  background: #303742;
-  border: 1px solid #5b6572;
-  border-radius: 6px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
   padding: 4px 4px 4px 8px;
   margin: 0;
 }
@@ -215,7 +356,7 @@ summary {
   font-size: 12px;
 }
 .picker {
-  border: 1px solid #5b6572;
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
   padding: 8px;
   margin: 8px 0;
@@ -267,7 +408,13 @@ svg .exit {
   grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
 }
 .shapes button[aria-pressed='true'] {
-  outline: 2px solid #e4ba67;
+  outline: 2px solid var(--gold);
+}
+.shapes button {
+  padding: 4px;
+}
+.shapes.small button:hover:not(:disabled) {
+  transform: translateY(-1px);
 }
 img.room-icon.game {
   border-radius: 6px;

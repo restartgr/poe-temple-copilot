@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { Board } from '../../../shared/model'
 import { cardExits, displayName } from '../../../shared/rooms'
 import { exitVectors } from './PathIcon'
@@ -15,6 +16,8 @@ type Props = {
   /** Step numbers of the turn plan, drawn on their cells. */
   marks?: ReadonlyMap<string, string>
   onSelect?: (id: string) => void
+  /** Right-click on a placed room. */
+  onRemove?: (id: string) => void
 }
 
 export function BoardView({
@@ -23,7 +26,14 @@ export function BoardView({
   highlighted,
   marks,
   onSelect,
+  onRemove,
 }: Props) {
+  // Icons load from PoE2DB at run time; offline or blocked, fall back to the drawn label.
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
+  const icon = (type: string) => {
+    const url = gameIconUrl(type)
+    return url && !failed.has(url) ? url : undefined
+  }
   return (
     <svg
       viewBox="0 0 600 650"
@@ -44,6 +54,14 @@ export function BoardView({
             aria-pressed={onSelect ? id === selected : undefined}
             tabIndex={onSelect ? 0 : undefined}
             onClick={onSelect ? () => onSelect(id) : undefined}
+            onContextMenu={
+              onRemove && room
+                ? (event) => {
+                    event.preventDefault()
+                    onRemove(id)
+                  }
+                : undefined
+            }
             onKeyDown={
               onSelect
                 ? (event) => {
@@ -91,9 +109,12 @@ export function BoardView({
                   />
                 )
               })}
-            {room && gameIconUrl(room.type) && (
+            {room && icon(room.type) && (
               <image
-                href={gameIconUrl(room.type)}
+                href={icon(room.type)}
+                onError={() =>
+                  setFailed((old) => new Set([...old, icon(room.type)!]))
+                }
                 x={x - 13}
                 y={y - 21}
                 width="26"
@@ -101,8 +122,13 @@ export function BoardView({
                 pointerEvents="none"
               />
             )}
-            {!(room && gameIconUrl(room.type)) && (
-              <text x={x} y={y} textAnchor="middle">
+            {!(room && icon(room.type)) && (
+              <text
+                x={x}
+                y={y}
+                textAnchor="middle"
+                className={room || reserved ? undefined : 'coord'}
+              >
                 {room
                   ? displayName(room.type)
                       .replace(/[↗↘↙↖]/g, '')
@@ -129,7 +155,7 @@ export function BoardView({
             {room && (
               <text
                 x={x}
-                y={gameIconUrl(room.type) ? y + 16 : y + 12}
+                y={icon(room.type) ? y + 16 : y + 12}
                 textAnchor="middle"
                 className="tier"
               >

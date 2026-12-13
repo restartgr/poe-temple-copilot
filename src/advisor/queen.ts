@@ -11,6 +11,28 @@ import {
 export const queenEntrance = '8,4'
 export const queenGate = '0,4'
 const accessKind = 'royal access chamber'
+
+/**
+ * Short-route heuristics from ex3ma1's knowledge audit (STRAT-BR-*, level C: community guides,
+ * not game rules) and the 0.5.0 rule that accessible restricted rooms always destabilise on
+ * leaving (PROG-4, official). Level C may only order candidates or warn, never add value.
+ */
+export const queenHeuristics = {
+  audit:
+    'https://github.com/ex3ma1/atziri-temple-assistant/blob/a111269/docs/knowledge-audit.md',
+  destabilise: 'https://www.pathofexile.com/forum/view-thread/3931686',
+} as const
+/** The Foyer and Atziri's Chamber sit on this column (STRAT-BR-1: the central road). */
+const centralColumn = Number(queenEntrance.split(',')[1])
+/** STRAT-BR-4: these strengthen monsters and should stay off the main road. */
+const offRoad = new Set([
+  'commander',
+  'garrison',
+  'legion barracks',
+  'transcendent barracks',
+])
+const accessRule =
+  '皇家通道室只在神廟区域等级达到 75、且棋盘上还没有它时才会由希波卡多的控制台给出（CARD-6）。'
 const neighbors = (id: string) =>
   adjacentOffsets.map((offset) => offsetCell(id, offset))
 
@@ -55,6 +77,19 @@ function distancesTo(board: Board, targets: string[]) {
     }
   }
   return distances
+}
+
+/** STRAT-BR-2/4 notes for the room cards in hand; the short route itself only places Paths. */
+function roomNotes(board: Board): string {
+  const kinds = board.cards.map(roomKind).filter((kind) => kind !== 'path')
+  if (!kinds.length) return ''
+  const strong = kinds.some((kind) => offRoad.has(kind))
+  return (
+    '手上的房间牌放在主路两侧、只接一条路，不要形成闭环（社区经验，C 级）。' +
+    (strong
+      ? '指揮官、衛兵类房间会强化怪物，不要放在主路上（社区经验，C 级）。'
+      : '')
+  )
 }
 
 export type QueenPlan = {
@@ -120,6 +155,7 @@ export function queenRoute(
   }
 
   type RouteStage = 'architect' | 'access' | 'atziri'
+  const notes: string[] = []
   let stage: RouteStage
   let goals: string[]
   if (progress.goal === 'architect') {
@@ -127,12 +163,16 @@ export function queenRoute(
     if (connected.has(architect.id)) {
       return status(
         access.length
-          ? '建築師之室已连通，棋盘也已有皇家通道室。准备挑战阿茲里时切换本轮目标。'
-          : '建築師之室已连通。击败建築師后，若希波卡多的控制台给了皇家通道室，在房间牌录入或按「控制台给了皇家通道室」。',
+          ? '建築師之室已连通，棋盘也已有皇家通道室。准备挑战阿茲里时切换本轮目标。已有皇家通道室时再击败建築師，会多一次 Boss 后的不穩定（社区说法，C 级，PROG-7）。'
+          : `建築師之室已连通。击败建築師后，若希波卡多的控制台给了皇家通道室，在房间牌录入或按「控制台给了皇家通道室」。${accessRule}`,
       )
     }
     stage = 'architect'
     goals = neighbors(architect.id)
+    if (access.length)
+      notes.push(
+        '已有皇家通道室时再击败建築師，会多一次 Boss 后的不穩定（社区说法，C 级，PROG-7）。',
+      )
   } else {
     if (!access.length)
       return status(
@@ -142,6 +182,9 @@ export function queenRoute(
     if (!reachableAccess) {
       stage = 'access'
       goals = access.flatMap(({ id }) => neighbors(id))
+      notes.push(
+        '皇家通道室接通后，离开神廟时它一定会不穩定（0.5.0 官方规则，PROG-4）。接通、完成它和挑战阿茲里放在同一轮。',
+      )
     } else if (!connected.has(queenGate)) {
       stage = 'atziri'
       goals = [queenGate]
@@ -189,6 +232,9 @@ export function queenRoute(
       `${checkLink}本轮没有路徑（Path）房间牌。先留出通往${target}的路。`,
     )
   const distances = distancesTo(board, goals)
+  const unlinkedAccess = new Set(
+    access.filter(({ id }) => !connected.has(id)).map(({ id }) => id),
+  )
   const front = connected.size
     ? [...connected].flatMap((anchor) =>
         neighbors(anchor).map((cell) => ({ cell, anchor })),
@@ -202,6 +248,26 @@ export function queenRoute(
         !placementIsAvailable(board, { cell, anchor, card: pathCard })
       )
         return []
+      // A Path links to every neighbour (CONN-1), so touching two linked cells closes a loop.
+      const loop =
+        neighbors(cell).filter((id) => connected.has(id) || id === anchor)
+          .length >= 2
+      const central = Number(cell.split(',')[1]) === centralColumn
+      // PROG-4: outside the Atziri run, do not link the Royal Access Chamber early.
+      const early =
+        stage === 'architect' &&
+        neighbors(cell).some((id) => unlinkedAccess.has(id))
+      const warnings = [
+        early
+          ? '会提前接通皇家通道室。0.5.0 起可通行的限制房间离开神廟时一定不穩定，留到打阿茲里那轮再接（PROG-4）。'
+          : '',
+        loop
+          ? '会形成闭环，主路两侧的房间就不再是单连接的缓冲房；社区攻略建议避免（C 级，STRAT-BR-2）。'
+          : '',
+        central
+          ? '在中轴上，与門廳、阿茲里的密室同一列（社区常见走法，C 级，STRAT-BR-1）。'
+          : '',
+      ].filter(Boolean)
       return [
         {
           cell,
@@ -212,17 +278,25 @@ export function queenRoute(
           ruleId: `queen-path-${stage}`,
           source: guide.source,
           timestamp: guide.chapters[stage],
-          score: -remaining,
-          reason: `朝${target}走，按空格估算这步之后还差 ${remaining} 格。放牌前核对游戏的高亮与开口。`,
+          // Distance to the goal leads. The heuristics only order equal-distance cells and
+          // push an early Royal Access link to the back.
+          score:
+            -remaining * 10 -
+            (loop ? 5 : 0) +
+            (central ? 1 : 0) -
+            (early ? 1000 : 0),
+          reason: `朝${target}走，按空格估算这步之后还差 ${remaining} 格。放牌前核对游戏的高亮与开口。${warnings.join('')}`,
         },
       ]
     })
     .sort((a, b) => b.score - a.score || a.cell.localeCompare(b.cell))
     .slice(0, 6)
   return status(
-    candidates.length
+    (candidates.length
       ? `${checkLink}下一步朝${target}补路。只沿已记录的连边计算，再用游戏高亮核对候选。`
-      : `${checkLink}没有通往${target}的可用空格。先核对断边、保留格或路径开口。`,
+      : `${checkLink}没有通往${target}的可用空格。先核对断边、保留格或路径开口。`) +
+      notes.join('') +
+      roomNotes(board),
     { candidates },
   )
 }

@@ -41,6 +41,10 @@ export function RoomEditor({
   const kind = roomKind(type)
   const entry = roomCatalog.find((candidate) => candidate.kind === kind)
   const exits = cardExits(type)
+  // An empty cell outside a guide placement: one click on a room (or a Path shape) records it.
+  const quickAdd = !room && !placement
+  const add = (value: string, at: number) =>
+    selected && onRecord({ id: selected, type: value, tier: at, locked: false })
   const valid =
     selected &&
     type.trim() &&
@@ -66,6 +70,10 @@ export function RoomEditor({
             title={candidate.type[0]}
             aria-pressed={candidate.kind === kind}
             onClick={() => {
+              if (quickAdd && candidate.kind !== 'path') {
+                add(candidate.type[0], candidate.tiers[0].tier)
+                return
+              }
               setType(
                 candidate.kind === 'path'
                   ? pathCard(exits ?? pathShapes[0])
@@ -90,14 +98,21 @@ export function RoomEditor({
               key={shape.join('')}
               aria-label={`开口 ${shape.join('')}`}
               aria-pressed={exits?.join('') === shape.join('')}
-              onClick={() => setType(pathCard(shape))}
+              onClick={() =>
+                quickAdd ? add(pathCard(shape), 1) : setType(pathCard(shape))
+              }
             >
               <PathIcon exits={shape} size={34} />
             </button>
           ))}
         </div>
       )}
-      {kind !== 'path' && (
+      {quickAdd && (
+        <p className="hint">
+          点房间图标直接添加；路徑先点路徑图标，再点开口形状。按该房间的最低階记录，之后可在这里改階級。
+        </p>
+      )}
+      {kind !== 'path' && !quickAdd && (
         <label>
           階級{' '}
           <select
@@ -116,6 +131,7 @@ export function RoomEditor({
         </label>
       )}
       <button
+        hidden={quickAdd}
         disabled={!valid}
         onClick={() =>
           valid &&
@@ -134,28 +150,39 @@ export function RoomEditor({
           : '记录房间'}
       </button>
       {placement && <button onClick={onCancelPlacement}>改为手动记录</button>}
-      <button disabled={!room} onClick={() => onRemove('manual')}>
-        手动删除
-      </button>
-      <button
-        disabled={!room || !canCollapse}
-        onClick={() => onRemove('collapse')}
-      >
-        记录房间不穩定
-      </button>
-      <button
-        disabled={!room || !canCollapse || roomKind(room.type) === 'path'}
-        onClick={() => onRemove('collapse', true)}
-        title="0.5.0 起：不穩定的房间如果还连着别的房间，会变成路徑而不是消失"
-      >
-        不穩定后变成路徑
-      </button>
-      <button disabled={!room} onClick={onToggleLock}>
-        标记瓦爾羅特聖徽保护
-      </button>
-      <button disabled={!room} onClick={onToggleLink}>
-        {linking ? '取消编辑连接' : '编辑连接'}
-      </button>
+      {room && (
+        <>
+          <div className="actions">
+            <button onClick={onToggleLink} aria-pressed={linking}>
+              {linking ? '取消编辑连接' : '编辑连接'}
+            </button>
+            <button onClick={onToggleLock} aria-pressed={room.locked}>
+              瓦爾羅特聖徽保护
+            </button>
+            <button className="danger" onClick={() => onRemove('manual')}>
+              手动删除
+            </button>
+          </div>
+          <p className="actions-label">开启神廟后记录不穩定</p>
+          <div className="actions">
+            <button
+              className="danger"
+              disabled={!canCollapse}
+              onClick={() => onRemove('collapse')}
+            >
+              不穩定后消失
+            </button>
+            <button
+              className="danger"
+              disabled={!canCollapse || roomKind(room.type) === 'path'}
+              onClick={() => onRemove('collapse', true)}
+              title="0.5.0 起：不穩定的房间如果还连着别的房间，会变成路徑而不是消失"
+            >
+              不穩定后变成路徑
+            </button>
+          </div>
+        </>
+      )}
       {linking && <p role="status">请选择相邻房间以添加或移除连接。</p>}
     </>
   )
