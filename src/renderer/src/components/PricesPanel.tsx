@@ -23,6 +23,15 @@ function percent(value?: number) {
   return `${rounded > 0 ? '+' : ''}${rounded}%`
 }
 
+/** 1d = Xc = Ye with the rates fetched alongside the prices. */
+function rateLine(rates: Record<string, number>) {
+  const parts = [
+    rates.chaos && `${rates.chaos.toFixed(1)}c`,
+    rates.exalted && `${rates.exalted.toFixed(1)}e`,
+  ].filter(Boolean)
+  return parts.length ? `1d = ${parts.join(' = ')}` : ''
+}
+
 function localTime(value?: string) {
   return value ? new Date(value).toLocaleString() : '未记录'
 }
@@ -114,6 +123,9 @@ export function PricesPanel() {
         更新于 {localTime(latest?.fetchedAt)}
         {latest && ` · 数据来自 ${latest.source}`}
       </p>
+      {latest && rateLine(latest.rates) && (
+        <p>当前汇率 {rateLine(latest.rates)}（每次更新价格时一起更新）</p>
+      )}
       {state.lastError && (
         <p className="warn" role="status">
           {state.lastError}
