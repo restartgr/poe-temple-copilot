@@ -71,7 +71,18 @@ const board = snapshot
         z.number().int().min(0).max(99),
       )
       .optional(),
-    snakeStage: z.enum(['outer', 'inner', 'maintenance']).optional(),
+    snakeStage: z
+      .preprocess(
+        // Saves before the deck-based snake used outer / inner / maintenance.
+        (value) =>
+          value === 'outer' || value === 'inner'
+            ? 'chains'
+            : value === 'maintenance'
+              ? 'expand'
+              : value,
+        z.enum(['architect', 'chains', 'fodder', 'expand']),
+      )
+      .optional(),
     queen: z
       .object({
         goal: z.enum(['architect', 'atziri']),
@@ -166,6 +177,7 @@ const round = z
                 'extend',
                 'outer',
                 'repair',
+                'fodder',
                 'architect',
                 'access',
                 'atziri',
@@ -334,8 +346,13 @@ const strategy = z
         sourceVersion: version,
         source: text,
         timestamp: text,
-        outer: snakeRule.extend({ card: text, anchors: z.array(text).min(1) }),
-        repair: snakeRule,
+        chains: z.array(z.array(text).min(2)).min(1),
+        fodder: snakeRule
+          .extend({
+            min: z.number().int().min(1),
+            max: z.number().int().min(1),
+          })
+          .refine(({ min, max }) => min <= max, '消耗房下限不能大于上限'),
       })
       .optional(),
     hydra: z

@@ -7,7 +7,7 @@ import type {
   RecordedPlacement,
   SnakeStage,
 } from '../../../shared/model'
-import { isGuideVideoUrl } from '../../../shared/links'
+import { isGuideSourceUrl, isGuideVideoUrl } from '../../../shared/links'
 import { isSupportedVersion, normalizeVersion } from '../../../shared/version'
 
 function label({ card, cell, anchor }: RecordedPlacement) {
@@ -25,6 +25,7 @@ export function AdvicePanel({
   gameVersion,
   hasPuhuarte,
   snakeStage,
+  snakeWarnings = [],
   onSnakeStage,
 }: {
   recommendations: Recommendation[]
@@ -37,6 +38,7 @@ export function AdvicePanel({
   gameVersion: string
   hasPuhuarte: boolean
   snakeStage?: SnakeStage
+  snakeWarnings?: string[]
   onSnakeStage?: (stage: SnakeStage) => void
 }) {
   return (
@@ -113,17 +115,18 @@ export function AdvicePanel({
         )}
         {guide && (
           <>
-            <h2>{onSnakeStage ? '高增益蛇链' : 'Hydra'} 攻略候选（未实测）</h2>
+            <h2>{onSnakeStage ? '蛇链' : 'Hydra'} 攻略候选（未实测）</h2>
             <p>
               基于 {guide.sourceVersion}，0.5 起通用
               {'chain' in guide &&
                 ` · ${guide.chain.map(displayName).join(' → ')}`}
             </p>
             <p>
-              录像 {guide.timestamp} ·{' '}
-              {isGuideVideoUrl(guide.source) ? (
+              {isGuideVideoUrl(guide.source) ? '录像' : '页码'}{' '}
+              {guide.timestamp} ·{' '}
+              {isGuideSourceUrl(guide.source) ? (
                 <a href={guide.source} target="_blank" rel="noreferrer">
-                  攻略视频
+                  {isGuideVideoUrl(guide.source) ? '攻略视频' : '攻略幻灯片'}
                 </a>
               ) : (
                 guide.source
@@ -142,22 +145,41 @@ export function AdvicePanel({
                     <option value="" disabled>
                       选择当前阶段
                     </option>
-                    <option value="outer">外链</option>
-                    <option value="inner">内链和合链</option>
-                    <option value="maintenance">维护与修复</option>
+                    <option value="architect">1. 洗建築師位置</option>
+                    <option value="chains">2. 分开铺两条链</option>
+                    <option value="fodder">3. 挂消耗房，然后合链</option>
+                    <option value="expand">4. 扩建与补消耗房</option>
                   </select>
                 </label>
-                {snakeStage === 'outer' && (
+                {snakeStage === 'architect' && (
                   <p>
-                    在棋盘上选已有连接的外链末端。先预留内圈与合链位置，再考虑连接建築師之室。
+                    不要留恋任何房间。用路徑隔开左侧和下方，铺最短路去打建築師，直到建築師刷在右上角（离阿茲里隔一格）就停手不打，把建築師之室标在棋盘上。
                   </p>
                 )}
-                {snakeStage === 'inner' && (
-                  <p>按录像保留与外链的汇合位。当前没有可靠的内链摆放表。</p>
+                {snakeStage === 'chains' && (
+                  <p>
+                    外圈贴墙绕工业链（魔像工坊 ↔ 鑄造師 ↔
+                    軍械庫），右侧与中下方折返铺军事链和魔法链。不同链的房间挨着也不相连，可以肩并肩贴墙，但不要用路徑把它们接上。哪组牌先齐就先铺哪组，本轮计划按这三条链的房间加权。
+                  </p>
                 )}
-                {snakeStage === 'maintenance' && (
-                  <p>优先检查上一轮已记录不穩定的单连接末端。</p>
+                {snakeStage === 'fodder' && (
+                  <p>
+                    从門廳拉一条独立的直路徑，选中这条路徑上的一格，按下面的候选在两侧挂
+                    1
+                    階单格消耗房。挂满并确认没有闭环后，下一轮再放合链的那张牌。
+                  </p>
                 )}
+                {snakeStage === 'expand' && (
+                  <p>
+                    往预留的转角空地延伸主链。选中消耗区的路徑，把被删掉的消耗房补回去。放错的房间可以用獻祭之室拆掉（不要拆连着两段的那格），或者把放错的腐化之室、鍊金實驗室、奇術師升到
+                    3 階后进场领奖励，让它变成路徑，等下一轮被删。
+                  </p>
+                )}
+                {snakeWarnings.map((warning) => (
+                  <p className="warn" key={warning}>
+                    {warning}
+                  </p>
+                ))}
               </>
             )}
             {canPlace &&

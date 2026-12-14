@@ -1,24 +1,30 @@
 {
   "id": "monster-snake",
-  "version": "0.0.2-candidate",
+  "version": "0.1.0-candidate",
   "candidateVersions": ["0.5.5", "1.0"],
   "snake": {
-    "sourceVersion": "0.5.5",
-    "source": "https://www.youtube.com/watch?v=wUJ-IWQ2HsE",
-    "timestamp": "13:56",
-    "outer": {
-      "id": "snake-outer-commander",
-      "timestamp": "13:56",
+    "sourceVersion": "1.0",
+    "source": "https://docs.google.com/presentation/d/18E9WLDAsgyypxqm9TonM17J9sgCs4w2keYx1kD7epnk/present",
+    "timestamp": "P.04–P.08",
+    "chains": [
+      ["Golem Works", "Smithy", "Armoury"],
+      ["Armoury", "Garrison", "Legion Barracks", "Commander", "Spymaster"],
+      [
+        "Armoury",
+        "Alchemy Lab",
+        "Thaumaturge",
+        "Corruption Chamber",
+        "Sacrificial Chamber",
+        "Generator"
+      ]
+    ],
+    "fodder": {
+      "id": "snake-fodder-leaf",
+      "timestamp": "P.07–P.08",
       "priority": 20,
-      "card": "Commander",
-      "anchors": ["Garrison", "Transcendent Barracks"],
-      "explanation": "在你选定的外链末端检查指揮官候选。保留内圈与建築師之室周围的接合位置。"
-    },
-    "repair": {
-      "id": "snake-restore-confirmed-leaf",
-      "timestamp": "29:55",
-      "priority": 30,
-      "explanation": "根据你亲自记录的上一轮房间不穩定，检查能否用相同房间牌补回原来的单连接末端。"
+      "min": 6,
+      "max": 8,
+      "explanation": "消耗房：在門廳拉出的独立直路徑两侧放 1 階单格死胡同，只连这条路徑，不升階、不串成长条。合链前挂满 6~8 间。"
     }
   },
   "rules": []

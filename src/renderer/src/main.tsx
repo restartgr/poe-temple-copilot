@@ -9,7 +9,7 @@ import {
 import { createRoot } from 'react-dom/client'
 import { advise } from '../../advisor'
 import { hydra } from '../../advisor/hydra'
-import { snake } from '../../advisor/snake'
+import { snake, snakePlan, snakeWarnings } from '../../advisor/snake'
 import { queenEntrance, queenGate, queenRoute } from '../../advisor/queen'
 import { placementLabel } from '../../advisor/placements'
 import { planHand, quipolatlTarget } from '../../advisor/engine'
@@ -128,29 +128,30 @@ function App({
       ? queenRoute(board, pack, { canPlace, accessCells })
       : undefined
   const recommendations = advise(board, packs, canPlace)
-  const candidates =
-    canPlace && pack?.snake
-      ? snake(
-          board,
-          pack,
-          selectedPlacement?.anchor ?? selected,
-          session.history
-            .filter(
-              (round) =>
-                round.afterCollapse && round.before.strategy === board.strategy,
-            )
-            .at(-1),
-        )
-      : hydra(board, packs, canPlace)
   // Rule-engine plan for the whole hand, for the farming strategies only.
   const planReady =
     canPlace &&
     !!(pack?.hydra || pack?.snake) &&
     isSupportedVersion(board.version)
   const handPlan = useMemo(
-    () => (planReady ? planHand(board, pack) : undefined),
+    () =>
+      planReady
+        ? pack?.snake
+          ? snakePlan(board, pack)
+          : planHand(board, pack)
+        : undefined,
     [planReady, board, pack],
   )
+  const candidates =
+    canPlace && pack?.snake
+      ? snake(
+          board,
+          pack,
+          selectedPlacement?.anchor ?? selected,
+          handPlan?.kept,
+        )
+      : hydra(board, packs, canPlace)
+  const snakeNotes = canPlace && pack?.snake ? snakeWarnings(board, pack) : []
   const guide = pack?.hydra ?? pack?.snake
   const activePlacements = [
     ...recommendations.flatMap(({ placement }) =>
@@ -711,6 +712,7 @@ function App({
                     guide={guide}
                     hasPuhuarte={hasMedallion(board, "Puhuarte's Medallion")}
                     snakeStage={pack?.snake ? board.snakeStage : undefined}
+                    snakeWarnings={snakeNotes}
                     onSnakeStage={
                       pack?.snake
                         ? (value) => {

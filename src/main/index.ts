@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, net, shell } from 'electron'
 import { dirname, join } from 'node:path'
-import { isGuideVideoUrl } from '../shared/links'
+import { isGuideSourceUrl } from '../shared/links'
 import { ninjaSource } from './ninja'
 import { createPriceService } from './prices'
 import { createSessionStore, loadPlaybooks } from './storage'
@@ -116,7 +116,7 @@ if (!app.requestSingleInstanceLock()) {
       window = undefined
     })
     win.webContents.setWindowOpenHandler(({ url }) => {
-      if (isGuideVideoUrl(url))
+      if (isGuideSourceUrl(url))
         void shell.openExternal(new URL(url).href).catch(console.error)
       return { action: 'deny' }
     })

@@ -15,7 +15,7 @@ export type Board = {
   /** Medallion counts keyed by PoE2DB English name, e.g. "Puhuarte's Medallion". */
   medallions?: Record<string, number>
 }
-export type SnakeStage = 'outer' | 'inner' | 'maintenance'
+export type SnakeStage = 'architect' | 'chains' | 'fodder' | 'expand'
 export type QueenProgress = {
   goal: 'architect' | 'atziri'
   foyerLinked?: boolean
@@ -40,7 +40,14 @@ export type RecordedPlacement = Placement & {
   timestamp: string
   ruleId?: string
   stage?:
-    'extend' | 'outer' | 'repair' | 'architect' | 'access' | 'atziri' | 'plan'
+    | 'extend'
+    | 'outer'
+    | 'repair'
+    | 'fodder'
+    | 'architect'
+    | 'access'
+    | 'atziri'
+    | 'plan'
 }
 export const schemaVersion = 4
 /** Board changes made by one recorded step. Rooms are compared by cell. */
@@ -139,9 +146,12 @@ export type Playbook = {
   snake?: {
     sourceVersion: string
     source: string
+    /** Where in the source, e.g. slide numbers "P.05–P.08". */
     timestamp: string
-    outer: SnakeCandidateRule & { card: string; anchors: string[] }
-    repair: SnakeCandidateRule
+    /** Room kinds of each chain the guide builds; the round plan weights them. */
+    chains: string[][]
+    /** Tier-1 dead-end rooms on both sides of a Path, kept to absorb destabilisation. */
+    fodder: SnakeCandidateRule & { min: number; max: number }
   }
   queen?: {
     sourceVersion: string
