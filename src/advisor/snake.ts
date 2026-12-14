@@ -1,28 +1,43 @@
-import type { Board, Playbook } from '../shared/model'
+import type { Board, Playbook, Room, SnakeLayout } from '../shared/model'
 import {
   adjacent,
+  cardExits,
   displayName,
   roomKind,
-  uniqueCardTypes,
   withoutCard,
 } from '../shared/rooms'
 import { isSupportedVersion } from '../shared/version'
-import { foyerHops, planHand, powerCaps, tierAt, type HandPlan } from './engine'
 import {
-  adjacentOffsets,
-  hasSingleNeighbor,
-  offsetCell,
-  placementIsAvailable,
-  type Candidate,
-} from './placements'
+  interacts,
+  planHand,
+  powerCaps,
+  tierAt,
+  type HandPlan,
+  type Move,
+} from './engine'
+import { adjacentOffsets, foyerCell, offsetCell } from './placements'
 
 /**
- * Snake from the 1.0 slide deck (see strategies/research/deck-snake-1.0.md). Only its explicit,
- * checkable advice is used: fodder leaves, the four reward-to-Path rooms and the Spymaster
- * blacklist. Collapse counts and the Architect's target cell are left to the player.
+ * Snake from the 1.0 slide deck (see strategies/research/deck-snake-1.0.md): the author's
+ * finished board is the target, and a hand is only ever placed onto it. Every rule here comes
+ * from the deck or the author's screenshot; anything the deck does not cover gets no advice.
  */
 
 const notRooms = new Set(['path', 'entrance', 'architect', "atziri's chamber"])
+
+/** Rooms the game itself puts on the board (vaults from the console, fixed rooms). */
+const gamePlaced = new Set([
+  'entrance',
+  "atziri's chamber",
+  'treasure vault',
+  'currency vault',
+  'lineage gems vault',
+  'augments vault',
+  'tablets vault',
+  'uniques vault',
+  'royal access chamber',
+  'extraction chamber',
+])
 
 /** Deck P.07: these become a Path once their tier 3 reward is taken. */
 export const rewardToPath = [
@@ -44,6 +59,10 @@ const notFodder = new Set([
   'spymaster',
   ...powerCaps.keys(),
 ])
+
+/** A Legion Barracks is a Garrison the Spymaster turned: its cell takes a Garrison card. */
+const cardFor = (kind: string) =>
+  kind === 'legion barracks' ? 'garrison' : kind
 
 const tierOf = (board: Board, id: string, recorded: number) =>
   tierAt(board, id) ?? recorded
@@ -71,65 +90,403 @@ export function blockedSnakeCards(board: Board): string[] {
     : []
 }
 
-/** The round plan without the blacklisted cards; those are listed as not to place. */
+const pairKey = (a: string, b: string) => [a, b].sort().join('|')
+const neighbours = (id: string) =>
+  adjacentOffsets.map((offset) => offsetCell(id, offset))
+
+/** Whether two room kinds side by side link: Paths and the Architect link to anything. */
+function links(a: string, b: string): boolean {
+  if (a === 'path' || b === 'path') return true
+  if (a === 'architect' || b === 'architect') return true
+  return interacts(a, b)
+}
+
+type Cells = Map<string, string>
+
+function cellsOf(board: Board, layout: SnakeLayout): Cells {
+  const cells: Cells = new Map()
+  for (const room of board.rooms) {
+    let kind = roomKind(room.type)
+    // A Garrison on a Legion Barracks cell counts as the Legion Barracks it turns into.
+    if (
+      kind === 'garrison' &&
+      roomKind(layout.rooms[room.id] ?? '') === 'legion barracks'
+    )
+      kind = 'legion barracks'
+    cells.set(room.id, kind)
+  }
+  return cells
+}
+
+/** Cells linked to the start, following the link rules between occupied neighbours. */
+function linkedFrom(cells: Cells, start: string): Set<string> {
+  if (!cells.has(start)) return new Set()
+  const seen = new Set([start])
+  const queue = [start]
+  while (queue.length) {
+    const id = queue.shift()!
+    for (const next of neighbours(id)) {
+      const kind = cells.get(next)
+      if (!kind || seen.has(next) || !links(cells.get(id)!, kind)) continue
+      seen.add(next)
+      queue.push(next)
+    }
+  }
+  return seen
+}
+
+export type SnakeReport = {
+  /** Progress and what the guide waits for. */
+  status: string[]
+  /** Things on the board that break the target or risk a closed loop. */
+  problems: string[]
+}
+
+export type SnakeTemplatePlan = HandPlan & SnakeReport
+
+function targetKind(layout: SnakeLayout, id: string): string | undefined {
+  const type = layout.rooms[id]
+  return type === undefined ? undefined : roomKind(type)
+}
+
+/** Required fodder before the merge: the deck asks 6-8, the author's board has fewer slots. */
+function fodderNeeded(pack: Playbook, layout: SnakeLayout): number {
+  return Math.min(pack.snake!.fodder.min, layout.fodder.length)
+}
+
+function report(
+  board: Board,
+  pack: Playbook,
+  layout: SnakeLayout,
+): SnakeReport {
+  const cells = cellsOf(board, layout)
+  const status: string[] = []
+  const problems: string[] = []
+  const targetLinks = new Set(layout.links.map(([a, b]) => pairKey(a, b)))
+  const spine = new Set(layout.spine)
+  const fodderCells = new Set(layout.fodder)
+
+  const architect = board.rooms.find(
+    ({ type }) => roomKind(type) === 'architect',
+  )
+  if (!architect)
+    status.push(
+      `第 1 步：在棋盘上标出建築師之室。作者的布局要求建築師在 ${layout.architect}，不在就继续用最短路徑去打建築師重置位置。`,
+    )
+  else if (architect.id !== layout.architect)
+    status.push(
+      `第 1 步：建築師在 ${architect.id}，作者的布局要求在 ${layout.architect}。继续用最短路徑去打建築師，直到它刷在 ${layout.architect} 再停手。这之前不推荐摆链。`,
+    )
+
+  const targets = Object.keys(layout.rooms)
+  const done = targets.filter(
+    (id) => cells.get(id) === targetKind(layout, id),
+  ).length
+  const fromFoyer = linkedFrom(cells, foyerCell(board.size))
+  const fromArchitect = linkedFrom(cells, layout.architect)
+  const merged = fromFoyer.has(layout.architect)
+  const fodder = layout.fodder.filter(
+    (id) => cells.has(id) && cells.get(id) !== 'path',
+  ).length
+  status.push(
+    `目标格完成 ${done}/${targets.length}；${merged ? '两段链已经接上' : `門廳一侧 ${targets.filter((id) => fromFoyer.has(id)).length} 格，建築師一侧 ${targets.filter((id) => fromArchitect.has(id)).length} 格，尚未合链`}；消耗房 ${fodder}/${layout.fodder.length}。`,
+  )
+  for (const [id, kind] of cells) {
+    const want = targetKind(layout, id)
+    if (want !== undefined) {
+      if (kind !== want)
+        problems.push(
+          kind === 'path'
+            ? `${id} 应为${displayName(layout.rooms[id])}，现在是路徑：它会连上所有相邻房间。`
+            : `${id} 应为${displayName(layout.rooms[id])}，现在是${displayName(kind)}。`,
+        )
+      continue
+    }
+    if (id === layout.architect && kind === 'architect') continue
+    if (spine.has(id) && kind === 'path') continue
+    if (fodderCells.has(id)) continue
+    if (gamePlaced.has(kind)) continue
+    problems.push(`${id} 的${displayName(kind)}不在作者的布局里。`)
+  }
+
+  const seen = new Set<string>()
+  let edges = 0
+  for (const [id, kind] of cells)
+    for (const next of neighbours(id)) {
+      const other = cells.get(next)
+      const key = pairKey(id, next)
+      if (!other || seen.has(key) || !links(kind, other)) continue
+      if (gamePlaced.has(kind) || gamePlaced.has(other)) continue
+      seen.add(key)
+      edges++
+      const fodderToSpine =
+        (fodderCells.has(id) && spine.has(next)) ||
+        (fodderCells.has(next) && spine.has(id))
+      if (!targetLinks.has(key) && !fodderToSpine)
+        problems.push(`${id} 和 ${next} 连上了，作者的布局里这里是墙。`)
+    }
+  // A forest has edges = cells - components; any more means a closed loop.
+  const visited = new Set<string>()
+  let components = 0
+  for (const id of cells.keys()) {
+    if (visited.has(id)) continue
+    components++
+    for (const cell of linkedFrom(cells, id)) visited.add(cell)
+  }
+  if (edges > cells.size - components)
+    problems.push(
+      '盘面上已经有闭环（地雷一、四）。先拆掉多出来的连接，再继续摆。',
+    )
+  if (problems.length)
+    problems.push(
+      '补救（P.07）：用全图唯一的獻祭之室拆掉放错的房间，不要拆连着两段的那格；或把放错的腐化之室、鍊金實驗室、奇術師升到 3 階后进场领奖励，让它变成路徑，等下一轮被删。',
+    )
+  return { status, problems }
+}
+
+/** A Path card whose exits keep the spine straight: one back toward the Foyer, one onward. */
+function spineCard(cards: string[], hasNext: boolean): string | undefined {
+  const paths = cards.filter((card) => roomKind(card) === 'path')
+  const fits = (card: string, exit: '↙' | '↗') =>
+    !cardExits(card) || cardExits(card)!.includes(exit)
+  return (
+    paths.find((card) => fits(card, '↙') && (!hasNext || fits(card, '↗'))) ??
+    paths.find((card) => fits(card, '↙'))
+  )
+}
+
+/**
+ * The round's plan, built only toward the author's finished board:
+ * Paths only for the spine; rooms only on their target cell, linked to an already linked target
+ * neighbour and to nothing the target walls off; the move that joins the Foyer side to the
+ * Architect side waits until the fodder slots are full (P.07 rule three); leftover cards hang as
+ * fodder once the merge is near or done.
+ */
+export function snakeTemplatePlan(
+  board: Board,
+  pack: Playbook | undefined,
+): SnakeTemplatePlan | undefined {
+  const layout = pack?.snake?.layout
+  if (!pack || !layout || !isSupportedVersion(board.version)) return undefined
+  const { status, problems } = report(board, pack, layout)
+  const architect = board.rooms.find(
+    ({ type }) => roomKind(type) === 'architect',
+  )
+  const blocked = blockedSnakeCards(board)
+  let cards = blocked.reduce(withoutCard, board.cards)
+  if (architect?.id !== layout.architect)
+    return {
+      steps: [],
+      kept: board.cards,
+      gain: 0,
+      status,
+      problems,
+    }
+
+  const targetLinks = new Set(layout.links.map(([a, b]) => pairKey(a, b)))
+  const spine = layout.spine
+  const fodderCells = new Set(layout.fodder)
+  const needed = fodderNeeded(pack, layout)
+  const foyer = foyerCell(board.size)
+  let rooms: Room[] = [...board.rooms]
+  const steps: Move[] = []
+  let waitingMerge: string | undefined
+  let waitingCard: string | undefined
+
+  const step = (
+    card: string,
+    cell: string,
+    anchor: string,
+    reason: string,
+    ruleId: string,
+  ) => {
+    const after: Board = {
+      ...board,
+      rooms: [...rooms, { id: cell, type: card, tier: 1, locked: false }],
+    }
+    steps.push({
+      card,
+      cell,
+      anchor,
+      reason,
+      ruleId,
+      score: 0,
+      gain: 0,
+      changes: [],
+      possible: [],
+      tier: tierAt(after, cell) ?? 1,
+      evidence: 'candidate',
+      source: pack.snake!.source,
+      timestamp: pack.snake!.timestamp,
+      stage: 'plan',
+    })
+    rooms = after.rooms
+    cards = withoutCard(cards, card)
+  }
+
+  for (;;) {
+    const cells = cellsOf({ ...board, rooms }, layout)
+    const fromFoyer = linkedFrom(cells, foyer)
+    const fromArchitect = linkedFrom(cells, layout.architect)
+    const merged = fromFoyer.has(layout.architect)
+    const fodder = layout.fodder.filter(
+      (id) => cells.has(id) && cells.get(id) !== 'path',
+    ).length
+    // A new room links to these neighbours; every link must be one the target has.
+    const clean = (cell: string, kind: string) =>
+      neighbours(cell).every((next) => {
+        const other = cells.get(next)
+        return (
+          !other ||
+          gamePlaced.has(other) ||
+          !links(kind, other) ||
+          targetLinks.has(pairKey(cell, next)) ||
+          (fodderCells.has(cell) && spine.includes(next)) ||
+          (spine.includes(cell) && fodderCells.has(next))
+        )
+      })
+
+    // 1. The spine first: a straight Path up from the Foyer (P.07, P.08 step 1).
+    const index = spine.findIndex((id) => !cells.has(id))
+    if (index >= 0) {
+      const cell = spine[index]
+      const anchor = index === 0 ? 'foyer' : spine[index - 1]
+      const card = spineCard(cards, index < spine.length - 1)
+      // A Path links every neighbour: it must not join the Architect side before the fodder.
+      const joins =
+        !merged &&
+        neighbours(cell).some((next) => fromArchitect.has(next)) &&
+        (index === 0 || neighbours(cell).some((next) => fromFoyer.has(next)))
+      if (joins && fodder < needed)
+        waitingMerge = `路徑 → ${cell} 会把两段链接上，但消耗房只有 ${fodder}/${needed}。地雷三：先挂满消耗房再合链。`
+      else if (
+        card &&
+        (index === 0 ? cell === foyer : cells.get(anchor) === 'path') &&
+        clean(cell, 'path')
+      ) {
+        step(
+          card,
+          cell,
+          anchor,
+          index === 0
+            ? '門廳第一格路徑：链从这里起步，以后也是消耗区的主干'
+            : '消耗区主干：从門廳拉出的独立直路徑（P.07）',
+          'snake-layout-spine',
+        )
+        continue
+      }
+    }
+
+    // 2. Rooms on their target cells, the longest-standing chain first.
+    let best:
+      | {
+          card: string
+          cell: string
+          anchor: string
+          merge: boolean
+          score: number
+        }
+      | undefined
+    for (const [cell, type] of Object.entries(layout.rooms)) {
+      if (cells.has(cell)) continue
+      const kind = roomKind(type)
+      const card = cards.find((value) => roomKind(value) === cardFor(kind))
+      if (!card || !clean(cell, kind)) continue
+      const anchors = neighbours(cell).filter(
+        (next) =>
+          cells.has(next) &&
+          targetLinks.has(pairKey(cell, next)) &&
+          (fromFoyer.has(next) || fromArchitect.has(next)),
+      )
+      if (!anchors.length) continue
+      const merge =
+        !merged &&
+        anchors.some((id) => fromFoyer.has(id)) &&
+        anchors.some((id) => fromArchitect.has(id))
+      const score =
+        anchors.length + (anchors.some((id) => fromFoyer.has(id)) ? 0.5 : 0)
+      if (merge && fodder < needed) {
+        waitingCard = card
+        waitingMerge = `${displayName(card)} → ${cell} 会把两段链接上，但消耗房只有 ${fodder}/${needed}。地雷三：先挂满消耗房，确认没有闭环，下一轮再放这张。`
+        continue
+      }
+      if (!best || score > best.score)
+        best = { card, cell, anchor: anchors[0], merge, score }
+    }
+    if (best) {
+      const kind = targetKind(layout, best.cell)!
+      step(
+        best.card,
+        best.cell,
+        best.anchor,
+        best.merge
+          ? `合链：门廳一侧与建築師一侧在这里接上（P.08 第 3 步），按作者布局放${displayName(layout.rooms[best.cell])}`
+          : `按作者布局放${displayName(layout.rooms[best.cell])}${kind === 'legion barracks' ? '（放衛兵，旁边的情報師会把它转成軍團營房）' : ''}，接 ${best.anchor}`,
+        'snake-layout-room',
+      )
+      continue
+    }
+
+    // 3. Fodder once the merge waits for it or is done (P.07: not earlier, it slows the chains).
+    if (merged || waitingMerge) {
+      const open = layout.fodder.find(
+        (cell) =>
+          !cells.has(cell) &&
+          neighbours(cell).some(
+            (next) => spine.includes(next) && cells.get(next) === 'path',
+          ),
+      )
+      const usefulLater = new Set(
+        Object.entries(layout.rooms)
+          .filter(([cell]) => !cells.has(cell))
+          .map(([, type]) => cardFor(roomKind(type))),
+      )
+      // The card that waits to merge stays in hand for next round.
+      const spare = waitingCard ? withoutCard(cards, waitingCard) : cards
+      const choices = spare
+        .filter((card) => !notFodder.has(roomKind(card)))
+        .sort(
+          (a, b) =>
+            Number(usefulLater.has(roomKind(a))) -
+            Number(usefulLater.has(roomKind(b))),
+        )
+      const card = open && choices.find((value) => clean(open, roomKind(value)))
+      if (open && card) {
+        const anchor = neighbours(open).find((next) => spine.includes(next))!
+        step(
+          card,
+          open,
+          anchor,
+          '消耗房：1 階单格死胡同，只连主干路徑，替主链挡塌陷（P.07 地雷三、四）',
+          'snake-layout-fodder',
+        )
+        continue
+      }
+    }
+    break
+  }
+
+  if (waitingMerge) status.push(waitingMerge)
+  if (blocked.length)
+    status.push('已有 3 階情報師：情報師牌不放（P.07 地雷二）。')
+  return {
+    steps,
+    kept: [...cards, ...blocked],
+    gain: steps.length,
+    status,
+    problems,
+  }
+}
+
+/** The round plan: the author's layout when the pack has one, otherwise the rule engine. */
 export function snakePlan(board: Board, pack: Playbook | undefined): HandPlan {
+  const template = snakeTemplatePlan(board, pack)
+  if (template) return template
   const blocked = blockedSnakeCards(board)
   if (!blocked.length) return planHand(board, pack)
   const cards = blocked.reduce(withoutCard, board.cards)
   const plan = planHand({ ...board, cards }, pack)
   return { ...plan, kept: [...plan.kept, ...blocked] }
-}
-
-/**
- * Fodder leaves beside the selected Path: an empty cell whose only neighbour is that Path,
- * filled with a card that stays tier 1 there. Cards the round plan leaves unused come first.
- */
-export function snake(
-  board: Board,
-  pack: Playbook | undefined,
-  tip: string,
-  spare: string[] = [],
-): Candidate[] {
-  const guide = pack?.snake
-  if (
-    !guide ||
-    !isSupportedVersion(board.version) ||
-    (board.snakeStage !== 'fodder' && board.snakeStage !== 'expand')
-  )
-    return []
-  const tipRoom = board.rooms.find(({ id }) => id === tip)
-  if (!tipRoom || roomKind(tipRoom.type) !== 'path') return []
-  if (!foyerHops(board).has(tip)) return []
-  const valid = fodderLeaves(board).filter(({ tier }) => tier === 1)
-  if (valid.length >= guide.fodder.max) return []
-
-  const blocked = new Set(blockedSnakeCards(board).map(roomKind))
-  const spareKinds = new Set(spare.map(roomKind))
-  const result: Candidate[] = []
-  for (const card of uniqueCardTypes(board.cards)) {
-    const kind = roomKind(card)
-    if (notFodder.has(kind) || blocked.has(kind)) continue
-    for (const offset of adjacentOffsets) {
-      const candidate: Candidate = {
-        anchor: tip,
-        cell: offsetCell(tip, offset),
-        card,
-        source: guide.source,
-        timestamp: guide.fodder.timestamp,
-        evidence: 'candidate',
-        stage: 'fodder',
-        ruleId: guide.fodder.id,
-        reason: guide.fodder.explanation,
-        score: guide.fodder.priority + (spareKinds.has(kind) ? 5 : 0),
-      }
-      if (
-        placementIsAvailable(board, candidate) &&
-        hasSingleNeighbor(board, candidate)
-      )
-        result.push(candidate)
-    }
-  }
-  return result.sort((a, b) => b.score - a.score).slice(0, 8)
 }
 
 /** The deck's pitfalls that the recorded board shows. */
@@ -156,16 +513,10 @@ export function snakeWarnings(
       '已有 3 階情報師：本轮的情報師牌不要放，连消耗区也不要放。新放的情報師可能刺杀別的房间，吃掉消耗房或炸掉 3 階情報師。',
     )
 
-  const leaves = fodderLeaves(board)
-  const upgraded = leaves.filter(({ tier }) => tier > 1)
+  const upgraded = fodderLeaves(board).filter(({ tier }) => tier > 1)
   if (upgraded.length)
     warnings.push(
       `消耗房 ${upgraded.map(({ id, tier }) => `${id}（${tier} 階）`).join('、')} 不是 1 階。攻略要求消耗房保持 1 階。`,
-    )
-  const valid = leaves.length - upgraded.length
-  if (board.snakeStage === 'fodder' && valid < guide.fodder.min)
-    warnings.push(
-      `合链前先挂满消耗房：目前 ${valid} 间 1 階单格消耗房，攻略要 ${guide.fodder.min}~${guide.fodder.max} 间。挂满后下一轮再放合链的那张牌。`,
     )
   return warnings
 }

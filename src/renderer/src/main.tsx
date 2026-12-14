@@ -9,7 +9,11 @@ import {
 import { createRoot } from 'react-dom/client'
 import { advise } from '../../advisor'
 import { hydra } from '../../advisor/hydra'
-import { snake, snakePlan, snakeWarnings } from '../../advisor/snake'
+import {
+  snakePlan,
+  snakeWarnings,
+  type SnakeTemplatePlan,
+} from '../../advisor/snake'
 import { queenEntrance, queenGate, queenRoute } from '../../advisor/queen'
 import { placementLabel } from '../../advisor/placements'
 import { planHand, quipolatlTarget } from '../../advisor/engine'
@@ -142,16 +146,16 @@ function App({
         : undefined,
     [planReady, board, pack],
   )
-  const candidates =
+  // The snake template plan already holds its fodder steps.
+  const candidates = pack?.snake ? [] : hydra(board, packs, canPlace)
+  const snakeReport =
+    handPlan && 'status' in handPlan
+      ? (handPlan as SnakeTemplatePlan)
+      : undefined
+  const snakeNotes =
     canPlace && pack?.snake
-      ? snake(
-          board,
-          pack,
-          selectedPlacement?.anchor ?? selected,
-          handPlan?.kept,
-        )
-      : hydra(board, packs, canPlace)
-  const snakeNotes = canPlace && pack?.snake ? snakeWarnings(board, pack) : []
+      ? [...(snakeReport?.problems ?? []), ...snakeWarnings(board, pack)]
+      : []
   const guide = pack?.hydra ?? pack?.snake
   const activePlacements = [
     ...recommendations.flatMap(({ placement }) =>
@@ -713,6 +717,7 @@ function App({
                     hasPuhuarte={hasMedallion(board, "Puhuarte's Medallion")}
                     snakeStage={pack?.snake ? board.snakeStage : undefined}
                     snakeWarnings={snakeNotes}
+                    snakeStatus={snakeReport?.status}
                     onSnakeStage={
                       pack?.snake
                         ? (value) => {

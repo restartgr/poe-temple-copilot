@@ -26,6 +26,7 @@ export function AdvicePanel({
   hasPuhuarte,
   snakeStage,
   snakeWarnings = [],
+  snakeStatus = [],
   onSnakeStage,
 }: {
   recommendations: Recommendation[]
@@ -39,6 +40,7 @@ export function AdvicePanel({
   hasPuhuarte: boolean
   snakeStage?: SnakeStage
   snakeWarnings?: string[]
+  snakeStatus?: string[]
   onSnakeStage?: (stage: SnakeStage) => void
 }) {
   return (
@@ -164,8 +166,7 @@ export function AdvicePanel({
                 )}
                 {snakeStage === 'fodder' && (
                   <p>
-                    从門廳拉一条独立的直路徑，选中这条路徑上的一格，按下面的候选在两侧挂
-                    1
+                    从門廳拉一条独立的直路徑，按本轮计划在两侧挂 1
                     階单格消耗房。挂满并确认没有闭环后，下一轮再放合链的那张牌。
                   </p>
                 )}
@@ -175,6 +176,9 @@ export function AdvicePanel({
                     3 階后进场领奖励，让它变成路徑，等下一轮被删。
                   </p>
                 )}
+                {snakeStatus.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
                 {snakeWarnings.map((warning) => (
                   <p className="warn" key={warning}>
                     {warning}

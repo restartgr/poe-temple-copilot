@@ -152,6 +152,8 @@ export type Playbook = {
     chains: string[][]
     /** Tier-1 dead-end rooms on both sides of a Path, kept to absorb destabilisation. */
     fodder: SnakeCandidateRule & { min: number; max: number }
+    /** The finished board the guide builds toward, cell by cell, with its links. */
+    layout?: SnakeLayout
   }
   queen?: {
     sourceVersion: string
@@ -165,6 +167,19 @@ export type Playbook = {
     timestamp: string
   }
   rules: Rule[]
+}
+
+export type SnakeLayout = {
+  /** Cell the Architect must stand on before the chains are laid. */
+  architect: string
+  /** The straight Path from the Foyer that carries the fodder. */
+  spine: string[]
+  /** Dead-end cells beside the spine for fodder rooms. */
+  fodder: string[]
+  /** Room type of every chain cell. */
+  rooms: Record<string, string>
+  /** Links of the finished board; any other pair of neighbours must stay unlinked. */
+  links: Edge[]
 }
 
 type SnakeCandidateRule = {
