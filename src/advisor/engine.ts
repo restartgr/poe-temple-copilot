@@ -464,9 +464,7 @@ export function anchorFor(
 export function focusOf(pack: Playbook | undefined): Map<string, number> {
   const named = [
     ...(pack?.hydra?.chain ?? []),
-    ...(pack?.snake
-      ? [...pack.snake.outer.anchors, pack.snake.outer.card]
-      : []),
+    ...(pack?.snake?.chains.flat() ?? []),
   ].map(roomKind)
   return new Map(named.map((kind) => [kind, 3]))
 }

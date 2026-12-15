@@ -3,7 +3,8 @@
 候选资料（此前讨论的链接，尚未逐段审查视频或源码，不代表已确认内容）：
 
 - Hax Hydra: https://www.youtube.com/watch?v=HKO4Ims1lj0
-- 高增益蛇链: https://www.youtube.com/watch?v=wUJ-IWQ2HsE
+- 高增益蛇链（玩家反馈实际搭建有问题，已不用于攻略包）: https://www.youtube.com/watch?v=wUJ-IWQ2HsE
+- 1.0 蛇链幻灯片（当前蛇链攻略包的出处）: https://docs.google.com/presentation/d/18E9WLDAsgyypxqm9TonM17J9sgCs4w2keYx1kD7epnk/present
 - https://guides-factory.com/guides/poe2-temple-guide
 - https://github.com/superness/poe2templesolver
 - https://github.com/akashdeepo/Temple-Optimizer
@@ -19,7 +20,8 @@
 ## 研究文档和第三方实现
 
 - [Hax Hydra](strategies/research/hax-hydra.md)
-- [SnooBAE85 高增益蛇链](strategies/research/snoobae85-snake.md)
+- [1.0 蛇链幻灯片](strategies/research/deck-snake-1.0.md)：2026-12-14 起蛇链攻略包的出处
+- [SnooBAE85 高增益蛇链](strategies/research/snoobae85-snake.md)（已被幻灯片取代，保留作对照）
 - [Spud 阿茲里与鑄造師](strategies/research/spud-temple.md)
 - [规则与攻略审计](strategies/research/knowledge-audit.md)：按 ex3ma1 的 A–D 规则表逐条对照本项目引擎和三份攻略，列出缺口与实机核验清单
 - [2026-12 补查：1.0 前后的攻略与不穩定规则](strategies/research/2026-12-update.md)

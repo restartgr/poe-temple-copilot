@@ -71,7 +71,18 @@ const board = snapshot
         z.number().int().min(0).max(99),
       )
       .optional(),
-    snakeStage: z.enum(['outer', 'inner', 'maintenance']).optional(),
+    snakeStage: z
+      .preprocess(
+        // Saves before the deck-based snake used outer / inner / maintenance.
+        (value) =>
+          value === 'outer' || value === 'inner'
+            ? 'chains'
+            : value === 'maintenance'
+              ? 'expand'
+              : value,
+        z.enum(['architect', 'chains', 'fodder', 'expand']),
+      )
+      .optional(),
     queen: z
       .object({
         goal: z.enum(['architect', 'atziri']),
@@ -166,6 +177,7 @@ const round = z
                 'extend',
                 'outer',
                 'repair',
+                'fodder',
                 'architect',
                 'access',
                 'atziri',
@@ -334,8 +346,37 @@ const strategy = z
         sourceVersion: version,
         source: text,
         timestamp: text,
-        outer: snakeRule.extend({ card: text, anchors: z.array(text).min(1) }),
-        repair: snakeRule,
+        chains: z.array(z.array(text).min(2)).min(1),
+        fodder: snakeRule
+          .extend({
+            min: z.number().int().min(1),
+            max: z.number().int().min(1),
+          })
+          .refine(({ min, max }) => min <= max, '消耗房下限不能大于上限'),
+        layout: z
+          .object({
+            architect: coordinate,
+            spine: z.array(coordinate).min(1),
+            fodder: z.array(coordinate),
+            rooms: z.record(coordinate, text),
+            links: z.array(z.tuple([coordinate, coordinate])),
+          })
+          .refine(({ architect, spine, fodder, rooms }) => {
+            const cells = [
+              architect,
+              ...spine,
+              ...fodder,
+              ...Object.keys(rooms),
+            ]
+            return new Set(cells).size === cells.length
+          }, '目标布局的格子不能重复')
+          .refine(({ architect, spine, rooms, links }) => {
+            const known = new Set([architect, ...spine, ...Object.keys(rooms)])
+            return links.every(
+              ([a, b]) => known.has(a) && known.has(b) && adjacent(a, b),
+            )
+          }, '目标布局的连线必须连接两个相邻的已定义格子')
+          .optional(),
       })
       .optional(),
     hydra: z
