@@ -149,16 +149,39 @@ function targetKind(layout: SnakeLayout, id: string): string | undefined {
   return type === undefined ? undefined : roomKind(type)
 }
 
-/** Required fodder before the merge: the deck asks 6-8, the author's board has fewer slots. */
-function fodderNeeded(pack: Playbook, layout: SnakeLayout): number {
-  return Math.min(pack.snake!.fodder.min, layout.fodder.length)
+/**
+ * Destabilisation safety (deck P.04 formula, 0.5.0 rule). Unverified, to check against real rounds:
+ * a round removes max(1, floor(functional rooms × 10%)) rooms, +1 when the Architect is killed and
+ * +1 for Atziri; the author never kills either once the snake stands. 0.5.0: a room that must go
+ * but still has other connections turns into a Path. The deck's fodder only works if the removal
+ * takes dead ends first, so dead ends are what absorbs a round; when there are fewer dead ends than
+ * removals, the rest fall on rooms inside the chain and turn them into Paths.
+ */
+export const collapseRate = 0.1
+
+const isFunctional = (kind: string) =>
+  !notRooms.has(kind) && !gamePlaced.has(kind)
+
+/** Rooms one link or none away from the rest: what a round can remove without cutting the temple. */
+function deadEnds(cells: Cells, foyer: string): string[] {
+  return [...cells].flatMap(([id, kind]) => {
+    if (!isFunctional(kind)) return []
+    const degree =
+      neighbours(id).filter((next) => {
+        const other = cells.get(next)
+        return other && !gamePlaced.has(other) && links(kind, other)
+      }).length + (id === foyer ? 1 : 0)
+    return degree <= 1 ? [id] : []
+  })
 }
 
-function report(
-  board: Board,
-  pack: Playbook,
-  layout: SnakeLayout,
-): SnakeReport {
+/** Removals in a round, by the deck's formula, without killing the Architect or Atziri. */
+function collapseCount(cells: Cells): number {
+  const functional = [...cells.values()].filter(isFunctional).length
+  return functional && Math.max(1, Math.floor(functional * collapseRate))
+}
+
+function report(board: Board, layout: SnakeLayout): SnakeReport {
   const cells = cellsOf(board, layout)
   const status: string[] = []
   const problems: string[] = []
@@ -221,7 +244,8 @@ function report(
       edges++
       const fodderToSpine =
         (fodderCells.has(id) && spine.has(next)) ||
-        (fodderCells.has(next) && spine.has(id))
+        (fodderCells.has(next) && spine.has(id)) ||
+        (spine.has(id) && spine.has(next))
       if (!targetLinks.has(key) && !fodderToSpine)
         problems.push(`${id} 和 ${next} 连上了，作者的布局里这里是墙。`)
     }
@@ -237,7 +261,17 @@ function report(
     problems.push(
       '盘面上已经有闭环（地雷一、四）。先拆掉多出来的连接，再继续摆。',
     )
-  if (problems.length)
+  const ends = deadEnds(cells, foyerCell(board.size))
+  const removals = collapseCount(cells)
+  status.push(
+    `能安全挡刀的死胡同 ${ends.length} 间${ends.length ? `（${ends.join('、')}）` : ''}；按作者公式每轮约塌 ${removals} 间（P.04，不打建築師和阿茲里，未实测）。`,
+  )
+  const misplaced = problems.length > 0
+  if (ends.length < removals)
+    problems.push(
+      `死胡同只有 ${ends.length} 间，少于每轮约塌的 ${removals} 间：多出来的 ${removals - ends.length} 次会落到链中间，那格还连着两边，会变成路徑（0.5.0 规则），可能连成闭环。关闭神庙前先补消耗房。`,
+    )
+  if (misplaced)
     problems.push(
       '补救（P.07）：用全图唯一的獻祭之室拆掉放错的房间，不要拆连着两段的那格；或把放错的腐化之室、鍊金實驗室、奇術師升到 3 階后进场领奖励，让它变成路徑，等下一轮被删。',
     )
@@ -268,7 +302,7 @@ export function snakeTemplatePlan(
 ): SnakeTemplatePlan | undefined {
   const layout = pack?.snake?.layout
   if (!pack || !layout || !isSupportedVersion(board.version)) return undefined
-  const { status, problems } = report(board, pack, layout)
+  const { status, problems } = report(board, layout)
   const architect = board.rooms.find(
     ({ type }) => roomKind(type) === 'architect',
   )
@@ -286,7 +320,6 @@ export function snakeTemplatePlan(
   const targetLinks = new Set(layout.links.map(([a, b]) => pairKey(a, b)))
   const spine = layout.spine
   const fodderCells = new Set(layout.fodder)
-  const needed = fodderNeeded(pack, layout)
   const foyer = foyerCell(board.size)
   let rooms: Room[] = [...board.rooms]
   const steps: Move[] = []
@@ -329,9 +362,53 @@ export function snakeTemplatePlan(
     const fromFoyer = linkedFrom(cells, foyer)
     const fromArchitect = linkedFrom(cells, layout.architect)
     const merged = fromFoyer.has(layout.architect)
-    const fodder = layout.fodder.filter(
-      (id) => cells.has(id) && cells.get(id) !== 'path',
-    ).length
+    const ends = deadEnds(cells, foyer).length
+    const removals = collapseCount(cells)
+    // After a placement: enough dead ends for a round, or at least no fewer than before.
+    const safety = (cell: string, kind: string) => {
+      const after = new Map(cells).set(cell, kind)
+      const left = deadEnds(after, foyer).length
+      const need = collapseCount(after)
+      return { ok: left >= need || left >= ends, left, need }
+    }
+    const fodderRoom = () => {
+      const open = layout.fodder.find(
+        (cell) =>
+          !cells.has(cell) &&
+          neighbours(cell).some(
+            (next) => spine.includes(next) && cells.get(next) === 'path',
+          ),
+      )
+      if (!open) return undefined
+      const usefulLater = new Set(
+        Object.entries(layout.rooms)
+          .filter(([cell]) => !cells.has(cell))
+          .map(([, type]) => cardFor(roomKind(type))),
+      )
+      // The card that waits to merge stays in hand for next round.
+      const spare = waitingCard ? withoutCard(cards, waitingCard) : cards
+      const card = spare
+        .filter((value) => !notFodder.has(roomKind(value)))
+        .sort(
+          (a, b) =>
+            Number(usefulLater.has(roomKind(a))) -
+            Number(usefulLater.has(roomKind(b))),
+        )
+        .find((value) => clean(open, roomKind(value)))
+      return card && { card, cell: open }
+    }
+    const hangFodder = (found: { card: string; cell: string }) => {
+      const anchor = neighbours(found.cell).find((next) =>
+        spine.includes(next),
+      )!
+      step(
+        found.card,
+        found.cell,
+        anchor,
+        `消耗房：1 階单格死胡同，只连主干路徑，塌陷先删它，替蛇身挡刀（P.07 地雷三、四）。现有死胡同 ${ends} 间，每轮约塌 ${removals} 间`,
+        'snake-layout-fodder',
+      )
+    }
     // A new room links to these neighbours; every link must be one the target has.
     const clean = (cell: string, kind: string) =>
       neighbours(cell).every((next) => {
@@ -342,7 +419,8 @@ export function snakeTemplatePlan(
           !links(kind, other) ||
           targetLinks.has(pairKey(cell, next)) ||
           (fodderCells.has(cell) && spine.includes(next)) ||
-          (spine.includes(cell) && fodderCells.has(next))
+          (spine.includes(cell) && fodderCells.has(next)) ||
+          (spine.includes(cell) && spine.includes(next))
         )
       })
 
@@ -353,12 +431,11 @@ export function snakeTemplatePlan(
       const anchor = index === 0 ? 'foyer' : spine[index - 1]
       const card = spineCard(cards, index < spine.length - 1)
       // A Path links every neighbour: it must not join the Architect side before the fodder.
-      const joins =
-        !merged &&
-        neighbours(cell).some((next) => fromArchitect.has(next)) &&
-        (index === 0 || neighbours(cell).some((next) => fromFoyer.has(next)))
-      if (joins && fodder < needed)
-        waitingMerge = `路徑 → ${cell} 会把两段链接上，但消耗房只有 ${fodder}/${needed}。地雷三：先挂满消耗房再合链。`
+      const safe = safety(cell, 'path')
+      if (!safe.ok || (waitingMerge && safe.left < ends))
+        waitingMerge = safe.ok
+          ? `路徑 → ${cell} 会少掉死胡同：本轮刚挂上消耗房，下一轮确认后再放（地雷三）。`
+          : `路徑 → ${cell} 放下后死胡同只剩 ${safe.left} 间，少于每轮约塌的 ${safe.need} 间（地雷三）。先挂消耗房，下一轮再放。`
       else if (
         card &&
         (index === 0 ? cell === foyer : cells.get(anchor) === 'path') &&
@@ -377,7 +454,16 @@ export function snakeTemplatePlan(
       }
     }
 
-    // 2. Rooms on their target cells, the longest-standing chain first.
+    // 2. Short of dead ends for a round: fodder before anything else grows the chain.
+    if (ends < removals) {
+      const found = fodderRoom()
+      if (found) {
+        hangFodder(found)
+        continue
+      }
+    }
+
+    // 3. Rooms on their target cells, the Foyer side first.
     let best:
       | {
           card: string
@@ -405,9 +491,13 @@ export function snakeTemplatePlan(
         anchors.some((id) => fromArchitect.has(id))
       const score =
         anchors.length + (anchors.some((id) => fromFoyer.has(id)) ? 0.5 : 0)
-      if (merge && fodder < needed) {
+      const safe = safety(cell, kind)
+      // P.07 rule three: fodder hung this round is confirmed before the merge goes in next round.
+      if (!safe.ok || (waitingMerge && (merge || safe.left < ends))) {
         waitingCard = card
-        waitingMerge = `${displayName(card)} → ${cell} 会把两段链接上，但消耗房只有 ${fodder}/${needed}。地雷三：先挂满消耗房，确认没有闭环，下一轮再放这张。`
+        waitingMerge = safe.ok
+          ? `${displayName(card)} → ${cell} ${merge ? '会合链' : '会少掉死胡同'}：本轮刚挂上消耗房，先关一轮神庙确认没有闭环，下一轮再放这张（地雷三）。`
+          : `${displayName(card)} → ${cell} ${merge ? '会合链，' : ''}放下后死胡同只剩 ${safe.left} 间，少于每轮约塌的 ${safe.need} 间（地雷三）。先挂消耗房，下一轮确认后再放这张。`
         continue
       }
       if (!best || score > best.score)
@@ -427,39 +517,11 @@ export function snakeTemplatePlan(
       continue
     }
 
-    // 3. Fodder once the merge waits for it or is done (P.07: not earlier, it slows the chains).
+    // 4. Fodder once the merge waits for it or is done (P.07: not earlier, it slows the chains).
     if (merged || waitingMerge) {
-      const open = layout.fodder.find(
-        (cell) =>
-          !cells.has(cell) &&
-          neighbours(cell).some(
-            (next) => spine.includes(next) && cells.get(next) === 'path',
-          ),
-      )
-      const usefulLater = new Set(
-        Object.entries(layout.rooms)
-          .filter(([cell]) => !cells.has(cell))
-          .map(([, type]) => cardFor(roomKind(type))),
-      )
-      // The card that waits to merge stays in hand for next round.
-      const spare = waitingCard ? withoutCard(cards, waitingCard) : cards
-      const choices = spare
-        .filter((card) => !notFodder.has(roomKind(card)))
-        .sort(
-          (a, b) =>
-            Number(usefulLater.has(roomKind(a))) -
-            Number(usefulLater.has(roomKind(b))),
-        )
-      const card = open && choices.find((value) => clean(open, roomKind(value)))
-      if (open && card) {
-        const anchor = neighbours(open).find((next) => spine.includes(next))!
-        step(
-          card,
-          open,
-          anchor,
-          '消耗房：1 階单格死胡同，只连主干路徑，替主链挡塌陷（P.07 地雷三、四）',
-          'snake-layout-fodder',
-        )
+      const found = fodderRoom()
+      if (found) {
+        hangFodder(found)
         continue
       }
     }

@@ -158,6 +158,44 @@ describe('deck snake: author layout plan', () => {
     expect(merge.steps[0].reason).toContain('合链')
   })
 
+  it('counts dead ends against the round removals and hangs fodder first when short', () => {
+    // Ten chain rooms between the Foyer and the Architect: no dead end, one removal a round.
+    const filled = make(
+      [
+        architect,
+        path('8,4'),
+        path('7,4'),
+        room('8,5', 'Smithy'),
+        room('8,6', 'Golem Works'),
+        room('7,6', 'Smithy'),
+        room('6,6', 'Golem Works'),
+        room('5,6', 'Smithy'),
+        room('4,5', 'Spymaster'),
+        room('4,6', 'Garrison'),
+        room('2,0', 'Armoury'),
+        room('2,1', 'Smithy'),
+        room('2,2', 'Golem Works'),
+      ],
+      ['Armoury', 'Garrison'],
+    )
+    const plan = snakeTemplatePlan(filled, pack)!
+    expect(plan.status.join()).toContain('每轮约塌 1 间')
+    expect(plan.problems.join()).not.toContain('死胡同只有')
+    // Foyer to Architect with nothing hanging off it: every room is a bridge, no dead end.
+    const bare = make(
+      filled.rooms.filter(
+        ({ id }) => !id.startsWith('2,') && !id.startsWith('4,'),
+      ),
+      ['Armoury'],
+    )
+    const short = snakeTemplatePlan(bare, pack)!
+    expect(short.problems.join()).toContain('死胡同只有 0 间')
+    expect(short.problems.join()).not.toContain('墙')
+    expect(short.steps.map(({ card, cell }) => `${card}@${cell}`)).toEqual([
+      'Armoury@8,3',
+    ])
+  })
+
   it('builds the Architect side and places a Garrison on a Legion Barracks cell', () => {
     const plan = snakeTemplatePlan(
       make([architect, room('4,5', 'Spymaster')], ['Garrison']),
