@@ -57,7 +57,7 @@ describe('path placement', () => {
   it('needs an exit facing the Foyer on the Foyer cell', () => {
     expect(anchorFor(board([]), 'Path ↗↙', '8,4')).toEqual({
       id: 'foyer',
-      label: '門廳',
+      label: '入口',
     })
     expect(anchorFor(board([]), 'Path ↘↖', '8,4')).toBeUndefined()
   })

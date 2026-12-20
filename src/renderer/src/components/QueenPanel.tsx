@@ -82,7 +82,7 @@ export function QueenPanel({
                 })
               }
             />
-            实机已连左下門廳
+            实机已连左下入口
           </label>
           <label>
             <input

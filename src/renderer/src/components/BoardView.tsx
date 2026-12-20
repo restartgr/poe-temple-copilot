@@ -34,11 +34,14 @@ export function BoardView({
     const url = gameIconUrl(type)
     return url && !failed.has(url) ? url : undefined
   }
+  // The queen is outside the grid. Neither the portrait nor the label occupies a cell.
+  const [queenX, queenY] = position('-1,' + Math.floor(board.size / 2))
+  const portrait = icon("Atziri's Chamber")
   return (
     <svg
       // Tall enough for the bottom cell of this grid size, so smaller grids leave no empty band.
       viewBox={`0 0 600 ${70 + 2 * (board.size - 1) * 27}`}
-      aria-label="神廟地图，門廳在左下，阿茲里的密室在对面右上"
+      aria-label="神廟地图，左下为入口方向，阿茲里的密室固定在右上"
       role={onSelect ? undefined : 'img'}
     >
       {Array.from({ length: board.size * board.size }, (_, index) => {
@@ -167,25 +170,26 @@ export function BoardView({
           </g>
         )
       })}
-      {[
-        { label: '門廳 · 左下', row: board.size, color: '#e4ba67' },
-        { label: '阿茲里的密室 · 对面', row: -1, color: '#d89bcb' },
-      ].map(({ label, row, color }) => {
-        const [x, y] = position(`${row},${(board.size - 1) / 2}`)
-        return (
-          <g key={label} role="img" aria-label={label}>
-            <circle cx={x} cy={y} r="9" fill={color} />
-            <text
-              x={x + (row < 0 ? 15 : -15)}
-              y={y + 4}
-              textAnchor={row < 0 ? 'start' : 'end'}
-              className="landmark"
-            >
-              {label}
-            </text>
-          </g>
-        )
-      })}
+      <g role="img" aria-label="阿茲里的密室" pointerEvents="none">
+        {portrait && (
+          <image
+            href={portrait}
+            x={queenX - 17}
+            y={queenY - 17}
+            width="34"
+            height="34"
+            onError={() => setFailed((old) => new Set([...old, portrait]))}
+          />
+        )}
+        <text
+          x={queenX + (portrait ? 21 : 0)}
+          y={queenY + 4}
+          textAnchor="start"
+          className="landmark"
+        >
+          阿茲里的密室
+        </text>
+      </g>
       {board.edges.map(([a, b]) => {
         const [x, y] = position(a)
         const [targetX, targetY] = position(b)

@@ -151,7 +151,7 @@ export function CardsPanel({
             <>
               <p className="hint">
                 照游戏里牌面的开口选。路徑不能旋转，方向与棋盘相同：↗
-                朝阿茲里，↙ 朝門廳。
+                朝阿茲里，↙ 朝入口。
               </p>
               <div className="shapes">
                 {pathShapes.map((exits) => (

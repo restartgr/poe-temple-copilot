@@ -58,7 +58,7 @@ export function AdvicePanel({
                   <button disabled={index > 0} onClick={() => onPick(step)}>
                     {step.ruleId === 'snake-refresh-medallion' ? '聖徽·' : ''}
                     {displayName(step.card)} → {step.cell}
-                    （接 {step.anchor === 'foyer' ? '門廳' : step.anchor}）
+                    （接 {step.anchor === 'foyer' ? '入口' : step.anchor}）
                   </button>
                   <span className="hint"> {step.reason}</span>
                 </li>
@@ -97,7 +97,7 @@ export function AdvicePanel({
         <summary>依据、攻略候选与其他建议</summary>
         <p className="hint">
           做法参考
-          ex3ma1/atziri-temple-assistant：每张牌试遍所有能放的格，按「已连門廳的房间
+          ex3ma1/atziri-temple-assistant：每张牌试遍所有能放的格，按「已连入口的房间
           階級 ×
           攻略权重」算价值，逐张选最优，比较不同首张的结果。升级与转换依据
           <a href={ruleSources.roomUpgrades} target="_blank" rel="noreferrer">
@@ -187,7 +187,7 @@ export function AdvicePanel({
                 )}
                 {snakeStage === 'fodder' && (
                   <p>
-                    从門廳拉一条独立的直路徑，按本轮计划在两侧挂 1
+                    从入口拉一条独立的直路徑，按本轮计划在两侧挂 1
                     階单格消耗房。挂满并确认没有闭环后，下一轮再放合链的那张牌。
                   </p>
                 )}

@@ -215,7 +215,7 @@ export function queenRoute(
   }[stage]
   const occupied = new Set(board.rooms.map(({ id }) => id))
   if (!connected.size && occupied.has(queenEntrance)) {
-    return status('門廳边内格 8,4 已有房。请确认实机有没有连上左下的門廳。')
+    return status('入口边内格 8,4 已有房。请确认实机有没有连上左下的入口。')
   }
   if (stage === 'atziri' && occupied.has(queenGate)) {
     return status(
@@ -265,7 +265,7 @@ export function queenRoute(
           ? '会形成闭环，主路两侧的房间就不再是单连接的缓冲房；社区攻略建议避免（C 级，STRAT-BR-2）。'
           : '',
         central
-          ? '在中轴上，与門廳、阿茲里的密室同一列（社区常见走法，C 级，STRAT-BR-1）。'
+          ? '在中轴上，与入口、阿茲里的密室同一列（社区常见走法，C 级，STRAT-BR-1）。'
           : '',
       ].filter(Boolean)
       return [

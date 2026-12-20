@@ -433,7 +433,7 @@ export function anchorFor(
     kind !== 'generator' &&
     (kind !== 'path' || !exits || exits.includes('↙'))
   )
-    return { id: 'foyer', label: '門廳' }
+    return { id: 'foyer', label: '入口' }
   for (const cell of around) {
     if (!reach.has(cell.id)) continue
     const fits =
