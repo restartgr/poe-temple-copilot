@@ -226,9 +226,9 @@ export function hasMedallion(board: Board, english: string): boolean {
 }
 
 export const uromoti = "Uromoti's Medallion"
-// Keep retired capacity and room-protection entries readable in old saves.
+// Keep retired capacity entries readable in old saves. Juatalotli's Medallion is not
+// retired: the in-game tooltip on 2026-12-21 still reads 「防止下一次房間不穩定」.
 export const legacyMedallions = new Set([
-  "Juatalotli's Medallion",
   "Xopec's Medallion",
   "Azcapa's Medallion",
 ])

@@ -67,3 +67,21 @@ it('preserves unassigned legacy counts and separates duplicates through save/loa
     parseSession({ ...initial, board: { ...old, uromotiRooms: ['invalid'] } }),
   ).toThrow()
 })
+
+it('offers Juatalotli as a held medallion that counts toward the cap', () => {
+  const juatalotli = "Juatalotli's Medallion"
+  const empty = renderToStaticMarkup(
+    <CardsPanel
+      board={initial.board}
+      onChange={() => {}}
+      onCommitCards={() => {}}
+    />,
+  )
+  expect(empty).toContain('瓦爾羅特聖徽 加一')
+  expect(empty).not.toContain('瓦爾羅特聖徽（旧版）')
+  const board = { ...initial.board, medallions: { [juatalotli]: 1 } }
+  expect(heldMedallions(board)).toBe(1)
+  expect(parseSession({ ...initial, board }).board.medallions).toEqual({
+    [juatalotli]: 1,
+  })
+})
