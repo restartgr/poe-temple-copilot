@@ -112,3 +112,36 @@ it('stages once, falls back after an unsuccessful trial and retains portable dat
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it('uses release feed after rate limiting, verifying the ZIP against GitHub and the checksum', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'temple-feed-'))
+  try {
+    const mock = await mockRelease()
+    const baseUrl = 'https://github.com/restartgr/poe-temple-copilot/releases'
+    const data = await (await mock('https://api.github.com/repos/')).json()
+    const asset = data[0].assets[0]
+    const request = async (url: string, opts: RequestInit) => {
+      if (url.startsWith('https://api.github.com/'))
+        return new Response(null, { status: 403 })
+      if (url === baseUrl + '.atom')
+        return new Response('<link href="' + baseUrl + '/tag/v' + v + '"/>')
+      if (url === baseUrl + '/expanded_assets/v' + v)
+        return new Response(
+          '<clipboard-copy id="' +
+            asset.digest +
+            '" aria-label="Copy to clipboard digest for ' +
+            name +
+            '">',
+        )
+      if (opts.method === 'HEAD')
+        return new Response(null, {
+          headers: { 'content-length': String(asset.size) },
+        })
+      return mock(url)
+    }
+    expect(await checkUpdate(root, v, request)).toBeUndefined()
+    expect(await checkUpdate(root, base, request)).toBe(v)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

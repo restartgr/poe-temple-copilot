@@ -51,7 +51,10 @@ if (!app.requestSingleInstanceLock()) {
       } catch (e) {
         return {
           version,
-          message: '更新检查失败，点击重试',
+          message:
+            e instanceof Error && /^GitHub HTTP [0-9]{3}$/.test(e.message)
+              ? e.message + '，点击重试'
+              : '更新检查失败，悬停查看原因',
           error: e instanceof Error ? e.message : '网络不可用',
         }
       }

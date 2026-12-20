@@ -229,8 +229,9 @@ export async function checkUpdate(
     (await stat(join(dir, staged, exe)).catch(() => null))?.isFile()
   )
     return staged
-  async function fetchOk(url: string, ms = 20000) {
+  async function fetchOk(url: string, ms = 20000, method = 'GET') {
     const response = await request(url, {
+      method,
       signal: AbortSignal.timeout(ms),
       credentials: 'omit',
       headers: { 'User-Agent': 'TempleCopilot/' + current },
@@ -238,7 +239,48 @@ export async function checkUpdate(
     if (!response.ok) throw Error('GitHub HTTP ' + response.status)
     return response
   }
-  const latest = newest(await (await fetchOk(releasesUrl)).json(), current)
+
+  async function discover() {
+    try {
+      return newest(await (await fetchOk(releasesUrl)).json(), current)
+    } catch (error) {
+      if (!prerelease(current)) throw error
+    }
+    // The public GitHub Atom feed does not share the REST API quota.
+    // Accept only this repository's numeric beta tags; never follow feed URLs.
+    const base = 'https://github.com/' + repo + '/releases'
+    const feed = await (await fetchOk(base + '.atom')).text()
+    const tags = Array.from(
+      feed.matchAll(/<link\s[^>]*href="([^"]+)"/g),
+      (m) => m[1],
+    )
+      .filter((link) => link.startsWith(base + '/tag/v'))
+      .map((link) => link.slice((base + '/tag/v').length))
+      .filter((version) => safeVersion(version) && version.includes('-beta.'))
+      .sort(rcompare)
+    if (!tags.length) throw Error('GitHub 订阅缺少预发布版本')
+    const version = tags[0]
+    if (!gt(version, current)) return
+    const name = 'TempleCopilot-' + version + '-windows-x64.zip'
+    const url = base + '/download/v' + version + '/'
+    const html = await (
+      await fetchOk(base + '/expanded_assets/v' + version)
+    ).text()
+    const entry = html
+      .match(/<clipboard-copy\s[^>]+>/g)
+      ?.find((tag) =>
+        tag.includes('aria-label="Copy to clipboard digest for ' + name + '"'),
+      )
+    const digest = entry?.match(/sha256:[a-f0-9]{64}/)?.[0]
+    if (!digest) throw Error('GitHub 未提供更新包摘要')
+    const size = Number(
+      (await fetchOk(url + name, 20000, 'HEAD')).headers.get('content-length'),
+    )
+    if (!Number.isSafeInteger(size) || size <= 0 || size > 350 * 1024 ** 2)
+      throw Error('更新包大小异常')
+    return { version, name, url, size, digest }
+  }
+  const latest = await discover()
   if (!latest) return
   if ((await pointer(dir, 'trial')) === latest.version)
     throw Error('上次新版启动失败，已保留旧版')
