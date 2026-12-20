@@ -78,9 +78,9 @@ export function newest(data: unknown, current: string) {
           url:
             'https://github.com/' +
             repo +
-            '/releases/' +
+            '/releases/download/' +
             r.tag_name +
-            '/download/',
+            '/',
         },
       ]
     })
