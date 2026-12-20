@@ -27,7 +27,13 @@ describe('shipped strategy packs', () => {
       const names = [
         ...(pack.hydra?.chain ?? []),
         ...(pack.snake
-          ? [pack.snake.outer.card, ...pack.snake.outer.anchors]
+          ? [
+              pack.snake.outer.card,
+              ...pack.snake.outer.anchors,
+              ...(pack.snake.outer.alternates ?? []).flatMap(
+                ({ card, anchors }) => [card, ...anchors],
+              ),
+            ]
           : []),
       ]
       for (const name of names) expect(catalogRoom(name), name).toBeDefined()

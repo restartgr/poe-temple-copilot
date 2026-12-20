@@ -334,7 +334,23 @@ const strategy = z
         sourceVersion: version,
         source: text,
         timestamp: text,
-        outer: snakeRule.extend({ card: text, anchors: z.array(text).min(1) }),
+        outer: snakeRule.extend({
+          card: text,
+          anchors: z.array(text).min(1),
+          rings: z.number().int().min(1).max(4).optional(),
+          alternates: z
+            .array(
+              z.object({
+                id: text,
+                source: text,
+                timestamp: text,
+                explanation: text,
+                card: text,
+                anchors: z.array(text).min(1),
+              }),
+            )
+            .optional(),
+        }),
         repair: snakeRule,
       })
       .optional(),

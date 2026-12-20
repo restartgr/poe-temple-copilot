@@ -139,7 +139,14 @@ export type Playbook = {
     sourceVersion: string
     source: string
     timestamp: string
-    outer: SnakeCandidateRule & { card: string; anchors: string[] }
+    outer: SnakeCandidateRule & {
+      card: string
+      anchors: string[]
+      /** How many rings from the board edge count as the outer chain. Default 1 (edge only). */
+      rings?: number
+      /** Further tip → card pairs from other sources, at the same priority. */
+      alternates?: SnakeOuterStep[]
+    }
     repair: SnakeCandidateRule
   }
   queen?: {
@@ -154,6 +161,15 @@ export type Playbook = {
     timestamp: string
   }
   rules: Rule[]
+}
+
+export type SnakeOuterStep = {
+  id: string
+  source: string
+  timestamp: string
+  explanation: string
+  card: string
+  anchors: string[]
 }
 
 type SnakeCandidateRule = {

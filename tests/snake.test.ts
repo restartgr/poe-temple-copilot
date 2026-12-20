@@ -63,6 +63,46 @@ describe('snake trial rules', () => {
     expect(snake(board, pack, '8,2')).toEqual([])
   })
 
+  it('follows extra rings and alternate tip cards from synthetic data', () => {
+    const ringed: Playbook = {
+      ...pack,
+      snake: {
+        ...pack.snake!,
+        outer: {
+          ...pack.snake!.outer,
+          rings: 2,
+          alternates: [
+            {
+              id: 'synthetic-alt',
+              source: 'synthetic',
+              timestamp: '00:03',
+              explanation: 'test',
+              card: 'Garrison',
+              anchors: ['Commander'],
+            },
+          ],
+        },
+      },
+    }
+    const inner: Board = {
+      ...board,
+      cards: ['Garrison'],
+      rooms: [
+        { id: '7,2', type: 'Path', tier: 1, locked: false },
+        { id: '7,3', type: 'Commander', tier: 1, locked: false },
+      ],
+      edges: [['7,2', '7,3']],
+    }
+    const cells = snake(inner, ringed, '7,3').map(({ cell, card, ruleId }) => [
+      cell,
+      card,
+      ruleId,
+    ])
+    expect(cells).toContainEqual(['7,4', 'Garrison', 'synthetic-alt'])
+    expect(cells.every(([cell]) => cell !== '6,3')).toBe(true)
+    expect(snake(inner, pack, '7,3')).toEqual([])
+  })
+
   it('repairs only a confirmed single-edge loss with an unchanged surviving endpoint', () => {
     const lost = { id: '8,4', type: 'Commander', tier: 1, locked: false }
     const prior: Board = {

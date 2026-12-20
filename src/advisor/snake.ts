@@ -31,35 +31,48 @@ export function snake(
   const outer = board.snakeStage === 'outer'
   const [row, col] = tip.split(',').map(Number)
   const tipRoom = board.rooms.find(({ id }) => id === tip)
+  const rings = guide.outer.rings ?? 1
+  const inOuterRings = (r: number, c: number) =>
+    Math.min(r, c, board.size - 1 - r, board.size - 1 - c) < rings
+  const steps = [
+    {
+      id: guide.outer.id,
+      source: guide.source,
+      timestamp: guide.outer.timestamp,
+      explanation: guide.outer.explanation,
+      card: guide.outer.card,
+      anchors: guide.outer.anchors,
+    },
+    ...(guide.outer.alternates ?? []),
+  ]
   if (
     outer &&
     tipRoom &&
-    (row === 0 ||
-      col === 0 ||
-      row === board.size - 1 ||
-      col === board.size - 1) &&
-    guide.outer.anchors.some(
-      (kind) => roomKind(kind) === roomKind(tipRoom.type),
-    ) &&
+    inOuterRings(row, col) &&
     board.edges.filter((edge) => edge.includes(tip)).length === 1
   ) {
-    for (const offset of adjacentOffsets) {
-      const cell = offsetCell(tip, offset)
-      const [r, c] = cell.split(',').map(Number)
-      if (r !== 0 && c !== 0 && r !== board.size - 1 && c !== board.size - 1)
+    for (const step of steps) {
+      if (
+        !step.anchors.some((kind) => roomKind(kind) === roomKind(tipRoom.type))
+      )
         continue
-      result.push({
-        anchor: tip,
-        cell,
-        card: guide.outer.card,
-        source: guide.source,
-        timestamp: guide.outer.timestamp,
-        evidence: 'candidate',
-        stage: 'outer',
-        ruleId: guide.outer.id,
-        reason: guide.outer.explanation,
-        score: guide.outer.priority,
-      })
+      for (const offset of adjacentOffsets) {
+        const cell = offsetCell(tip, offset)
+        const [r, c] = cell.split(',').map(Number)
+        if (!inOuterRings(r, c)) continue
+        result.push({
+          anchor: tip,
+          cell,
+          card: step.card,
+          source: step.source,
+          timestamp: step.timestamp,
+          evidence: 'candidate',
+          stage: 'outer',
+          ruleId: step.id,
+          reason: step.explanation,
+          score: guide.outer.priority,
+        })
+      }
     }
   }
 

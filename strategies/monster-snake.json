@@ -1,6 +1,6 @@
 {
   "id": "monster-snake",
-  "version": "0.0.2-candidate",
+  "version": "0.0.3-candidate",
   "candidateVersions": ["0.5.5", "1.0"],
   "snake": {
     "sourceVersion": "0.5.5",
@@ -12,7 +12,18 @@
       "priority": 20,
       "card": "Commander",
       "anchors": ["Garrison", "Transcendent Barracks"],
-      "explanation": "在你选定的外链末端检查指揮官候选。保留内圈与建築師之室周围的接合位置。"
+      "explanation": "在你选定的外链末端（外圈或第二圈）检查指揮官候选。保留内圈与建築師之室周围的接合位置。",
+      "rings": 2,
+      "alternates": [
+        {
+          "id": "snake-outer-garrison-after-commander",
+          "source": "https://www.aoeah.com/news/4987--poe-2-10-vaal-temple-cheat-sheet-best-layout--farm-guide",
+          "timestamp": "2026-12-18 Garrison chain",
+          "explanation": "衛兵与指揮官交替成链（1.0 二手攻略与 Sulozor 蛇链布局一致）。指揮官末端接衛兵，衛兵末端再接指揮官。",
+          "card": "Garrison",
+          "anchors": ["Commander"]
+        }
+      ]
     },
     "repair": {
       "id": "snake-restore-confirmed-leaf",
