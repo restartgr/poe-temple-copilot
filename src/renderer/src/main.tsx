@@ -1,3 +1,4 @@
+import { RewardPanel } from './components/RewardPanel'
 import {
   Component,
   useEffect,
@@ -790,6 +791,22 @@ function App({
         </div>
         <div className="col-side">
           <div className="panel advice">
+            {!replayBoard &&
+              canMarkRound &&
+              board.size === 9 &&
+              pack &&
+              (pack.queen || pack.snake?.layout) && (
+                <RewardPanel
+                  key={board.strategy}
+                  board={board}
+                  pack={pack}
+                  save={(label, change) => {
+                    setSelectedPlacement(undefined)
+                    clearAccessCells()
+                    dispatch({ type: 'queenAction', label, patch: change })
+                  }}
+                />
+              )}
             {!replayBoard && <NextStep step={nextStep()} />}
             {replayBoard && (
               <p>
