@@ -10,6 +10,7 @@ import {
 import { medallionCatalog } from './poe2db'
 import {
   adjacent,
+  cardKinds,
   isCellInBounds,
   cleanCards,
   mergeObservedCards,
@@ -61,6 +62,10 @@ const board = snapshot
     strategy: text.default(initial.board.strategy),
     refreshPaths: z.array(coordinate).optional(),
     reservedCells: z.array(coordinate).optional(),
+    uromotiRooms: z
+      .array(z.string().refine((k) => k === '' || cardKinds.includes(k)))
+      .max(99)
+      .optional(),
     medallions: z
       .record(
         z

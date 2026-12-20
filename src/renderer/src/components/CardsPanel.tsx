@@ -2,6 +2,11 @@ import { useState } from 'react'
 import type { Board } from '../../../shared/model'
 import { medallionCatalog, roomCatalog } from '../../../shared/poe2db'
 import {
+  addedRooms,
+  updateAddedRooms,
+  uromoti,
+  legacyMedallions,
+  heldMedallions,
   cardExits,
   cardKinds,
   displayName,
@@ -44,6 +49,9 @@ export function CardsPanel({
   const [picker, setPicker] = useState<'path' | 'room'>()
   const [query, setQuery] = useState('')
 
+  const [editing, setEditing] = useState<number>()
+  const held = heldMedallions(board)
+  const extras = addedRooms(board)
   const full = board.cards.length >= maxCards
   function setCards(cards: string[]) {
     // The console never offers more than six cards; close the picker once the hand is full.
@@ -187,10 +195,94 @@ export function CardsPanel({
           )}
         </div>
       )}
-      <h3 className="subhead">持有的聖徽</h3>
+      <h3 className="subhead">持有的聖徽（{held}/6）</h3>
       <div className="medallions">
-        {medallionCatalog.map(({ names: [english, zhTW], effect }) => {
+        {medallionCatalog.map(({ names: [english, zhTW], effect, icon }) => {
           const count = board.medallions?.[english] ?? 0
+          const legacy = legacyMedallions.has(english)
+          if (legacy && !count) return null
+          const image = (
+            <img
+              width={30}
+              height={30}
+              alt=""
+              src={
+                'https://cdn.poe2db.tw/image/Art/2DArt/UIImages/InGame/Incursion2/' +
+                icon +
+                '.webp'
+              }
+              onError={(e) => {
+                e.currentTarget.hidden = true
+              }}
+            />
+          )
+          if (english === uromoti) {
+            function save(rooms: string[]) {
+              onChange(updateAddedRooms(board, rooms))
+              setEditing(undefined)
+            }
+            return (
+              <div key={english} className="room-medallions">
+                <div className={'medallion' + (count ? ' owned' : '')}>
+                  {image}
+                  <span>{zhTW} · 增加房間</span>
+                  <output>{count}</output>
+                  <button
+                    aria-label="添加一枚烏爾摩堤聖徽"
+                    disabled={held >= 6}
+                    onClick={() => {
+                      save([...extras, ''])
+                      setEditing(extras.length)
+                    }}
+                  >
+                    +
+                  </button>
+                </div>
+                {extras.map((kind, i) => (
+                  <div key={i}>
+                    <div className="medallion owned">
+                      <button
+                        className="bonus-room"
+                        aria-expanded={editing === i}
+                        onClick={() =>
+                          setEditing(editing === i ? undefined : i)
+                        }
+                      >
+                        {kind && <RoomIcon type={kind} size={32} />}
+                        增加房間：{kind ? displayName(kind) : '房型未知'} ▾
+                      </button>
+                      <button
+                        aria-label={'移除第' + (i + 1) + '枚' + zhTW}
+                        onClick={() => save(extras.filter((_, j) => j !== i))}
+                      >
+                        −
+                      </button>
+                    </div>
+                    {editing === i && (
+                      <div
+                        className="bonus-options"
+                        role="group"
+                        aria-label="选择聖徽房型"
+                      >
+                        {['', ...cardKinds].map((k) => (
+                          <button
+                            key={k}
+                            aria-pressed={k === kind}
+                            onClick={() =>
+                              save(extras.map((v, j) => (i === j ? k : v)))
+                            }
+                          >
+                            {k && <RoomIcon type={k} size={32} />}
+                            {k ? displayName(k) : '房型未知'}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )
+          }
           const set = (next: number) => {
             if (next < 0 || next > 99) return
             const rest = Object.fromEntries(
@@ -206,7 +298,11 @@ export function CardsPanel({
               className={`medallion${count ? ' owned' : ''}`}
               title={`${english}：${effect}`}
             >
-              <span>{zhTW}</span>
+              {image}
+              <span>
+                {zhTW}
+                {legacy ? '（旧版）' : ''}
+              </span>
               <button
                 aria-label={`${zhTW} 减一`}
                 disabled={!count}
@@ -217,7 +313,7 @@ export function CardsPanel({
               <output aria-label={`${zhTW} 数量`}>{count}</output>
               <button
                 aria-label={`${zhTW} 加一`}
-                disabled={count >= 99}
+                disabled={legacy || held >= 6}
                 onClick={() => set(count + 1)}
               >
                 +

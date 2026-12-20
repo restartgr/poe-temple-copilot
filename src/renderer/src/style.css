@@ -288,7 +288,7 @@ legend {
 }
 .medallions {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   gap: 6px;
 }
 .medallion {
@@ -695,4 +695,37 @@ table.collapse td {
 .muted {
   color: var(--muted);
   font-size: 0.9em;
+}
+
+.room-medallions {
+  grid-column: 1/-1;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.medallion .bonus-room,
+.bonus-options button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--text);
+  min-height: 40px;
+  margin: 0;
+}
+.medallion .bonus-room {
+  flex: 1;
+  height: auto;
+  width: auto;
+}
+.bonus-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr));
+  gap: 4px;
+  padding: 6px;
+}
+.bonus-options button[aria-pressed='true'] {
+  border-color: var(--gold);
+  background: var(--gold-soft);
 }

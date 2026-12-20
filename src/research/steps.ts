@@ -29,6 +29,7 @@ function cardDelta(before: string[], after: string[]) {
 const trackedFields = [
   'badges',
   'medallions',
+  'uromotiRooms',
   'version',
   'strategy',
   'size',
