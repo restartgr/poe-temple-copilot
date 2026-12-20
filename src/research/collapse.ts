@@ -1,7 +1,7 @@
 import { foyerHops } from '../advisor/engine'
 import { foyerCell } from '../advisor/placements'
 import type { Board, Round } from '../shared/model'
-import { roomKind } from '../shared/rooms'
+import { roomKind, addedRoomSummary, uromoti } from '../shared/rooms'
 
 /**
  * Collapse research data. Facts only: what was on the board when the temple was opened, and what
@@ -152,7 +152,11 @@ export function roundSamples(round: Round, history: Round[]): RoomSample[] {
       badges: opened.badges,
       medallions: Object.entries(opened.medallions ?? {})
         .filter(([, count]) => count > 0)
-        .map(([name, count]) => `${name}:${count}`)
+        .map(([name, count]) =>
+          name === uromoti
+            ? name + ':' + addedRoomSummary(opened)
+            : `${name}:${count}`,
+        )
         .join(';'),
       outcome: outcomeOf(room, next),
       tierAfter: next?.tier ?? null,

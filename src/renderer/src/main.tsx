@@ -29,6 +29,8 @@ import {
 import {
   adjacent,
   displayName,
+  addedRoomSummary,
+  uromoti,
   hasMedallion,
   isCellInBounds,
   roomKind,
@@ -93,7 +95,11 @@ class ErrorBoundary extends Component<
 function formatMedallions(board: Board): string {
   const counts = medallionCatalog
     .filter(({ names }) => (board.medallions?.[names[0]] ?? 0) > 0)
-    .map(({ names }) => `${names[1]} ×${board.medallions?.[names[0]]}`)
+    .map(({ names }) =>
+      names[0] === uromoti
+        ? names[1] + '（' + addedRoomSummary(board) + '）'
+        : `${names[1]} ×${board.medallions?.[names[0]]}`,
+    )
   return [...counts, board.badges.trim()].filter(Boolean).join('、')
 }
 

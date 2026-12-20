@@ -224,3 +224,40 @@ export function hasMedallion(board: Board, english: string): boolean {
     mentionsMedallion(board.badges, english)
   )
 }
+
+export const uromoti = "Uromoti's Medallion"
+// Keep retired capacity and room-protection entries readable in old saves.
+export const legacyMedallions = new Set([
+  "Juatalotli's Medallion",
+  "Xopec's Medallion",
+  "Azcapa's Medallion",
+])
+export function heldMedallions(board: Board) {
+  return Object.entries(board.medallions ?? {}).reduce(
+    (sum, [name, n]) => (legacyMedallions.has(name) ? sum : sum + n),
+    0,
+  )
+}
+export function addedRooms(board: Board): string[] {
+  return Array.from(
+    { length: board.medallions?.[uromoti] ?? 0 },
+    (_, i) => board.uromotiRooms?.[i] ?? '',
+  )
+}
+export function updateAddedRooms(
+  board: Board,
+  rooms: string[],
+): Partial<Board> {
+  const medallions = { ...board.medallions }
+  if (rooms.length) medallions[uromoti] = rooms.length
+  else delete medallions[uromoti]
+  return { medallions, uromotiRooms: rooms }
+}
+export function addedRoomSummary(board: Board) {
+  const counts = new Map<string, number>()
+  for (const kind of addedRooms(board))
+    counts.set(kind, (counts.get(kind) ?? 0) + 1)
+  return [...counts]
+    .map(([kind, n]) => (kind ? displayName(kind) : '房型未知') + ' ×' + n)
+    .join('、')
+}

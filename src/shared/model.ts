@@ -15,6 +15,8 @@ export type Board = {
   reservedCells?: string[]
   /** Medallion counts keyed by PoE2DB English name, e.g. "Puhuarte's Medallion". */
   medallions?: Record<string, number>
+  /** Per Uromoti instance, room kind or empty if not identified. */
+  uromotiRooms?: string[]
 }
 export type SnakeStage = 'architect' | 'chains' | 'fodder' | 'expand'
 export type QueenProgress = {
