@@ -19,3 +19,5 @@ Local-first desktop companion for Path of Exile 2 temple construction. Evidence-
 按当前模板，先核对建築師之室是否在 3,5。到位后分铺双链，助手会在两侧只差一个目标房时指出潜在合链位，即使还没抽到这张牌。提示来自模板推断，落子前仍需核对游戏内连线、消耗房与闭环风险。合链后转入维护提示。
 
 2026-12-20 复查了 [Guides Factory 的 1.0 更新](https://guides-factory.com/guides/poe2-temple-guide)，内容侧重女王与工坊收益路线。未找到足以替换[现有蛇链资料](strategies/research/deck-snake-1.0.md)的新版逐轮实测，保留原模板和候选标记。
+
+从女王短线转蛇链时，切换攻略即可沿用现有棋盘。9×9 蛇链模板会先从女王端逐格提示清理中路，保留模板入口主干，遇到分支先核对。游戏里实际拆掉后再点击记录，若因不穩定消失则在开庙后的记录阶段更新。直路连到建築師不算完成蛇链。这是本地模板转换建议，未验证建筑师刷新机制。

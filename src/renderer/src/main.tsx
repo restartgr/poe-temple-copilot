@@ -152,6 +152,7 @@ function App({
     handPlan && 'status' in handPlan
       ? (handPlan as SnakeTemplatePlan)
       : undefined
+  const road = snakeReport?.road
   const snakeNotes =
     canPlace && pack?.snake
       ? [...(snakeReport?.problems ?? []), ...snakeWarnings(board, pack)]
@@ -179,6 +180,7 @@ function App({
 
   // Advice shown right now, attached to each logged step so a wrong strategy call can be traced.
   const shownAdvice = [
+    ...(road ? [road.title] : []),
     ...recommendations.map(({ text }) => text),
     ...(handPlan?.steps ?? []).map(
       (step, index) => `计划${index + 1}：${placementLabel(step)}`,
@@ -375,6 +377,7 @@ function App({
         before: board,
         availableCards: board.cards,
         recommendations: [
+          ...(road ? [road.title] : []),
           ...recommendations.map(({ text }) => text),
           ...[...candidates, ...(queenPlan?.candidates ?? [])].map(
             (placement) => `${placementLabel(placement)}（未实测候选）`,
@@ -392,6 +395,18 @@ function App({
 
   // The single next action, so the player can follow the tool without reading the panels.
   function nextStep(): Step {
+    if (road)
+      return {
+        stage: '女王短线转蛇链 · 清理中路',
+        title: road.title,
+        detail: road.detail,
+        action: road.blocked
+          ? { label: '查看冲突格', run: () => selectCell(road.cell) }
+          : {
+              label: '已在游戏中拆掉 ' + road.cell,
+              run: () => removeAt(road.cell),
+            },
+      }
     if (!active && !board.cards.length)
       return {
         stage: '本轮开始前',
@@ -439,11 +454,14 @@ function App({
         }
       return {
         stage: '摆放',
-        title: queenPlan
-          ? '按右侧阿茲里短线面板摆放，摆完点下面按钮'
-          : board.cards.length
-            ? `剩下的牌不用摆（${board.cards.map(displayName).join('、')}），去开启神廟`
-            : '牌都摆完了，去开启神廟',
+        title:
+          snakeReport?.stage === 'architect'
+            ? snakeReport.status[0]
+            : queenPlan
+              ? '按右侧阿茲里短线面板摆放，摆完点下面按钮'
+              : board.cards.length
+                ? `剩下的牌不用摆（${board.cards.map(displayName).join('、')}），去开启神廟`
+                : '牌都摆完了，去开启神廟',
         action: canMarkRound
           ? {
               label: '已开启神廟',

@@ -340,3 +340,37 @@ describe('deck snake: warnings and fallbacks', () => {
     expect(read('fodder')).toBe('fodder')
   })
 })
+
+describe('queen road conversion', () => {
+  it('peels the rush road from the queen end without treating a shortcut as a merge', async () => {
+    const { loadPlaybooks } = await import('../src/main/storage')
+    const snake = (await loadPlaybooks('strategies')).packs.find(
+      (p) => p.id === 'monster-snake',
+    )!
+    const board = make(
+      [
+        room('3,5', 'Architect'),
+        ...Array.from({ length: 9 }, (_, i) => path(i + ',4')),
+      ],
+      ['Golem Works', 'Corruption Chamber'],
+    )
+    expect(
+      snakeTemplatePlan(
+        { ...board, rooms: [...board.rooms, room('0,3', 'Smithy')] },
+        snake,
+      )?.road?.blocked,
+    ).toBe(true)
+    for (let i = 0; i < 6; i++) {
+      const p = snakeTemplatePlan(board, snake)!
+      expect(p.stage).not.toBe('expand')
+      expect(p.steps).toEqual([])
+      expect(p.road?.cell).toBe(i + ',4')
+      expect(p.road?.blocked).toBe(false)
+      if (i === 3) expect(p.road?.detail).toContain('保留建築師')
+      board.rooms = board.rooms.filter((r) => r.id !== p.road?.cell)
+    }
+    const resumed = snakeTemplatePlan(board, snake)!
+    expect(resumed.road).toBeUndefined()
+    expect(resumed.steps.map((s) => s.cell)).toContain('8,3')
+  })
+})

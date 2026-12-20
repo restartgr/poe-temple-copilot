@@ -141,7 +141,91 @@ function linkedFrom(cells: Cells, start: string): Set<string> {
   return seen
 }
 
+// A shortcut through the old queen road is not a completed snake.
+function chainFrom(
+  cells: Cells,
+  start: string,
+  layout: SnakeLayout,
+  edges: Set<string>,
+) {
+  const valid = (id: string) =>
+    cells.has(id) &&
+    cells.get(id) ===
+      (id === layout.architect
+        ? 'architect'
+        : layout.spine.includes(id)
+          ? 'path'
+          : targetKind(layout, id))
+  const seen = new Set<string>()
+  if (valid(start)) seen.add(start)
+  for (const id of seen)
+    for (const next of neighbours(id)) {
+      if (
+        !seen.has(next) &&
+        valid(next) &&
+        (edges.has(pairKey(id, next)) ||
+          (layout.spine.includes(id) && layout.spine.includes(next))) &&
+        links(cells.get(id)!, cells.get(next)!)
+      )
+        seen.add(next)
+    }
+  return seen
+}
+
+export type RoadStep = {
+  cell: string
+  title: string
+  detail: string
+  blocked: boolean
+}
+
+function queenRoad(
+  board: Board,
+  layout: SnakeLayout,
+  cells: Cells,
+): RoadStep | undefined {
+  if (board.size !== 9 || layout.spine[0] !== foyerCell(board.size)) return
+  const road = Array.from({ length: board.size }, (_, i) => i + ',4').filter(
+    (id) => cells.get(id) === 'path' && !layout.spine.includes(id),
+  )
+  if (!road.length) return
+  const cell = road[0]
+  const row = Number(cell.split(',')[0])
+  const side = neighbours(cell).filter(
+    (id) =>
+      cells.has(id) &&
+      id !== row + 1 + ',4' &&
+      cells.get(id) !== "atziri's chamber",
+  )
+  const locked = board.rooms.some((r) => r.id === cell && r.locked)
+  const blocked = locked || side.some((id) => cells.get(id) !== 'architect')
+  const target = layout.rooms[cell]
+  return {
+    cell,
+    blocked,
+    title: blocked
+      ? '先检查中路 ' + cell + '，暂缓拆除'
+      : '从女王端拆掉中路 ' + cell,
+    detail:
+      (locked ? '此格已锁定。' : '') +
+      (side.length && !blocked
+        ? '此处邻接建築師，只拆道路，保留建築師。'
+        : side.length
+          ? '相邻 ' + side.join('、') + '，先核对分支，避免断开要保留的房间。'
+          : '') +
+      (target
+        ? '此格将改建为' + displayName(target) + '。'
+        : '此格需要留空。') +
+      '剩余 ' +
+      road.length +
+      ' 格，保留蛇链主干 ' +
+      layout.spine.join('、') +
+      '。仅在游戏内已移除后记录。',
+  }
+}
+
 export type SnakeReport = {
+  road?: RoadStep
   fodder: number
   stage: SnakeStage
   /** Progress and what the guide waits for. */
@@ -243,8 +327,8 @@ function report(board: Board, layout: SnakeLayout, before: Board): SnakeReport {
   const done = targets.filter(
     (id) => cells.get(id) === targetKind(layout, id),
   ).length
-  const fromFoyer = linkedFrom(cells, foyerCell(board.size))
-  const fromArchitect = linkedFrom(cells, layout.architect)
+  const fromFoyer = chainFrom(cells, foyerCell(board.size), layout, targetLinks)
+  const fromArchitect = chainFrom(cells, layout.architect, layout, targetLinks)
   const ready = architect?.id === layout.architect
   const merged = ready && fromFoyer.has(layout.architect)
   const gap =
@@ -379,8 +463,11 @@ export function snakeTemplatePlan(
   )
   const blocked = blockedSnakeCards(board)
   let cards = blocked.reduce(withoutCard, board.cards)
-  if (architect?.id !== layout.architect)
+  const road = queenRoad(board, layout, cellsOf(board, layout))
+  if (road) status.splice(0, status.length, road.title, road.detail)
+  if (road || architect?.id !== layout.architect)
     return {
+      road,
       steps: [],
       kept: board.cards,
       gain: 0,
@@ -432,8 +519,13 @@ export function snakeTemplatePlan(
 
   for (;;) {
     const cells = cellsOf({ ...board, rooms }, layout)
-    const fromFoyer = linkedFrom(cells, foyer)
-    const fromArchitect = linkedFrom(cells, layout.architect)
+    const fromFoyer = chainFrom(cells, foyer, layout, targetLinks)
+    const fromArchitect = chainFrom(
+      cells,
+      layout.architect,
+      layout,
+      targetLinks,
+    )
     const merged = fromFoyer.has(layout.architect)
     const ends = deadEnds(cells, foyer).length
     const removals = collapseCount(cells)
