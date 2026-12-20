@@ -87,6 +87,7 @@ const cellsOf = (board: Board) =>
 describe('deck snake: author layout plan', () => {
   it('waits for the Architect on its layout cell before laying any chain', () => {
     const none = snakeTemplatePlan(make([], ['Path', 'Smithy']), pack)!
+    expect(none.stage).toBe('architect')
     expect(none.steps).toEqual([])
     expect(none.status.join()).toContain('第 1 步')
     const elsewhere = snakeTemplatePlan(
@@ -104,6 +105,7 @@ describe('deck snake: author layout plan', () => {
       make([architect], ['Golem Works', 'Path']),
       pack,
     )!
+    expect(first.stage).toBe('chains')
     expect(first.steps.map(({ card, cell }) => `${card}@${cell}`)).toEqual([
       'Path@8,4',
     ])
@@ -143,12 +145,27 @@ describe('deck snake: author layout plan', () => {
       make(chain, ['Smithy', 'Garrison']),
       pack,
     )!
+    expect(snakeTemplatePlan(make(chain, []), pack)?.stage).toBe('fodder')
+    expect(
+      snakeTemplatePlan(make([...chain, room('5,6', 'Smithy')], []), pack)
+        ?.stage,
+    ).toBe('expand')
     expect(waiting.steps.map(({ card, cell }) => `${card}@${cell}`)).toEqual([
       'Garrison@8,3',
     ])
     expect(waiting.kept).toContain('Smithy')
     expect(waiting.status.join()).toContain('地雷三')
 
+    // One leaf already covers the estimated removal, but the template still has a gap.
+    expect(cellsOf(make([...chain, path('8,2')], ['Garrison']))).toEqual([
+      'Garrison@7,3',
+    ])
+    const partial = [...chain, room('8,3', 'Garrison')]
+    expect(cellsOf(make(partial, ['Smithy']))).toEqual([])
+    expect(cellsOf(make(chain, ['Garrison']))).toEqual(['Garrison@8,3'])
+    expect(
+      cellsOf(make([...partial, room('7,3', 'Smithy', 2)], ['Smithy'])),
+    ).toEqual([])
     const fed = make(
       [...chain, room('8,3', 'Garrison'), room('7,3', 'Smithy')],
       ['Smithy'],

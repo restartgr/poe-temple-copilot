@@ -716,6 +716,7 @@ function App({
                     guide={guide}
                     hasPuhuarte={hasMedallion(board, "Puhuarte's Medallion")}
                     snakeStage={pack?.snake ? board.snakeStage : undefined}
+                    autoStage={snakeReport?.stage}
                     snakeWarnings={snakeNotes}
                     snakeStatus={snakeReport?.status}
                     onSnakeStage={

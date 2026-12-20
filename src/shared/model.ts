@@ -109,7 +109,7 @@ export const initial: Session = {
     cards: [],
     badges: '',
     version: CURRENT_GAME_VERSION,
-    strategy: 'smithy-hydra',
+    strategy: 'monster-snake',
     size: 9,
   },
   history: [],
