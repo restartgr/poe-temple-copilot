@@ -180,18 +180,23 @@ export type RoadStep = {
   blocked: boolean
 }
 
-function queenRoad(
-  board: Board,
-  layout: SnakeLayout,
-  cells: Cells,
-): RoadStep | undefined {
-  if (board.size !== 9 || layout.spine[0] !== foyerCell(board.size)) return
-  const road = Array.from({ length: board.size }, (_, i) => i + ',4').filter(
+/** The old queen road's Paths that the snake template does not keep, from the queen end. */
+function queenRoadCells(board: Board, layout: SnakeLayout, cells: Cells) {
+  if (board.size !== 9 || layout.spine[0] !== foyerCell(board.size)) return []
+  return Array.from({ length: board.size }, (_, i) => i + ',4').filter(
     (id) =>
       cells.get(id) === 'path' &&
       !layout.spine.includes(id) &&
       !board.refreshPaths?.includes(id),
   )
+}
+
+function queenRoad(
+  board: Board,
+  layout: SnakeLayout,
+  cells: Cells,
+): RoadStep | undefined {
+  const road = queenRoadCells(board, layout, cells)
   if (!road.length) return
   const cell = road[0]
   const row = Number(cell.split(',')[0])
@@ -224,7 +229,7 @@ function queenRoad(
       road.length +
       ' 格，保留蛇链主干 ' +
       layout.spine.join('、') +
-      '。仅在游戏内已移除后记录。',
+      '。拆路不用牌，本轮计划同时铺不挨着旧中路的目标格。仅在游戏内已移除后记录。',
   }
 }
 
@@ -493,7 +498,7 @@ export function snakeTemplatePlan(
       detail:
         '停止击杀，保留建築師和入口主干。临时接路格剩 ' +
         temporary.length +
-        ' 格，清理后开始铺双链。',
+        ' 格。拆路不用牌，本轮计划同时在其他目标格铺双链。',
     }
   }
   if (!road && architect?.id === layout.architect) {
@@ -559,7 +564,14 @@ export function snakeTemplatePlan(
     }
   }
   if (road) status.splice(0, status.length, road.title, road.detail)
-  if (road || architect?.id !== layout.architect)
+  // Clearing the old queen road or the temporary refresh paths does not use a card, so the
+  // template keeps growing around them in the same round. A broken snake body is repaired first.
+  const clearing = new Set([
+    ...queenRoadCells(board, layout, current),
+    ...temporary,
+  ])
+  const repairing = !!road && !clearing.has(road.cell)
+  if (repairing || architect?.id !== layout.architect)
     return {
       road,
       steps: [],
@@ -680,9 +692,13 @@ export function snakeTemplatePlan(
       )
     }
     // A new room links to these neighbours; every link must be one the target has.
+    // Cells still waiting to be cleared take no new links: a link there could close a loop
+    // through the old road.
     const clean = (cell: string, kind: string) =>
+      !clearing.has(cell) &&
       neighbours(cell).every((next) => {
         const other = cells.get(next)
+        if (other && clearing.has(next)) return !links(kind, other)
         return (
           !other ||
           gamePlaced.has(other) ||
@@ -816,6 +832,7 @@ export function snakeTemplatePlan(
   if (blocked.length)
     status.push('已有 3 階情報師：情報師牌不放（P.07 地雷二）。')
   return {
+    road,
     steps,
     kept: [...cards, ...blocked],
     gain: steps.length,

@@ -369,7 +369,18 @@ describe('queen road conversion', () => {
     for (let i = 0; i < 6; i++) {
       const p = snakeTemplatePlan(board, snake)!
       expect(p.stage).not.toBe('expand')
-      expect(p.steps).toEqual([])
+      // Clearing uses no card: the Foyer side keeps growing in the same round,
+      // never on or next to a road cell that is still waiting to be removed.
+      expect(p.steps.map((s) => s.cell)).toContain('8,3')
+      const left = board.rooms
+        .filter((r) => r.id.endsWith(',4') && Number(r.id[0]) < 6)
+        .map((r) => r.id)
+      for (const s of p.steps)
+        for (const id of left)
+          expect(
+            Math.abs(Number(s.cell[0]) - Number(id[0])) +
+              Math.abs(Number(s.cell[2]) - Number(id[2])),
+          ).toBeGreaterThan(1)
       expect(p.road?.cell).toBe(i + ',4')
       expect(p.road?.blocked).toBe(false)
       if (i === 3) expect(p.road?.detail).toContain('保留建築師')
