@@ -1,5 +1,7 @@
 # 1.0 蛇链幻灯片（52 / 59 / 66 房）
 
+> 2026-12-21：玩家决定蛇链以 [SnooBAE85](snoobae85-snake.md) 的成品盘面为主（有实战录像和游戏内截图），本文的安全规则（消耗房门槛、合链前确认、死胡同与塌陷数、3 階奖励、情報師）继续用于计划。下文的目标盘面已从攻略包移到 [deck-snake-1.0-layout.json](deck-snake-1.0-layout.json)，作对照保留。
+
 ## 出处
 
 - 《PoE2_1.0蛇鏈神廟介紹與注意事項》，Google Slides，8 页：<https://docs.google.com/presentation/d/18E9WLDAsgyypxqm9TonM17J9sgCs4w2keYx1kD7epnk/present>。作者是玩家群里实际搭过成品的玩家，幻灯片没有署名。2026-12-14 读取了全部文字。

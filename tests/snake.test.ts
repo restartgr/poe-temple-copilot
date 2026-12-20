@@ -10,6 +10,14 @@ import {
 } from '../src/advisor/snake'
 import { focusOf } from '../src/advisor/engine'
 import { parseSession } from '../src/shared/schema'
+import { readFileSync } from 'node:fs'
+
+// The 1.0 slide deck's board, kept under strategies/research after the pack moved to SnooBAE85.
+// The refresh and queen-road flows below were written against its coordinates.
+const deckPack = (): Playbook =>
+  JSON.parse(
+    readFileSync('strategies/research/deck-snake-1.0-layout.json', 'utf8'),
+  )
 
 // Synthetic boards and a synthetic layout only. The Foyer is 8,4 on the default 9×9 grid.
 // Target: Foyer 8,4 → Smithy 8,5 → Golem Works 8,6 → Smithy 7,6 → Golem Works 6,6 →
@@ -349,10 +357,7 @@ describe('deck snake: warnings and fallbacks', () => {
 
 describe('queen road conversion', () => {
   it('peels the rush road from the queen end without treating a shortcut as a merge', async () => {
-    const { loadPlaybooks } = await import('../src/main/storage')
-    const snake = (await loadPlaybooks('strategies')).packs.find(
-      (p) => p.id === 'monster-snake',
-    )!
+    const snake = deckPack()
     const board = make(
       [
         room('3,5', 'Architect'),
@@ -382,10 +387,7 @@ describe('queen road conversion', () => {
 })
 
 it('keeps refresh paths through save/load, follows rerolls and resumes the snake after cleanup', async () => {
-  const { loadPlaybooks } = await import('../src/main/storage')
-  const snake = (await loadPlaybooks('strategies')).packs.find(
-    (p) => p.id === 'monster-snake',
-  )!
+  const snake = deckPack()
   const b = make(
     [
       room('4,4', 'Architect'),
@@ -449,10 +451,7 @@ it('restores a broken merge and distinguishes a converted path from a missing ro
 })
 
 it('bridges an existing central path with a room medallion and a hand card, then stops', async () => {
-  const { loadPlaybooks } = await import('../src/main/storage')
-  const snake = (await loadPlaybooks('strategies')).packs.find(
-    (p) => p.id === 'monster-snake',
-  )!
+  const snake = deckPack()
   const board = make(
     [
       room('3,6', 'Architect'),
@@ -499,4 +498,131 @@ it('respects a closed path exit, the reserved goal and unknown tokens', () => {
   b.medallions = { "Uromoti's Medallion": 1 }
   b.reservedCells = ['8,5', '6,4']
   expect(snakeTemplatePlan(b, pack)!.steps).toEqual([])
+})
+
+describe('SnooBAE85 board (shipped pack)', () => {
+  it('is one chain from the Foyer through every room to the Architect', async () => {
+    const { loadPlaybooks } = await import('../src/main/storage')
+    const layout = (await loadPlaybooks('strategies')).packs.find(
+      (p) => p.id === 'monster-snake',
+    )!.snake!.layout!
+    const cells = ['8,4', layout.architect, ...Object.keys(layout.rooms)]
+    expect(Object.keys(layout.rooms)).toHaveLength(57)
+    expect(layout.links).toHaveLength(cells.length - 1)
+    const degree = new Map(cells.map((id) => [id, 0]))
+    for (const [a, b] of layout.links)
+      for (const id of [a, b]) degree.set(id, degree.get(id)! + 1)
+    expect(
+      [...degree]
+        .filter(([, d]) => d === 1)
+        .map(([id]) => id)
+        .sort(),
+    ).toEqual([layout.architect, '8,4'].sort())
+    expect([...degree.values()].every((d) => d === 1 || d === 2)).toBe(true)
+  })
+
+  it('lays the outer chain first, hangs the trap rooms, then merges without a stray link', async () => {
+    const { loadPlaybooks } = await import('../src/main/storage')
+    const snake = (await loadPlaybooks('strategies')).packs.find(
+      (p) => p.id === 'monster-snake',
+    )!
+    const layout = snake.snake!.layout!
+    const card = (type: string) =>
+      roomKind(type) === 'legion barracks' ? 'Garrison' : type
+    let board = make([room(layout.architect, 'Architect')], [])
+    const order: string[] = []
+    for (let round = 0; round < 200; round++) {
+      const missing = Object.entries(layout.rooms).filter(
+        ([id]) => !board.rooms.some((r) => r.id === id),
+      )
+      if (!missing.length) break
+      const before = board
+      board = {
+        ...board,
+        cards: [
+          'Path',
+          'Path',
+          'Corruption Chamber',
+          ...new Set(missing.map(([, type]) => card(type))),
+        ],
+      }
+      const plan = snakeTemplatePlan(board, snake, before)!
+      expect(plan.problems).toEqual([])
+      for (const step of plan.steps) {
+        board = {
+          ...board,
+          rooms: [
+            ...board.rooms,
+            { id: step.cell, type: step.card, tier: 1, locked: false },
+          ],
+        }
+        order.push(step.cell)
+      }
+      board = { ...board, cards: [] }
+    }
+    for (const [id, type] of Object.entries(layout.rooms))
+      expect(roomKind(board.rooms.find((r) => r.id === id)!.type)).toBe(
+        roomKind(card(type)),
+      )
+    // One chain at a time: nothing on the Architect side before the outer chain reaches 0,0.
+    expect(order.indexOf('3,2')).toBeGreaterThan(order.indexOf('0,0'))
+    // The merge (4,4) waits for every trap cell to hold a room.
+    // The merge is the author's 4,4: the outer chain stops at 5,4, the inner one grows back to 4,5.
+    const merge = order.indexOf('4,4')
+    expect(order.indexOf('5,4')).toBeLessThan(merge)
+    expect(order.indexOf('4,5')).toBeLessThan(merge)
+    for (const id of layout.fodder)
+      expect(order.indexOf(id)).toBeLessThan(merge)
+    expect(snakeTemplatePlan(board, snake)!.problems).toEqual([])
+  })
+
+  it('never misplaces a room or closes a loop with random hands', async () => {
+    const { loadPlaybooks } = await import('../src/main/storage')
+    const snake = (await loadPlaybooks('strategies')).packs.find(
+      (p) => p.id === 'monster-snake',
+    )!
+    const kinds = [
+      'Path',
+      'Garrison',
+      'Commander',
+      'Armoury',
+      'Smithy',
+      'Golem Works',
+      'Alchemy Lab',
+      'Thaumaturge',
+      'Corruption Chamber',
+      'Sacrificial Chamber',
+      'Spymaster',
+      'Generator',
+    ]
+    let seed = 7
+    const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647
+    for (let game = 0; game < 20; game++) {
+      let board = make([room('3,3', 'Architect')], [])
+      for (let round = 0; round < 60; round++) {
+        const before = board
+        board = {
+          ...board,
+          cards: Array.from(
+            { length: 6 },
+            () => kinds[Math.floor(next() * kinds.length)],
+          ),
+        }
+        const plan = snakeTemplatePlan(board, snake, before)!
+        // Misplaced rooms, links through a wall and loops; the dead-end shortage is a risk note.
+        expect(
+          plan.problems.filter((text) => !text.startsWith('死胡同只有')),
+        ).toEqual([])
+        for (const step of plan.steps)
+          board = {
+            ...board,
+            rooms: [
+              ...board.rooms,
+              { id: step.cell, type: step.card, tier: 1, locked: false },
+            ],
+          }
+        board = { ...board, cards: [] }
+      }
+    }
+  })
 })

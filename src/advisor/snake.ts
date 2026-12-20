@@ -10,8 +10,11 @@ import {
   adjacent,
   cardExits,
   displayName,
+  exitArrows,
+  exitOffsets,
   roomKind,
   withoutCard,
+  type Exit,
 } from '../shared/rooms'
 import { isSupportedVersion } from '../shared/version'
 import {
@@ -25,9 +28,10 @@ import {
 import { adjacentOffsets, foyerCell, offsetCell } from './placements'
 
 /**
- * Snake from the 1.0 slide deck (see strategies/research/deck-snake-1.0.md): the author's
- * finished board is the target, and a hand is only ever placed onto it. Every rule here comes
- * from the deck or the author's screenshot; anything the deck does not cover gets no advice.
+ * Snake toward an author's finished board: the target layout comes from the strategy pack
+ * (SnooBAE85's 0.5.5 board, see strategies/research/snoobae85-snake.md), and a hand is only ever
+ * placed onto it. The safety rules (fodder before the merge, dead ends per round, tier 3 rewards,
+ * Spymasters) come from the 1.0 slide deck (strategies/research/deck-snake-1.0.md).
  */
 
 const notRooms = new Set(['path', 'entrance', 'architect', "atziri's chamber"])
@@ -436,15 +440,49 @@ function report(board: Board, layout: SnakeLayout, before: Board): SnakeReport {
   return { stage, status, problems, fodder }
 }
 
-/** A Path card whose exits keep the spine straight: one back toward the Foyer, one onward. */
-function spineCard(cards: string[], hasNext: boolean): string | undefined {
-  const paths = cards.filter((card) => roomKind(card) === 'path')
-  const fits = (card: string, exit: '↙' | '↗') =>
-    !cardExits(card) || cardExits(card)!.includes(exit)
-  return (
-    paths.find((card) => fits(card, '↙') && (!hasNext || fits(card, '↗'))) ??
-    paths.find((card) => fits(card, '↙'))
+/** Position of each cell along the target's links, walking from the Foyer cell. */
+function chainOrder(layout: SnakeLayout): Map<string, number> {
+  const order = new Map<string, number>()
+  const start = layout.spine[0]
+  const queue = [start]
+  order.set(start, 0)
+  while (queue.length) {
+    const id = queue.shift()!
+    for (const [a, b] of layout.links) {
+      const next = a === id ? b : b === id ? a : undefined
+      if (next === undefined || order.has(next)) continue
+      order.set(next, order.get(id)! + 1)
+      queue.push(next)
+    }
+  }
+  return order
+}
+
+/** The exit of a cell that faces its neighbour. */
+function exitTo(from: string, to: string): Exit | undefined {
+  const [r, c] = from.split(',').map(Number)
+  const [tr, tc] = to.split(',').map(Number)
+  return exitArrows.find(
+    (exit) =>
+      r + exitOffsets[exit][0] === tr && c + exitOffsets[exit][1] === tc,
   )
+}
+
+/** A Path card with an exit back to its anchor, and as many of the wanted exits as possible. */
+function spineCard(
+  cards: string[],
+  need: Exit,
+  want: Exit[],
+): string | undefined {
+  const fits = (card: string, exit: Exit) =>
+    !cardExits(card) || cardExits(card)!.includes(exit)
+  return cards
+    .filter((card) => roomKind(card) === 'path' && fits(card, need))
+    .map((card) => ({
+      card,
+      score: want.filter((exit) => fits(card, exit)).length,
+    }))
+    .sort((a, b) => b.score - a.score)[0]?.card
 }
 
 /**
@@ -575,6 +613,13 @@ export function snakeTemplatePlan(
   const spine = layout.spine
   const fodderCells = new Set(layout.fodder)
   const foyer = foyerCell(board.size)
+  const order = chainOrder(layout)
+  const mergeSide = (cell: string): 'foyer' | 'architect' | 'both' => {
+    const at = layout.merge ? order.get(layout.merge) : undefined
+    const index = order.get(cell)
+    if (at === undefined || index === undefined || index === at) return 'both'
+    return index < at ? 'foyer' : 'architect'
+  }
   let rooms: Room[] = [...board.rooms]
   const steps: Move[] = []
   let waitingMerge: string | undefined
@@ -694,12 +739,29 @@ export function snakeTemplatePlan(
         )
       })
 
-    // 1. The spine first: a straight Path up from the Foyer (P.07, P.08 step 1).
+    // 1. The spine first: the Paths from the Foyer that carry the fodder, each off an earlier one.
     const index = spine.findIndex((id) => !cells.has(id))
     if (index >= 0) {
       const cell = spine[index]
-      const anchor = index === 0 ? 'foyer' : spine[index - 1]
-      const card = spineCard(cards, index < spine.length - 1)
+      const anchor =
+        index === 0
+          ? 'foyer'
+          : (spine
+              .slice(0, index)
+              .find((id) => adjacent(id, cell) && cells.get(id) === 'path') ??
+            spine[index - 1])
+      const want = [
+        ...spine.filter((id) => id !== anchor && adjacent(id, cell)),
+        ...[...targetLinks]
+          .map((key) => key.split('|'))
+          .filter((pair) => pair.includes(cell))
+          .map((pair) => pair.find((id) => id !== cell)!),
+      ].flatMap((id) => exitTo(cell, id) ?? [])
+      const card = spineCard(
+        cards,
+        index === 0 ? '↙' : exitTo(cell, anchor)!,
+        want,
+      )
       // A Path links every neighbour: it must not join the Architect side before the fodder.
       const safe = safety(cell, 'path')
       if (!safe.ok || (waitingMerge && safe.left < ends))
@@ -743,22 +805,29 @@ export function snakeTemplatePlan(
           score: number
         }
       | undefined
+    // SnooBAE85 15:10: one chain at a time; the Architect side waits for the outer chain.
+    const innerOpen = !layout.innerAfter || fromFoyer.has(layout.innerAfter)
     for (const [cell, type] of Object.entries(layout.rooms)) {
       if (cells.has(cell)) continue
       const kind = roomKind(type)
       const card = cards.find((value) => roomKind(value) === cardFor(kind))
       if (!card || !clean(cell, kind)) continue
+      // With a fixed merge cell, each side only lays the cells on its own side of it.
+      const side = mergeSide(cell)
       const anchors = neighbours(cell).filter(
         (next) =>
           cells.has(next) &&
           targetLinks.has(pairKey(cell, next)) &&
-          (fromFoyer.has(next) || fromArchitect.has(next)),
+          ((side !== 'architect' && fromFoyer.has(next)) ||
+            (side !== 'foyer' && innerOpen && fromArchitect.has(next))),
       )
       if (!anchors.length) continue
       const merge =
         !merged &&
         anchors.some((id) => fromFoyer.has(id)) &&
         anchors.some((id) => fromArchitect.has(id))
+      // The author's merge cell goes in only as the merge itself, never as one side's next room.
+      if (cell === layout.merge && !merged && !merge) continue
       const score =
         anchors.length + (anchors.some((id) => fromFoyer.has(id)) ? 0.5 : 0)
       const safe = safety(cell, kind)
@@ -813,6 +882,19 @@ export function snakeTemplatePlan(
   }
 
   if (waitingMerge) status.push(waitingMerge)
+  if (
+    layout.innerAfter &&
+    stage === 'chains' &&
+    !chainFrom(
+      cellsOf({ ...board, rooms }, layout),
+      foyer,
+      layout,
+      targetLinks,
+    ).has(layout.innerAfter)
+  )
+    status.push(
+      `先只做外链：入口一侧铺到 ${layout.innerAfter} 之前，建築師一侧不铺（SnooBAE85 15:10，不要同时做多条链）。`,
+    )
   if (blocked.length)
     status.push('已有 3 階情報師：情報師牌不放（P.07 地雷二）。')
   return {

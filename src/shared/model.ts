@@ -175,7 +175,11 @@ export type Playbook = {
 export type SnakeLayout = {
   /** Cell the Architect must stand on before the chains are laid. */
   architect: string
-  /** The straight Path from the Foyer that carries the fodder. */
+  /** The Architect side waits until the Foyer side reaches this cell: one chain at a time. */
+  innerAfter?: string
+  /** The cell that joins the two sides; each side only lays the cells on its own side of it. */
+  merge?: string
+  /** Paths from the Foyer that carry the fodder, in laying order; each touches an earlier one. */
   spine: string[]
   /** Dead-end cells beside the spine for fodder rooms. */
   fodder: string[]

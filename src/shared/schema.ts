@@ -362,6 +362,8 @@ const strategy = z
         layout: z
           .object({
             architect: coordinate,
+            innerAfter: coordinate.optional(),
+            merge: coordinate.optional(),
             spine: z.array(coordinate).min(1),
             fodder: z.array(coordinate),
             rooms: z.record(coordinate, text),
@@ -382,6 +384,12 @@ const strategy = z
               ([a, b]) => known.has(a) && known.has(b) && adjacent(a, b),
             )
           }, '目标布局的连线必须连接两个相邻的已定义格子')
+          .refine(
+            ({ innerAfter, merge, rooms }) =>
+              (!innerAfter || innerAfter in rooms) &&
+              (!merge || merge in rooms),
+            '内链起步格和合链格必须是布局里的房间',
+          )
           .optional(),
       })
       .optional(),
