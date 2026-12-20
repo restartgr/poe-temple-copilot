@@ -56,6 +56,7 @@ export function AdvicePanel({
               {handPlan.steps.map((step, index) => (
                 <li key={JSON.stringify([step.anchor, step.cell])}>
                   <button disabled={index > 0} onClick={() => onPick(step)}>
+                    {step.ruleId === 'snake-refresh-medallion' ? '聖徽·' : ''}
                     {displayName(step.card)} → {step.cell}
                     （接 {step.anchor === 'foyer' ? '門廳' : step.anchor}）
                   </button>
@@ -63,6 +64,8 @@ export function AdvicePanel({
                 </li>
               ))}
             </ol>
+          ) : onSnakeStage ? (
+            <p>{snakeStatus[0] ?? '暂未找到模板落点。'}</p>
           ) : (
             <p>
               手上的牌摆下去都不能让神廟价值增加 {beneficial} 以上。
@@ -72,7 +75,7 @@ export function AdvicePanel({
           )}
           {!!handPlan.kept.length && (
             <p>
-              本轮可以不摆：
+              {onSnakeStage ? '当前计划未用：' : '本轮可以不摆：'}
               {handPlan.kept.map(displayName).join('、')}
               。没用上的牌在开启神廟时会消失；游戏要求至少摆一张时以游戏为准。
             </p>
@@ -83,7 +86,11 @@ export function AdvicePanel({
               。候选：不可叠加，能否超过 3 階未核实。
             </p>
           )}
-          <p className="hint">先摆第 1 步，确认后会重算。以游戏内高亮为准。</p>
+          {!!handPlan.steps.length && (
+            <p className="hint">
+              先摆第 1 步，确认后会重算。以游戏内高亮为准。
+            </p>
+          )}
         </section>
       )}
       <details>

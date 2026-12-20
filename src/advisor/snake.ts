@@ -471,7 +471,11 @@ export function snakeTemplatePlan(
   let road = queenRoad(board, layout, current)
   const temporary =
     board.refreshPaths?.filter(
-      (id) => current.get(id) === 'path' && !layout.spine.includes(id),
+      (id) =>
+        current.has(id) &&
+        !layout.spine.includes(id) &&
+        current.get(id) !== targetKind(layout, id) &&
+        current.get(id) !== 'architect',
     ) ?? []
   if (!road && architect?.id === layout.architect && temporary.length) {
     const cell = temporary[temporary.length - 1]
@@ -485,9 +489,9 @@ export function snakeTemplatePlan(
       blocked,
       title: blocked
         ? '核对临时路 ' + cell + ' 的锁定和分支'
-        : '建築師已到位，清理临时路 ' + cell,
+        : '建築師已到位，清理临时接路格 ' + cell,
       detail:
-        '停止击杀，保留建築師和入口主干。临时路剩 ' +
+        '停止击杀，保留建築師和入口主干。临时接路格剩 ' +
         temporary.length +
         ' 格，清理后开始铺双链。',
     }
@@ -517,32 +521,31 @@ export function snakeTemplatePlan(
       }
     }
   }
-  if (!road && architect && architect.id !== layout.architect) {
+  if (architect && architect.id !== layout.architect) {
     const route = refreshRoute(board, layout, architect.id)
-    const m = route.move
-    const steps: Move[] = m
-      ? [
-          {
-            cell: m.cell,
-            anchor: m.anchor,
-            card: m.card,
-            reason: route.message,
-            ruleId: 'snake-refresh',
-            tier: 1,
-            score: 0,
-            gain: 0,
-            changes: [],
-            possible: [],
-            stage: 'plan',
-            evidence: 'candidate',
-            source: pack.snake!.source,
-            timestamp: 'P.08',
-          },
-        ]
-      : []
+    const steps: Move[] = route.steps.map((m, i) => ({
+      cell: m.cell,
+      anchor: m.anchor,
+      card: m.card,
+      reason: i === 0 ? route.message : '确认上一步后重新核对。',
+      ruleId: m.bonus ? 'snake-refresh-medallion' : 'snake-refresh',
+      tier: 1,
+      score: 0,
+      gain: 0,
+      changes: [],
+      possible: [],
+      stage: 'plan',
+      evidence: 'candidate',
+      source: pack.snake!.source,
+      timestamp: 'P.08',
+    }))
+    const kept = route.steps.reduce(
+      (hand, m) => (m.bonus ? hand : withoutCard(hand, m.card)),
+      board.cards,
+    )
     return {
       steps,
-      kept: m ? withoutCard(board.cards, m.card) : board.cards,
+      kept,
       gain: 0,
       stage,
       fodder,

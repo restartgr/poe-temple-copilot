@@ -103,6 +103,35 @@ function formatMedallions(board: Board): string {
   return [...counts, board.badges.trim()].filter(Boolean).join('、')
 }
 
+function UpdateControl() {
+  const [state, setState] =
+    useState<Awaited<ReturnType<TempleApi['checkUpdate']>>>()
+  const [busy, setBusy] = useState(true)
+  function check() {
+    setBusy(true)
+    void window.temple
+      .checkUpdate()
+      .then(setState, () =>
+        setState({ version: '', message: '更新检查失败，点击重试' }),
+      )
+      .finally(() => setBusy(false))
+  }
+  useEffect(() => {
+    check()
+  }, [])
+  return (
+    <button
+      disabled={busy}
+      onClick={check}
+      title={state?.error ?? '从 GitHub 检查更新，下载完成后下次打开生效'}
+    >
+      {busy
+        ? '正在检查并准备更新…'
+        : (state?.version ? 'v' + state.version + ' · ' : '') + state?.message}
+    </button>
+  )
+}
+
 function App({
   loaded,
   packs,
@@ -446,7 +475,13 @@ function App({
               run: () => removeAt(road.cell),
             },
       }
-    if (!active && !board.cards.length)
+    if (
+      !active &&
+      !board.cards.length &&
+      !handPlan?.steps.length &&
+      (snakeReport?.stage !== 'architect' ||
+        !board.rooms.some((r) => roomKind(r.type) === 'architect'))
+    )
       return {
         stage: phase ?? '本轮开始前',
         title:
@@ -460,8 +495,14 @@ function App({
     if (!active)
       return {
         stage: phase ?? '本轮开始前',
-        detail: snakeReport?.status[0],
-        title: `手上 ${board.cards.length} 张牌，开始本轮`,
+        detail:
+          snakeReport?.stage === 'architect' && !handPlan?.steps.length
+            ? snakeReport.status[1]
+            : snakeReport?.status[0],
+        title:
+          snakeReport?.stage === 'architect' && !handPlan?.steps.length
+            ? snakeReport.status[0]
+            : `手上 ${board.cards.length} 张牌，开始本轮`,
         action: canStart ? { label: '开始本轮', run: startRound } : undefined,
       }
     if (!active.afterPlacement) {
@@ -470,10 +511,13 @@ function App({
       if (step)
         return {
           stage: `${phase ?? '摆放'} 第 ${active.placements.length + 1} 步 / 共 ${total} 步`,
-          title: `把「${displayName(step.card)}」摆到 ${step.cell}（棋盘上的 ①）`,
+          title: `${step.ruleId === 'snake-refresh-medallion' ? '使用烏爾摩堤聖徽，把' : '把'}「${displayName(step.card)}」摆到 ${step.cell}（棋盘上的 ①）`,
           detail: `${step.reason}。游戏里这一格不能放时，改用下方房间编辑手动记录实际位置。`,
           action: {
-            label: '我已在游戏里摆好',
+            label:
+              step.ruleId === 'snake-refresh-medallion'
+                ? '已使用聖徽并摆好'
+                : '我已在游戏里摆好',
             run: () =>
               dispatch({
                 type: 'place',
@@ -571,6 +615,7 @@ function App({
             PoE2 {normalizeVersion(board.version) || CURRENT_GAME_VERSION}
           </span>
           <span className="appbar-spacer" />
+          <UpdateControl />
           <label>
             攻略{' '}
             <select

@@ -8,6 +8,8 @@ import {
   type Session,
 } from '../../shared/model'
 import {
+  addedRooms,
+  updateAddedRooms,
   isCellInBounds,
   mergeObservedCards,
   roomKind,
@@ -147,20 +149,30 @@ export function sessionReducer(session: Session, action: Action): Session {
     case 'place': {
       const { placement, room } = action
       const board = session.board
+      const bonus = placement.ruleId === 'snake-refresh-medallion'
+      const extras = addedRooms(board)
+      const index = extras.indexOf(roomKind(placement.card))
+      if (bonus && (index < 0 || !roomKind(placement.card))) return session
+      const source = bonus ? { ...board, cards: [placement.card] } : board
       // Placement provenance belongs to a round. Without one, record the room manually.
       if (
         !active ||
         (active.afterPlacement && placement.anchor !== 'unlinked') ||
         room.id !== placement.cell ||
         roomKind(placement.card) !== roomKind(room.type) ||
-        !placementIsAvailable(board, placement)
+        !placementIsAvailable(source, placement)
       )
         return session
       return {
         ...session,
         board: {
           ...board,
-          ...(placement.ruleId === 'snake-refresh' && {
+          ...(bonus &&
+            updateAddedRooms(
+              board,
+              extras.filter((_, i) => i !== index),
+            )),
+          ...((bonus || placement.ruleId === 'snake-refresh') && {
             refreshPaths: [...(board.refreshPaths ?? []), room.id],
           }),
           rooms: [...board.rooms, room],
@@ -170,7 +182,7 @@ export function sessionReducer(session: Session, action: Action): Session {
           ...(placement.anchor === 'foyer' && {
             queen: { ...queenProgress(board), foyerLinked: true },
           }),
-          cards: withoutCard(board.cards, placement.card),
+          cards: bonus ? board.cards : withoutCard(board.cards, placement.card),
         },
         history: session.history.map((round) =>
           round === active
