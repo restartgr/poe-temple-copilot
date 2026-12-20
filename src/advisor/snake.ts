@@ -370,7 +370,7 @@ function report(board: Board, layout: SnakeLayout, before: Board): SnakeReport {
     )
   const fodder = confirmedFodder(board, layout, cells, before)
   status.push(
-    `目标格完成 ${done}/${targets.length}；${merged ? '两段链已经接上' : `門廳一侧 ${targets.filter((id) => fromFoyer.has(id)).length} 格，建築師一侧 ${targets.filter((id) => fromArchitect.has(id)).length} 格，尚未合链`}；有效消耗房 ${fodder}/${layout.fodder.length}。`,
+    `目标格完成 ${done}/${targets.length}；${merged ? '两段链已经接上' : `入口一侧 ${targets.filter((id) => fromFoyer.has(id)).length} 格，建築師一侧 ${targets.filter((id) => fromArchitect.has(id)).length} 格，尚未合链`}；有效消耗房 ${fodder}/${layout.fodder.length}。`,
   )
   for (const [id, kind] of cells) {
     const want = targetKind(layout, id)
@@ -716,8 +716,8 @@ export function snakeTemplatePlan(
           cell,
           anchor,
           index === 0
-            ? '門廳第一格路徑：链从这里起步，以后也是消耗区的主干'
-            : '消耗区主干：从門廳拉出的独立直路徑（P.07）',
+            ? '入口第一格路徑：链从这里起步，以后也是消耗区的主干'
+            : '消耗区主干：从入口拉出的独立直路徑（P.07）',
           'snake-layout-spine',
         )
         continue
@@ -793,7 +793,7 @@ export function snakeTemplatePlan(
         best.cell,
         best.anchor,
         best.merge
-          ? `合链：门廳一侧与建築師一侧在这里接上（P.08 第 3 步），按作者布局放${displayName(layout.rooms[best.cell])}`
+          ? `合链：入口一侧与建築師一侧在这里接上（P.08 第 3 步），按作者布局放${displayName(layout.rooms[best.cell])}`
           : `按作者布局放${displayName(layout.rooms[best.cell])}${kind === 'legion barracks' ? '（放衛兵，旁边的情報師会把它转成軍團營房）' : ''}，接 ${best.anchor}`,
         'snake-layout-room',
       )

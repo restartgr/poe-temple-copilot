@@ -1,3 +1,5 @@
+import { BoardView } from '../src/renderer/src/components/BoardView'
+import { initial } from '../src/shared/model'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { RoomEditor } from '../src/renderer/src/components/RoomEditor'
@@ -50,4 +52,25 @@ it('does not claim low value when the snake planner has stopped', () => {
   expect(html).toContain('已接通')
   expect(html).not.toContain('不能让神廟价值增加')
   expect(html).not.toContain('本轮可以不摆')
+})
+
+it('fixes the queen outside the board and omits non-placeable rooms from the picker', () => {
+  const editor = renderToStaticMarkup(<RoomEditor {...props} />)
+  for (const key of [
+    'IconAtziri',
+    '門廳',
+    '改造研究所',
+    'Terraforming Research',
+  ])
+    expect(editor).not.toContain(key)
+  expect(editor).toContain('IconArchitect')
+  for (const size of [5, 9, 11]) {
+    const map = renderToStaticMarkup(
+      <BoardView board={{ ...initial.board, size }} />,
+    )
+    expect(map.match(/<image [^>]*IconAtziri\.webp/g)).toHaveLength(1)
+    expect(map).toContain('aria-label="阿茲里的密室"')
+    expect(map).not.toContain('門廳')
+    expect(map).not.toContain('· 对面')
+  }
 })

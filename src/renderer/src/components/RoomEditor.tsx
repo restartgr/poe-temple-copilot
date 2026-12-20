@@ -11,6 +11,14 @@ import {
 import { PathIcon } from './PathIcon'
 import { RoomIcon } from './RoomIcon'
 
+// Keep the full catalog for old saves and replay, but only offer editable rooms.
+const excluded = new Set([
+  "atziri's chamber",
+  'entrance',
+  'terraforming research',
+])
+const editableRooms = roomCatalog.filter((room) => !excluded.has(room.kind))
+
 type Props = {
   selected: string
   room?: Room
@@ -73,7 +81,7 @@ export function RoomEditor({
         )}
       </p>
       <div className="shapes rooms small" role="group" aria-label="房间">
-        {roomCatalog.map((candidate) => (
+        {editableRooms.map((candidate) => (
           <button
             key={candidate.kind}
             aria-label={candidate.kind === 'path' ? '路徑' : candidate.type[1]}
@@ -164,7 +172,7 @@ export function RoomEditor({
         {placement
           ? placement.anchor === 'unlinked'
             ? '确认摆放皇家通道室'
-            : `确认摆放并连接 ${placement.anchor === 'foyer' ? '門廳' : placement.anchor}`
+            : `确认摆放并连接 ${placement.anchor === 'foyer' ? '入口' : placement.anchor}`
           : '记录房间'}
       </button>
       {placement && <button onClick={onCancelPlacement}>改为手动记录</button>}

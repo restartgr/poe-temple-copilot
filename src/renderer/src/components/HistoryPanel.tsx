@@ -181,7 +181,7 @@ export function HistoryPanel({
                         <th>格</th>
                         <th>房间</th>
                         <th>结果</th>
-                        <th>距門廳</th>
+                        <th>距入口</th>
                         <th>依赖它</th>
                         <th>链末端</th>
                         <th>本轮新放</th>
