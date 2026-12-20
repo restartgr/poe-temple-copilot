@@ -42,7 +42,7 @@ export function CardsPanel({
 }: {
   board: Board
   /** Planned placements, in order. Shown on the matching cards. */
-  plan?: readonly { card: string; cell: string }[]
+  plan?: readonly { card: string; cell: string; ruleId?: string }[]
   onChange: (patch: Partial<Board>) => void
   onCommitCards: () => void
 }) {
@@ -63,7 +63,8 @@ export function CardsPanel({
 
   // Match each planned step to one card in the hand.
   const hints = new Map<number, { cell: string; order: number }>()
-  plan?.forEach(({ card, cell }, order) => {
+  plan?.forEach(({ card, cell, ruleId }, order) => {
+    if (ruleId === 'snake-refresh-medallion') return
     const index = board.cards.findIndex(
       (value, i) => !hints.has(i) && sameCard(value, card),
     )
@@ -106,7 +107,9 @@ export function CardsPanel({
                   {hint
                     ? `${hint.order === 0 ? '★ ' : ''}第 ${hint.order + 1} 步 → ${hint.cell}`
                     : plan
-                      ? '不用摆'
+                      ? board.strategy === 'monster-snake'
+                        ? '暂未用'
+                        : '不用摆'
                       : ''}
                 </small>
               </span>

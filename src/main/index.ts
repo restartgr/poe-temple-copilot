@@ -1,3 +1,4 @@
+import { checkUpdate, portableRoot, launchTarget, confirmBoot } from './updates'
 import { app, BrowserWindow, dialog, ipcMain, net, shell } from 'electron'
 import { dirname, join } from 'node:path'
 import { isGuideSourceUrl } from '../shared/links'
@@ -13,8 +14,48 @@ if (!app.requestSingleInstanceLock()) {
     if (window?.isMinimized()) window.restore()
     window?.focus()
   })
-  app.whenReady().then(() => {
-    const root = app.isPackaged ? dirname(process.execPath) : process.cwd()
+  app.whenReady().then(async () => {
+    const exeDir = dirname(process.execPath)
+    const portable =
+      app.isPackaged && process.platform === 'win32' && process.arch === 'x64'
+    const root = portable
+      ? portableRoot(exeDir)
+      : app.isPackaged
+        ? exeDir
+        : process.cwd()
+    const version = app.getVersion()
+    if (portable && root === exeDir) {
+      const target = await launchTarget(root, version).catch(() => undefined)
+      if (target) {
+        app.relaunch({ execPath: target, args: [] })
+        app.exit(0)
+        return
+      }
+    }
+    let checking: Promise<string | undefined> | undefined
+    ipcMain.handle('updates:check', async () => {
+      if (!portable) return { version, message: '开发模式' }
+      try {
+        checking ??= checkUpdate(root, version, (url, opts) =>
+          net.fetch(url, opts),
+        ).finally(() => {
+          checking = undefined
+        })
+        const pending = await checking
+        return {
+          version,
+          message: pending
+            ? '已准备 ' + pending + '，下次打开自动更新'
+            : '已是最新版本',
+        }
+      } catch (e) {
+        return {
+          version,
+          message: '更新检查失败，点击重试',
+          error: e instanceof Error ? e.message : '网络不可用',
+        }
+      }
+    })
     const sessionFile = join(root, 'data', 'session.json')
     const store = createSessionStore(sessionFile)
     const strategies = app.isPackaged ? process.resourcesPath : root
@@ -77,7 +118,11 @@ if (!app.requestSingleInstanceLock()) {
     let closePending = false
     let safeToClose = false
     ipcMain.on('close-handler-ready', (event, ready: boolean) => {
-      if (event.sender === win.webContents) closeHandlerReady = ready
+      if (event.sender === win.webContents) {
+        closeHandlerReady = ready
+        if (ready && portable && root !== exeDir)
+          void confirmBoot(root, version).catch(console.error)
+      }
     })
     ipcMain.on('close-flushed', (event, success: boolean) => {
       if (event.sender !== win.webContents || !closePending) return

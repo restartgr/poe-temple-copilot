@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Placement, Room, RoomRemoval } from '../../../shared/model'
 import { roomCatalog } from '../../../shared/poe2db'
 import {
+  displayName,
   cardExits,
   pathCard,
   pathShapes,
@@ -35,8 +36,12 @@ export function RoomEditor({
   onToggleLink,
   onRemove,
 }: Props) {
-  const [type, setType] = useState(placement?.card ?? room?.type ?? 'Smithy')
-  const [tier, setTier] = useState(String(room?.tier ?? 1))
+  const [type, setType] = useState(
+    placement?.card ??
+      (room && roomKind(room.type) === 'path' ? room.type : 'Path'),
+  )
+  const [tier, setTier] = useState('1')
+  const [changed, setChanged] = useState(false)
   const tierValue = Number(tier)
   const kind = roomKind(type)
   const entry = roomCatalog.find((candidate) => candidate.kind === kind)
@@ -61,6 +66,11 @@ export function RoomEditor({
             ? '路徑'
             : entry.type[1]
           : `${type}（不在 PoE2DB 房间表）`}
+        {room && !placement && (
+          <span>
+            （已记录：{displayName(room.type)} · {room.tier} 階）
+          </span>
+        )}
       </p>
       <div className="shapes rooms small" role="group" aria-label="房间">
         {roomCatalog.map((candidate) => (
@@ -74,12 +84,15 @@ export function RoomEditor({
                 add(candidate.type[0], candidate.tiers[0].tier)
                 return
               }
+              setChanged(true)
               setType(
                 candidate.kind === 'path'
                   ? pathCard(exits ?? pathShapes[0])
                   : candidate.type[0],
               )
-              if (!candidate.tiers.some((t) => t.tier === tierValue))
+              if (room && candidate.kind === roomKind(room.type))
+                setTier(String(room.tier))
+              else if (!candidate.tiers.some((t) => t.tier === tierValue))
                 setTier(String(candidate.tiers[0].tier))
             }}
           >
@@ -98,9 +111,11 @@ export function RoomEditor({
               key={shape.join('')}
               aria-label={`开口 ${shape.join('')}`}
               aria-pressed={exits?.join('') === shape.join('')}
-              onClick={() =>
-                quickAdd ? add(pathCard(shape), 1) : setType(pathCard(shape))
-              }
+              onClick={() => {
+                if (quickAdd) return add(pathCard(shape), 1)
+                setChanged(true)
+                setType(pathCard(shape))
+              }}
             >
               <PathIcon exits={shape} size={34} />
             </button>
@@ -109,7 +124,7 @@ export function RoomEditor({
       )}
       {quickAdd && (
         <p className="hint">
-          点房间图标直接添加；路徑先点路徑图标，再点开口形状。按该房间的最低階记录，之后可在这里改階級。
+          点房间图标直接添加；路徑直接点开口形状。按该房间的最低階记录，之后可在这里改階級。
         </p>
       )}
       {kind !== 'path' && !quickAdd && (
@@ -117,7 +132,10 @@ export function RoomEditor({
           階級{' '}
           <select
             value={tier}
-            onChange={(event) => setTier(event.target.value)}
+            onChange={(event) => {
+              setChanged(true)
+              setTier(event.target.value)
+            }}
           >
             {[1, 2, 3, 4].map((value) => {
               const name = entry?.tiers.find((t) => t.tier === value)?.names[1]
@@ -132,7 +150,7 @@ export function RoomEditor({
       )}
       <button
         hidden={quickAdd}
-        disabled={!valid}
+        disabled={!valid || !!(room && !placement && !changed)}
         onClick={() =>
           valid &&
           onRecord({

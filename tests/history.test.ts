@@ -265,3 +265,35 @@ it('retains temporary paths across reload and clears the tag on removal', () => 
   })
   expect(session.board.refreshPaths).toEqual([])
 })
+
+it('spends only the confirmed room medallion, leaving hand cards unchanged', () => {
+  const b = {
+    ...initial.board,
+    cards: ['Garrison', 'Commander'],
+    rooms: [{ id: '8,4', type: 'Path', tier: 1, locked: false }],
+    medallions: { "Uromoti's Medallion": 2 },
+    uromotiRooms: ['smithy', 'garrison'],
+  }
+  const started = sessionReducer(
+    { ...initial, board: b },
+    { type: 'start', round: { ...round, before: b } },
+  )
+  const placed = sessionReducer(started, {
+    type: 'place',
+    room: { id: '8,5', tier: 1, type: 'garrison', locked: false },
+    placement: {
+      cell: '8,5',
+      anchor: '8,4',
+      card: 'garrison',
+      ruleId: 'snake-refresh-medallion',
+      evidence: 'candidate',
+      stage: 'plan',
+      source: 'synthetic',
+      timestamp: 'P.08',
+    },
+  })
+  expect(placed.board.cards).toEqual(b.cards)
+  expect(placed.board.uromotiRooms).toEqual(['smithy'])
+  expect(placed.board.medallions).toEqual({ "Uromoti's Medallion": 1 })
+  expect(parseSession(placed).board.refreshPaths).toEqual(['8,5'])
+})

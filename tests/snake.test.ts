@@ -1,3 +1,4 @@
+import { roomKind } from '../src/shared/rooms'
 import { describe, expect, it } from 'vitest'
 import { initial, type Board, type Playbook } from '../src/shared/model'
 import {
@@ -396,7 +397,8 @@ it('keeps refresh paths through save/load, follows rerolls and resumes the snake
     ['Path ↖↘', 'Path ↗↙'],
   )
   const plan = () => snakeTemplatePlan(b, snake)!
-  expect(plan().road?.cell).toBe('0,4')
+  expect(plan().road).toBeUndefined()
+  expect(plan().steps[0].cell).toBe('5,4')
   b.rooms.pop()
   expect(plan().steps[0]).toMatchObject({
     cell: '5,4',
@@ -444,4 +446,57 @@ it('restores a broken merge and distinguishes a converted path from a missing ro
   b.rooms.push(path('5,6'))
   expect(plan().road).toMatchObject({ cell: '5,6', blocked: true })
   expect(plan().steps).toEqual([])
+})
+
+it('bridges an existing central path with a room medallion and a hand card, then stops', async () => {
+  const { loadPlaybooks } = await import('../src/main/storage')
+  const snake = (await loadPlaybooks('strategies')).packs.find(
+    (p) => p.id === 'monster-snake',
+  )!
+  const board = make(
+    [
+      room('3,6', 'Architect'),
+      room('0,4', 'Armoury'),
+      ...Array.from({ length: 8 }, (_, i) => room(i + 1 + ',4', 'Path ↗↙↘')),
+    ],
+    [
+      'Flesh Surgeon',
+      'Commander',
+      'Generator',
+      'Corruption Chamber',
+      'Golem Works',
+      'Armoury',
+    ],
+  )
+  board.medallions = { "Uromoti's Medallion": 3 }
+  board.uromotiRooms = ['garrison', 'smithy', 'treasure vault']
+  const plan = () => snakeTemplatePlan(board, snake)!
+  const first = plan()
+  expect(first.road).toBeUndefined()
+  expect(first.steps.map((s) => [s.cell, s.ruleId, roomKind(s.card)])).toEqual([
+    ['2,5', 'snake-refresh-medallion', 'garrison'],
+    ['2,6', 'snake-refresh', 'commander'],
+  ])
+  expect(first.kept).toHaveLength(5)
+  board.rooms.push(room('2,5', 'Garrison'))
+  board.uromotiRooms.shift()
+  const second = plan()
+  expect(second.steps[0]).toMatchObject({
+    anchor: '2,5',
+    cell: '2,6',
+    card: 'Commander',
+  })
+  board.rooms.push(room('2,6', 'Commander'))
+  expect(plan().steps).toEqual([])
+  expect(plan().status[0]).toContain('停手')
+})
+
+it('respects a closed path exit, the reserved goal and unknown tokens', () => {
+  const b = make(
+    [path('8,4'), room('7,4', 'Path ↗↙'), room('7,6', 'Architect')],
+    ['Commander'],
+  )
+  b.medallions = { "Uromoti's Medallion": 1 }
+  b.reservedCells = ['8,5', '6,4']
+  expect(snakeTemplatePlan(b, pack)!.steps).toEqual([])
 })
