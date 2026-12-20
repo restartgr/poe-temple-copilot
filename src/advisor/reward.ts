@@ -39,3 +39,8 @@ export function rankRewards(
     })
     .sort((a, b) => Number(!!a.warning) - Number(!!b.warning))
 }
+
+/** Every free green cell sits on our route, plan or reserved cells: skip the reward. */
+export function shouldSkipReward(options: readonly { warning: string }[]) {
+  return options.length > 0 && options.every((o) => !!o.warning)
+}

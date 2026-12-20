@@ -1,5 +1,9 @@
 import { useRef, useState } from 'react'
-import { parseRewardCells, rankRewards } from '../../../advisor/reward'
+import {
+  parseRewardCells,
+  rankRewards,
+  shouldSkipReward,
+} from '../../../advisor/reward'
 import { queenRoute } from '../../../advisor/queen'
 import type { Board, Playbook } from '../../../shared/model'
 import { roomKind } from '../../../shared/rooms'
@@ -54,6 +58,8 @@ export function RewardPanel({ board, pack, save }: Props) {
   const best = plan
     ? plan.candidates[0]?.cell
     : options.find((o) => !o.warning)?.id
+  // The green cells are fixed before the room type is offered, so this does not wait for it.
+  const skip = name !== royal && shouldSkipReward(options)
   const close = () => dialog.current?.close()
   return (
     <section>
@@ -79,6 +85,7 @@ export function RewardPanel({ board, pack, save }: Props) {
           aria-label="奖励房"
           value={name}
           onChange={(e) => {
+            // Keep the green cells: the game fixes them before offering the room type.
             setName(e.target.value)
             choose('')
           }}
@@ -138,7 +145,13 @@ export function RewardPanel({ board, pack, save }: Props) {
             }}
           />
         </div>
-        {name && !!valid.length && (
+        {skip && (
+          <p className="warn" role="status">
+            绿格全在我们必经的位置（{options.map((o) => o.warning).join('、')}
+            ），跳过奖励：点「本次不放奖励房」。
+          </p>
+        )}
+        {name && !!valid.length && !skip && (
           <p>
             {best
               ? '建议 ' +
@@ -148,7 +161,7 @@ export function RewardPanel({ board, pack, save }: Props) {
                   : '，避开规划位。同等条件可任选。')
               : plan
                 ? '暂无可推荐的皇家通道室位置，请核对高亮格与保留格。'
-                : '全部与规划冲突，建议不放。'}
+                : '全部与规划冲突，跳过奖励。'}
           </p>
         )}
         <div>
@@ -179,6 +192,7 @@ export function RewardPanel({ board, pack, save }: Props) {
           记录已放置 {name} {choice}
         </button>{' '}
         <button
+          className={skip ? 'primary' : undefined}
           onClick={() => {
             save('建筑师奖励未放置', {})
             close()

@@ -1,5 +1,9 @@
 import { it, expect } from 'vitest'
-import { parseRewardCells, rankRewards } from '../src/advisor/reward'
+import {
+  parseRewardCells,
+  rankRewards,
+  shouldSkipReward,
+} from '../src/advisor/reward'
 import { initial, type SnakeLayout } from '../src/shared/model'
 import { roomKind } from '../src/shared/rooms'
 import { sessionReducer } from '../src/renderer/src/session'
@@ -53,4 +57,21 @@ it('persists restricted rooms and skips without altering the hand or board', () 
         .board,
     ).toEqual(next.board)
   }
+})
+it('says to skip the reward only when every free green cell is on our route or plan', () => {
+  const layout: SnakeLayout = {
+    architect: '3,5',
+    rooms: { '0,2': 'Smithy' },
+    spine: ['4,4'],
+    fodder: [],
+    links: [],
+  }
+  const board = { ...initial.board, reservedCells: ['6,6'] }
+  expect(
+    shouldSkipReward(rankRewards(board, layout, ['0,2', '3,5', '4,4', '6,6'])),
+  ).toBe(true)
+  expect(shouldSkipReward(rankRewards(board, layout, ['0,2', '1,1']))).toBe(
+    false,
+  )
+  expect(shouldSkipReward([])).toBe(false)
 })
