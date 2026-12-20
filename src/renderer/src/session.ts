@@ -160,6 +160,9 @@ export function sessionReducer(session: Session, action: Action): Session {
         ...session,
         board: {
           ...board,
+          ...(placement.ruleId === 'snake-refresh' && {
+            refreshPaths: [...(board.refreshPaths ?? []), room.id],
+          }),
           rooms: [...board.rooms, room],
           edges: ['foyer', 'unlinked'].includes(placement.anchor)
             ? board.edges
@@ -197,6 +200,11 @@ export function sessionReducer(session: Session, action: Action): Session {
         ...session,
         board: {
           ...session.board,
+          ...(session.board.refreshPaths && {
+            refreshPaths: session.board.refreshPaths.filter(
+              (id) => id !== action.id,
+            ),
+          }),
           rooms: action.becamePath
             ? session.board.rooms.map((item) =>
                 item.id === action.id

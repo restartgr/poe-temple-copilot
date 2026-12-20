@@ -235,3 +235,33 @@ describe('fixed game version', () => {
     expect(withCurrentVersion(running)).toBe(running)
   })
 })
+
+it('retains temporary paths across reload and clears the tag on removal', () => {
+  const b = { ...initial.board, cards: ['Path'] }
+  let session = sessionReducer(
+    { ...initial, board: b },
+    { type: 'start', round: { ...round, before: b } },
+  )
+  session = sessionReducer(session, {
+    type: 'place',
+    room: { id: '8,4', tier: 1, type: 'Path', locked: false },
+    placement: {
+      cell: '8,4',
+      anchor: 'foyer',
+      card: 'Path',
+      ruleId: 'snake-refresh',
+      evidence: 'candidate',
+      stage: 'plan',
+      source: 'synthetic',
+      timestamp: 'P.08',
+    },
+  })
+  session = parseSession(session)
+  expect(session.board.refreshPaths).toEqual(['8,4'])
+  session = sessionReducer(session, {
+    type: 'removeRoom',
+    id: '8,4',
+    kind: 'manual',
+  })
+  expect(session.board.refreshPaths).toEqual([])
+})

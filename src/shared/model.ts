@@ -9,6 +9,7 @@ export type Board = {
   version: string
   strategy: string
   size: number
+  refreshPaths?: string[]
   snakeStage?: SnakeStage
   queen?: QueenProgress
   reservedCells?: string[]
@@ -109,7 +110,7 @@ export const initial: Session = {
     cards: [],
     badges: '',
     version: CURRENT_GAME_VERSION,
-    strategy: 'smithy-hydra',
+    strategy: 'monster-snake',
     size: 9,
   },
   history: [],

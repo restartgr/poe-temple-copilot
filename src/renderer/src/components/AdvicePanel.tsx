@@ -24,7 +24,8 @@ export function AdvicePanel({
   guide,
   gameVersion,
   hasPuhuarte,
-  snakeStage,
+  snakeStage: manualStage,
+  autoStage,
   snakeWarnings = [],
   snakeStatus = [],
   onSnakeStage,
@@ -38,11 +39,13 @@ export function AdvicePanel({
   guide?: Playbook['hydra'] | Playbook['snake']
   gameVersion: string
   hasPuhuarte: boolean
+  autoStage?: SnakeStage
   snakeStage?: SnakeStage
   snakeWarnings?: string[]
   snakeStatus?: string[]
-  onSnakeStage?: (stage: SnakeStage) => void
+  onSnakeStage?: (stage: SnakeStage | undefined) => void
 }) {
+  const snakeStage = manualStage ?? autoStage
   return (
     <>
       {canPlace && handPlan && (
@@ -139,13 +142,24 @@ export function AdvicePanel({
                 <label>
                   蛇链阶段
                   <select
-                    value={snakeStage ?? ''}
+                    value={manualStage ?? ''}
                     onChange={(event) =>
-                      onSnakeStage(event.target.value as SnakeStage)
+                      onSnakeStage(
+                        (event.target.value || undefined) as
+                          SnakeStage | undefined,
+                      )
                     }
                   >
-                    <option value="" disabled>
-                      选择当前阶段
+                    <option value="">
+                      自动跟随盘面
+                      {autoStage &&
+                        ' · ' +
+                          {
+                            architect: '定位建築師',
+                            chains: '铺双链',
+                            fodder: '准备合链',
+                            expand: '维护与扩建',
+                          }[autoStage]}
                     </option>
                     <option value="architect">1. 洗建築師位置</option>
                     <option value="chains">2. 分开铺两条链</option>
@@ -155,13 +169,13 @@ export function AdvicePanel({
                 </label>
                 {snakeStage === 'architect' && (
                   <p>
-                    不要留恋任何房间。用路徑隔开左侧和下方，铺最短路去打建築師，直到建築師刷在右上角（离阿茲里隔一格）就停手不打，把建築師之室标在棋盘上。
+                    先标出建築師之室，按下方模板坐标核对位置。到位后停手，保留链尾。
                   </p>
                 )}
                 {snakeStage === 'chains' && (
                   <p>
                     外圈贴墙绕工业链（魔像工坊 ↔ 鑄造師 ↔
-                    軍械庫），右侧与中下方折返铺军事链和魔法链。不同链的房间挨着也不相连，可以肩并肩贴墙，但不要用路徑把它们接上。哪组牌先齐就先铺哪组，本轮计划按这三条链的房间加权。
+                    軍械庫），右侧与中下方折返铺军事链和魔法链。不同链的房间挨着也不相连，可以肩并肩贴墙，但不要用路徑把它们接上。哪组牌先齐就先铺哪组，按下方模板格位摆放，确认游戏内连线。
                   </p>
                 )}
                 {snakeStage === 'fodder' && (

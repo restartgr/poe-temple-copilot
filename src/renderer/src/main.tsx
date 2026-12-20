@@ -141,10 +141,10 @@ function App({
     () =>
       planReady
         ? pack?.snake
-          ? snakePlan(board, pack)
+          ? snakePlan(board, pack, active?.before)
           : planHand(board, pack)
         : undefined,
-    [planReady, board, pack],
+    [planReady, board, pack, active?.before],
   )
   // The snake template plan already holds its fodder steps.
   const candidates = pack?.snake ? [] : hydra(board, packs, canPlace)
@@ -152,6 +152,15 @@ function App({
     handPlan && 'status' in handPlan
       ? (handPlan as SnakeTemplatePlan)
       : undefined
+  const road = snakeReport?.road
+  const phase =
+    snakeReport &&
+    {
+      architect: '刷新建築師',
+      chains: '铺双链',
+      fodder: '补消耗房与合链',
+      expand: '维护与扩建',
+    }[snakeReport.stage]
   const snakeNotes =
     canPlace && pack?.snake
       ? [...(snakeReport?.problems ?? []), ...snakeWarnings(board, pack)]
@@ -179,6 +188,7 @@ function App({
 
   // Advice shown right now, attached to each logged step so a wrong strategy call can be traced.
   const shownAdvice = [
+    ...(road ? [road.title] : []),
     ...recommendations.map(({ text }) => text),
     ...(handPlan?.steps ?? []).map(
       (step, index) => `计划${index + 1}：${placementLabel(step)}`,
@@ -251,6 +261,23 @@ function App({
     )
   }
 
+  function recordArchitect(id: string) {
+    if (!isCellInBounds(id, board.size) || board.rooms.some((r) => r.id === id))
+      return
+    const old = board.rooms
+      .filter((r) => roomKind(r.type) === 'architect')
+      .map((r) => r.id)
+    patch({
+      rooms: [
+        ...board.rooms.filter((r) => !old.includes(r.id)),
+        { id, type: 'Architect', tier: 1, locked: false },
+      ],
+      edges: board.edges.filter((e) => !e.some((c) => old.includes(c))),
+      reservedCells: board.reservedCells?.filter((c) => c !== id),
+    })
+    setSelectedPlacement(undefined)
+    setEditorMessage('建築師已更新至 ' + id + '，请核对新位置连线。')
+  }
   function selectCell(id: string) {
     if (markingAccess && pack?.queen) {
       if (
@@ -348,6 +375,10 @@ function App({
     patch({
       rooms: [...board.rooms.filter(({ id }) => id !== value.id), value],
       ...(typeChanged &&
+        board.refreshPaths && {
+          refreshPaths: board.refreshPaths.filter((id) => id !== value.id),
+        }),
+      ...(typeChanged &&
         board.queen && {
           queen: {
             ...board.queen,
@@ -375,6 +406,7 @@ function App({
         before: board,
         availableCards: board.cards,
         recommendations: [
+          ...(road ? [road.title] : []),
           ...recommendations.map(({ text }) => text),
           ...[...candidates, ...(queenPlan?.candidates ?? [])].map(
             (placement) => `${placementLabel(placement)}（未实测候选）`,
@@ -392,16 +424,37 @@ function App({
 
   // The single next action, so the player can follow the tool without reading the panels.
   function nextStep(): Step {
+    if (road)
+      return {
+        stage: board.refreshPaths?.includes(road.cell)
+          ? '蛇链 · 收回临时路'
+          : pack?.snake?.layout?.rooms[road.cell] && !road.cell.endsWith(',4')
+            ? '蛇链 · 修复蛇身'
+            : '蛇链 · 清理旧中路',
+        title: road.title,
+        detail: road.detail,
+        action: road.blocked
+          ? { label: '查看冲突格', run: () => selectCell(road.cell) }
+          : {
+              label: '已在游戏中拆掉 ' + road.cell,
+              run: () => removeAt(road.cell),
+            },
+      }
     if (!active && !board.cards.length)
       return {
-        stage: '本轮开始前',
-        title: '在下方「本轮房间牌」点「+ 添加」，选出控制台给的牌',
+        stage: phase ?? '本轮开始前',
+        title:
+          snakeReport?.stage === 'architect' &&
+          !board.rooms.some((r) => roomKind(r.type) === 'architect')
+            ? '点棋盘空格，记录建築師当前位置'
+            : '在下方「本轮房间牌」点「+ 添加」，选出控制台给的牌',
         detail:
           '路徑按牌面开口选形状；同一种牌有几张就点几次。点错了点牌上的 ×。',
       }
     if (!active)
       return {
-        stage: '本轮开始前',
+        stage: phase ?? '本轮开始前',
+        detail: snakeReport?.status[0],
         title: `手上 ${board.cards.length} 张牌，开始本轮`,
         action: canStart ? { label: '开始本轮', run: startRound } : undefined,
       }
@@ -410,7 +463,7 @@ function App({
       const total = (handPlan?.steps.length ?? 0) + active.placements.length
       if (step)
         return {
-          stage: `摆放 第 ${active.placements.length + 1} 步 / 共 ${total} 步`,
+          stage: `${phase ?? '摆放'} 第 ${active.placements.length + 1} 步 / 共 ${total} 步`,
           title: `把「${displayName(step.card)}」摆到 ${step.cell}（棋盘上的 ①）`,
           detail: `${step.reason}。游戏里这一格不能放时，改用下方房间编辑手动记录实际位置。`,
           action: {
@@ -438,12 +491,16 @@ function App({
           },
         }
       return {
-        stage: '摆放',
-        title: queenPlan
-          ? '按右侧阿茲里短线面板摆放，摆完点下面按钮'
-          : board.cards.length
-            ? `剩下的牌不用摆（${board.cards.map(displayName).join('、')}），去开启神廟`
-            : '牌都摆完了，去开启神廟',
+        stage: phase ?? '摆放',
+        detail: snakeReport?.status.at(-1),
+        title:
+          snakeReport?.stage === 'architect'
+            ? snakeReport.status[0]
+            : queenPlan
+              ? '按右侧阿茲里短线面板摆放，摆完点下面按钮'
+              : board.cards.length
+                ? `剩下的牌不用摆（${board.cards.map(displayName).join('、')}），去开启神廟`
+                : '牌都摆完了，去开启神廟',
         action: canMarkRound
           ? {
               label: '已开启神廟',
@@ -457,7 +514,9 @@ function App({
     }
     return {
       stage: '打完神廟后',
-      title: '在棋盘上点每个不穩定的房间，按游戏里的结果记录',
+      title: pack?.snake
+        ? '记录炸点。建築師换位时点新格，再点「记录建築師新位置」'
+        : '在棋盘上点每个不穩定的房间，按游戏里的结果记录',
       detail:
         '房间消失点「记录房间不穩定」；变成路徑点「不穩定后变成路徑」。记完后点下面按钮结束本轮，没有房间不穩定也直接点。',
       action: canMarkRound
@@ -612,6 +671,14 @@ function App({
           </div>
           {!replayBoard && (
             <div className="panel">
+              {pack?.snake &&
+                selected &&
+                !room &&
+                isCellInBounds(selected, board.size) && (
+                  <button onClick={() => recordArchitect(selected)}>
+                    记录建築師新位置 {selected}
+                  </button>
+                )}
               <RoomEditor
                 key={JSON.stringify([
                   selected,
@@ -716,6 +783,7 @@ function App({
                     guide={guide}
                     hasPuhuarte={hasMedallion(board, "Puhuarte's Medallion")}
                     snakeStage={pack?.snake ? board.snakeStage : undefined}
+                    autoStage={snakeReport?.stage}
                     snakeWarnings={snakeNotes}
                     snakeStatus={snakeReport?.status}
                     onSnakeStage={

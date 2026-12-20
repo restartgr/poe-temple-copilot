@@ -3,7 +3,7 @@ import { hydra } from '../src/advisor/hydra'
 import { initial, type Board, type Playbook } from '../src/shared/model'
 
 const pack: Playbook = {
-  id: initial.board.strategy,
+  id: 'smithy-hydra',
   version: 'synthetic',
   candidateVersions: ['0.5.5'],
   hydra: {
@@ -16,6 +16,7 @@ const pack: Playbook = {
 }
 const board: Board = {
   ...initial.board,
+  strategy: 'smithy-hydra',
   version: '0.5.5',
   rooms: [{ id: '4,4', type: 'Bronzeworks', tier: 1, locked: false }],
   cards: ['Workshop', ' Golem Works\r ', ''],

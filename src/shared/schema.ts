@@ -59,6 +59,7 @@ const board = snapshot
     badges: z.string().default(''),
     version: z.string().default(''),
     strategy: text.default(initial.board.strategy),
+    refreshPaths: z.array(coordinate).optional(),
     reservedCells: z.array(coordinate).optional(),
     medallions: z
       .record(
