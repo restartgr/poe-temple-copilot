@@ -32,6 +32,7 @@ const trackedFields = [
   'version',
   'strategy',
   'size',
+  'refreshPaths',
   'snakeStage',
   'queen',
   'reservedCells',

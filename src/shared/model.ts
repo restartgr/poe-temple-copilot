@@ -9,6 +9,7 @@ export type Board = {
   version: string
   strategy: string
   size: number
+  refreshPaths?: string[]
   snakeStage?: SnakeStage
   queen?: QueenProgress
   reservedCells?: string[]

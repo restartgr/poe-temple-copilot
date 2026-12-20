@@ -1,3 +1,4 @@
+import { refreshRoute } from './refresh'
 import type {
   Board,
   Playbook,
@@ -186,7 +187,10 @@ function queenRoad(
 ): RoadStep | undefined {
   if (board.size !== 9 || layout.spine[0] !== foyerCell(board.size)) return
   const road = Array.from({ length: board.size }, (_, i) => i + ',4').filter(
-    (id) => cells.get(id) === 'path' && !layout.spine.includes(id),
+    (id) =>
+      cells.get(id) === 'path' &&
+      !layout.spine.includes(id) &&
+      !board.refreshPaths?.includes(id),
   )
   if (!road.length) return
   const cell = road[0]
@@ -463,7 +467,94 @@ export function snakeTemplatePlan(
   )
   const blocked = blockedSnakeCards(board)
   let cards = blocked.reduce(withoutCard, board.cards)
-  const road = queenRoad(board, layout, cellsOf(board, layout))
+  const current = cellsOf(board, layout)
+  let road = queenRoad(board, layout, current)
+  const temporary =
+    board.refreshPaths?.filter(
+      (id) => current.get(id) === 'path' && !layout.spine.includes(id),
+    ) ?? []
+  if (!road && architect?.id === layout.architect && temporary.length) {
+    const cell = temporary[temporary.length - 1]
+    const branches = neighbours(cell).filter(
+      (id) => current.has(id) && current.get(id) !== 'architect',
+    )
+    const locked = board.rooms.some((r) => r.id === cell && r.locked)
+    const blocked = locked || branches.length > 1
+    road = {
+      cell,
+      blocked,
+      title: blocked
+        ? '核对临时路 ' + cell + ' 的锁定和分支'
+        : '建築師已到位，清理临时路 ' + cell,
+      detail:
+        '停止击杀，保留建築師和入口主干。临时路剩 ' +
+        temporary.length +
+        ' 格，清理后开始铺双链。',
+    }
+  }
+  if (!road && architect?.id === layout.architect) {
+    const damaged = Object.keys(layout.rooms).find(
+      (id) => current.get(id) === 'path',
+    )
+    if (damaged) {
+      const attached = neighbours(damaged).filter((n) => current.has(n))
+      const blocked =
+        attached.length > 1 ||
+        !!board.rooms.find((r) => r.id === damaged)?.locked
+      road = {
+        cell: damaged,
+        blocked,
+        title: blocked
+          ? '蛇身 ' + damaged + ' 变成道路，先核对连线'
+          : '先清理蛇身上的道路 ' + damaged,
+        detail:
+          '目标房为' +
+          displayName(layout.rooms[damaged]) +
+          '。' +
+          (blocked
+            ? '仍有分支或锁定，避免直接拆断蛇身。'
+            : '清空后按手牌重算补链顺序。'),
+      }
+    }
+  }
+  if (!road && architect && architect.id !== layout.architect) {
+    const route = refreshRoute(board, layout, architect.id)
+    const m = route.move
+    const steps: Move[] = m
+      ? [
+          {
+            cell: m.cell,
+            anchor: m.anchor,
+            card: m.card,
+            reason: route.message,
+            ruleId: 'snake-refresh',
+            tier: 1,
+            score: 0,
+            gain: 0,
+            changes: [],
+            possible: [],
+            stage: 'plan',
+            evidence: 'candidate',
+            source: pack.snake!.source,
+            timestamp: 'P.08',
+          },
+        ]
+      : []
+    return {
+      steps,
+      kept: m ? withoutCard(board.cards, m.card) : board.cards,
+      gain: 0,
+      stage,
+      fodder,
+      status: [
+        route.message,
+        '刷新目标 ' +
+          layout.architect +
+          '。到位后停止击杀，清理临时路，再铺双链。',
+      ],
+      problems: [],
+    }
+  }
   if (road) status.splice(0, status.length, road.title, road.detail)
   if (road || architect?.id !== layout.architect)
     return {

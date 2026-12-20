@@ -89,7 +89,12 @@ describe('deck snake: author layout plan', () => {
     for (let i = 0; i < 51; i++) {
       const id = Math.floor(i / 9) + ',' + (i % 9)
       if (id === layout.architect) continue
-      expect(cellsOf(make([room(id, 'Architect')], ['Path']))).toEqual([])
+      const plan = snakeTemplatePlan(
+        make([room(id, 'Architect')], ['Path']),
+        pack,
+      )!
+      expect(plan.stage).toBe('architect')
+      expect(plan.steps.every((s) => s.ruleId === 'snake-refresh')).toBe(true)
     }
     expect(cellsOf(make([architect], ['Path']))).toEqual(['Path@8,4'])
   })
@@ -102,9 +107,9 @@ describe('deck snake: author layout plan', () => {
       make([room('3,3', 'Architect')], ['Path', 'Smithy']),
       pack,
     )!
-    expect(elsewhere.steps).toEqual([])
+    expect(elsewhere.steps[0].ruleId).toBe('snake-refresh')
     expect(elsewhere.status.join()).toContain('5,5')
-    expect(elsewhere.kept).toEqual(['Path', 'Smithy'])
+    expect(elsewhere.kept).toEqual(['Smithy'])
   })
 
   it('lays the spine first, then rooms only on their target cells', () => {
@@ -373,4 +378,70 @@ describe('queen road conversion', () => {
     expect(resumed.road).toBeUndefined()
     expect(resumed.steps.map((s) => s.cell)).toContain('8,3')
   })
+})
+
+it('keeps refresh paths through save/load, follows rerolls and resumes the snake after cleanup', async () => {
+  const { loadPlaybooks } = await import('../src/main/storage')
+  const snake = (await loadPlaybooks('strategies')).packs.find(
+    (p) => p.id === 'monster-snake',
+  )!
+  const b = make(
+    [
+      room('4,4', 'Architect'),
+      path('8,4'),
+      path('7,4'),
+      path('6,4'),
+      path('0,4'),
+    ],
+    ['Path ↖↘', 'Path ↗↙'],
+  )
+  const plan = () => snakeTemplatePlan(b, snake)!
+  expect(plan().road?.cell).toBe('0,4')
+  b.rooms.pop()
+  expect(plan().steps[0]).toMatchObject({
+    cell: '5,4',
+    anchor: '6,4',
+    card: 'Path ↗↙',
+    ruleId: 'snake-refresh',
+  })
+  b.refreshPaths = ['5,4']
+  b.rooms.push(room('5,4', 'Path ↗↙'))
+  expect(parseSession({ ...initial, board: b }).board.refreshPaths).toEqual([
+    '5,4',
+  ])
+  expect(plan().road).toBeUndefined()
+  expect(plan().status[0]).toContain('击杀')
+  b.rooms[0] = room('2,4', 'Architect')
+  expect(plan().steps[0].cell).toBe('4,4')
+  b.rooms[0] = room('3,5', 'Architect')
+  expect(plan().road?.cell).toBe('5,4')
+  b.rooms.pop()
+  b.cards = ['Golem Works']
+  expect(plan().steps[0].cell).toBe('8,3')
+})
+
+it('restores a broken merge and distinguishes a converted path from a missing room', () => {
+  const b = make(
+    [
+      architect,
+      path('8,4'),
+      path('7,4'),
+      room('8,5', 'Smithy'),
+      room('8,6', 'Golem Works'),
+      room('7,6', 'Smithy'),
+      room('6,6', 'Golem Works'),
+      room('8,3', 'Garrison'),
+      room('7,3', 'Smithy'),
+      room('5,6', 'Smithy'),
+    ],
+    ['Smithy'],
+  )
+  const plan = () => snakeTemplatePlan(b, pack)!
+  expect(plan().stage).toBe('expand')
+  b.rooms.pop()
+  expect(plan().stage).toBe('fodder')
+  expect(plan().steps[0].cell).toBe('5,6')
+  b.rooms.push(path('5,6'))
+  expect(plan().road).toMatchObject({ cell: '5,6', blocked: true })
+  expect(plan().steps).toEqual([])
 })
