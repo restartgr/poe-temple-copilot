@@ -72,9 +72,13 @@ async function mockRelease(bad = false, missing = false) {
   return async (url: string) => {
     if (url.startsWith('https://api.github.com/'))
       return Response.json([release(bytes.length, digest)])
-    if (url.endsWith('SHA256SUMS.txt'))
+    const prefix =
+      'https://github.com/restartgr/poe-temple-copilot/releases/download/v' +
+      v +
+      '/'
+    if (url === prefix + 'SHA256SUMS.txt')
       return new Response(digest + '  ' + name)
-    if (url.endsWith(name)) return new Response(new Uint8Array(bytes))
+    if (url === prefix + name) return new Response(new Uint8Array(bytes))
     throw Error('unknown URL')
   }
 }
