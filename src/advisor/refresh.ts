@@ -34,6 +34,13 @@ function connects(a: string, id: string, b: string, next: string) {
 
 // Use existing access before clearing the queen road. Search short bridges with the
 // actual inventory; longer routes get a single path extension and are recalculated.
+//
+// A branch off the old queen road keeps every road cell between it and the Foyer alive as a
+// bridge, and new rooms at the queen end take the round's removals instead of the road. In the
+// player's 3 recorded rounds the road was eaten from the queen end only in the round
+// with no refresh rooms above it. So each old road cell a branch would keep costs extra, and a
+// slightly longer branch lower down is preferred (candidate, 3 recorded rounds only).
+const bridgeCost = 60
 export function refreshRoute(
   board: Board,
   layout: SnakeLayout,
@@ -42,6 +49,21 @@ export function refreshRoute(
   const rooms = new Map(board.rooms.map((r) => [r.id, r.type]))
   const start = foyerCell(board.size)
   const reached = new Set<string>()
+  const parent = new Map<string, string>()
+  const oldRoad = new Set(
+    board.size === 9 && layout.spine[0] === start
+      ? board.rooms
+          .map((r) => r.id)
+          .filter((id) => id.endsWith(',4') && !layout.spine.includes(id))
+      : [],
+  )
+  // Old road cells on the way from the Foyer to this anchor: a branch here keeps them.
+  const bridged = (anchor: string) => {
+    let count = 0
+    for (let id: string | undefined = anchor; id; id = parent.get(id))
+      if (oldRoad.has(id)) count++
+    return count
+  }
   const traversable = (id: string) => {
     const kind = roomKind(rooms.get(id) ?? '')
     return (
@@ -69,7 +91,10 @@ export function refreshRoute(
             goal +
             '。确认游戏内连通后开庙击杀，刷新后更新位置。',
         }
-      if (traversable(n)) reached.add(n)
+      if (traversable(n)) {
+        reached.add(n)
+        parent.set(n, id)
+      }
     }
   const free = (id: string) =>
     isCellInBounds(id, board.size) &&
@@ -180,16 +205,23 @@ export function refreshRoute(
       }
     }
   }
-  // Give every anchor a chance at a short connection before exploring detours.
+  // Give every anchor a chance at a short connection before exploring detours. Stop once no
+  // longer route can beat the best one: each extra leg costs at least 100.
   for (const limit of [1, 2, 3, Infinity]) {
-    for (const a of starts) visit(a, inventory, limit, 0)
-    if (best.length || budget <= 0) break
+    for (const a of starts)
+      visit(a, inventory, limit, a === 'foyer' ? 0 : bridged(a) * bridgeCost)
+    if ((best.length && score <= (limit + 1) * 100) || budget <= 0) break
   }
   if (best.length)
     return {
       steps: best,
       message:
-        '保留中路，绕开目标 ' +
+        (oldRoad.size > bridged(best[0].anchor)
+          ? '从中路靠門廳处的 ' +
+            best[0].anchor +
+            ' 分出，以上的旧中路不再挂新房，留给不穩定从女王端吃掉（候选），'
+          : '保留中路，') +
+        '绕开目标 ' +
         layout.architect +
         '。' +
         best
