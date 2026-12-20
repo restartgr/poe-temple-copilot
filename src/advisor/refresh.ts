@@ -145,6 +145,13 @@ export function refreshRoute(
             : !connects(rooms.get(anchor)!, anchor, card, cell)
         )
           continue
+        // Wiki: a new Path needs an exit facing an adjacent Path or the Foyer, never a room.
+        if (
+          kind === 'path' &&
+          anchor !== 'foyer' &&
+          roomKind(rooms.get(anchor) ?? '') !== 'path'
+        )
+          continue
         const near = around(cell)
         if (
           kind === 'generator' &&

@@ -520,6 +520,34 @@ it('still takes a short branch when no lower one is possible', () => {
   expect(steps.map((s) => [s.cell, s.anchor])).toEqual([['2,5', '2,4']])
 })
 
+it('never hangs a new Path on a room in the refresh route', () => {
+  const snake = deckPack()
+  // Synthetic: the road ends at 3,4, the Architect sits at 1,2. Before the fix the route went
+  // Armoury → 2,4, Path → 1,4 on that Armoury, Smithy → 1,3.
+  const board = make(
+    [
+      room('1,2', 'Architect'),
+      ...Array.from({ length: 6 }, (_, i) => room(i + 3 + ',4', 'Path ↗↘↙↖')),
+    ],
+    [
+      'Treasure Vault',
+      'Smithy',
+      'Armoury',
+      'Spymaster',
+      'Path ↗↘↙↖',
+      'Path ↗↘↖',
+    ],
+  )
+  const steps = snakeTemplatePlan(board, snake)!.steps
+  const placed = new Map(board.rooms.map((r) => [r.id, r.type]))
+  for (const s of steps) {
+    if (roomKind(s.card) === 'path')
+      expect(roomKind(placed.get(s.anchor) ?? '')).toBe('path')
+    placed.set(s.cell, s.card)
+  }
+  expect(steps.length).toBeGreaterThan(0)
+})
+
 it('respects a closed path exit, the reserved goal and unknown tokens', () => {
   const b = make(
     [path('8,4'), room('7,4', 'Path ↗↙'), room('7,6', 'Architect')],
