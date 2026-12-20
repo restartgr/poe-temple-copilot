@@ -1,83 +1,20 @@
 import type { Board, SnakeLayout } from '../shared/model'
-export type Point = { x: number; y: number }
-export function greenDiamonds({
-  width: w,
-  height: h,
-  data,
-}: Pick<ImageData, 'width' | 'height' | 'data'>) {
-  const mask = new Uint8Array(w * h)
-  const points: Point[] = []
-  for (let i = 0; i < mask.length; i++) {
-    const [r, g, b] = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]]
-    if (g > 48 && g > r * 1.08 && r > g * 0.46 && b < g * 0.48) mask[i] = 1
+import { isCellInBounds } from '../shared/rooms'
+
+/**
+ * Reads the Architect reward cells typed by hand as "row,col", separated by spaces, 、 or ;
+ * (e.g. "3,4 5,6"). Cells off the grid or in another form are reported, not guessed.
+ */
+export function parseRewardCells(text: string, size: number) {
+  const cells: string[] = []
+  const bad: string[] = []
+  for (const token of text.split(/[\s;；、]+/).filter(Boolean)) {
+    const id = token.replace(/，/g, ',')
+    if (isCellInBounds(id, size)) {
+      if (!cells.includes(id)) cells.push(id)
+    } else bad.push(token)
   }
-  const queue = new Int32Array(mask.length)
-  for (let i = 0; i < mask.length; i++) {
-    if (!mask[i]) continue
-    let left = w,
-      right = 0,
-      top = h,
-      bottom = 0,
-      n = 1
-    queue[0] = i
-    mask[i] = 0
-    for (let j = 0; j < n; j++) {
-      const p = queue[j],
-        x = p % w,
-        y = Math.floor(p / w)
-      left = Math.min(left, x)
-      right = Math.max(right, x)
-      top = Math.min(top, y)
-      bottom = Math.max(bottom, y)
-      for (let a = Math.max(0, y - 1); a <= Math.min(h - 1, y + 1); a++)
-        for (let c = Math.max(0, x - 1); c <= Math.min(w - 1, x + 1); c++) {
-          const k = a * w + c
-          if (mask[k]) {
-            mask[k] = 0
-            queue[n++] = k
-          }
-        }
-    }
-    const dx = (right - left) / 2,
-      dy = (bottom - top) / 2
-    if (dy < Math.max(9, h * 0.015) || dx < dy * 0.8 || dx > dy * 1.55) continue
-    const x = left + dx,
-      y = top + dy
-    let rim = 0
-    for (let j = 0; j < n; j++) {
-      const p = queue[j],
-        d = Math.abs((p % w) - x) / dx + Math.abs(Math.floor(p / w) - y) / dy
-      if (d > 0.74 && d < 1.1) rim++
-    }
-    if (rim > n * 0.7) points.push({ x, y })
-  }
-  return points
-}
-// Anchors are the exterior queen and entrance, one cell beyond each end.
-export function mapGreens(
-  points: Point[],
-  queen: Point,
-  entrance: Point,
-  size: number,
-) {
-  const dx = (queen.x - entrance.x) / (size + 1),
-    dy = (entrance.y - queen.y) / (size + 1)
-  if (dx <= 0 || dy <= 0) return []
-  const cells = new Set<string>()
-  for (const p of points) {
-    const x = (p.x - queen.x) / dx,
-      y = (p.y - queen.y) / dy
-    const row = (y - x) / 2 - 1,
-      col = (y + x) / 2 + Math.floor(size / 2)
-    if (
-      [row, col].every(
-        (v) =>
-          v >= -0.3 && v < size - 0.7 && Math.abs(v - Math.round(v)) <= 0.3,
-      )
-    )
-      cells.add(Math.round(row) + ',' + Math.round(col))
-  }
-  return [...cells]
+  return { cells, bad }
 }
 export function rankRewards(
   board: Board,

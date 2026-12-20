@@ -94,3 +94,18 @@ it('shows a road removal alongside the round step', async () => {
   expect(html).toContain('同时：从女王端拆掉中路 0,4')
   expect(html).toContain('已在游戏中拆掉 0,4')
 })
+
+it('records reward cells by hand instead of from a screenshot', async () => {
+  const { RewardPanel } =
+    await import('../src/renderer/src/components/RewardPanel')
+  const { loadPlaybooks } = await import('../src/main/storage')
+  const snake = (await loadPlaybooks('strategies')).packs.find(
+    (p) => p.id === 'monster-snake',
+  )!
+  const html = renderToStaticMarkup(
+    <RewardPanel board={initial.board} pack={snake} save={() => {}} />,
+  )
+  expect(html).toContain('aria-label="绿格坐标"')
+  expect(html).not.toContain('<canvas')
+  expect(html).not.toContain('截图')
+})

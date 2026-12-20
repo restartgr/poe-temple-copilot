@@ -1,10 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import {
-  greenDiamonds,
-  mapGreens,
-  rankRewards,
-  type Point,
-} from '../../../advisor/reward'
+import { useRef, useState } from 'react'
+import { parseRewardCells, rankRewards } from '../../../advisor/reward'
 import { queenRoute } from '../../../advisor/queen'
 import type { Board, Playbook } from '../../../shared/model'
 import { roomKind } from '../../../shared/rooms'
@@ -27,72 +22,17 @@ type Props = {
 }
 export function RewardPanel({ board, pack, save }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const serial = useRef(0)
   const [name, setName] = useState('')
   const [cells, setCells] = useState<string[]>([])
   const [choice, choose] = useState('')
-  const [points, setPoints] = useState<Point[]>([])
-  const [anchor, setAnchor] = useState<Point>()
-  const [message, report] = useState('')
+  const [typed, setTyped] = useState('')
   const hasRoyal = board.rooms.some((r) => isRoyal(r.type))
+  const { bad } = parseRewardCells(typed, board.size)
   function reset() {
-    serial.current++
     setCells([])
     choose('')
-    setPoints([])
-    setAnchor(undefined)
-    report('')
-    if (canvas.current) canvas.current.width = 0
+    setTyped('')
   }
-  useEffect(() => {
-    async function paste(e: ClipboardEvent) {
-      if (!dialog.current?.open) return
-      const file = Array.from(e.clipboardData?.files ?? []).find((f) =>
-        f.type.startsWith('image/'),
-      )
-      if (!file) return
-      e.preventDefault()
-      reset()
-      const ticket = serial.current
-      try {
-        const image = await createImageBitmap(file)
-        try {
-          const c = canvas.current
-          if (!c || ticket !== serial.current) return
-          const scale = Math.min(1, 2400 / Math.max(image.width, image.height))
-          const w = (c.width = Math.round(image.width * scale)),
-            h = (c.height = Math.round(image.height * scale))
-          const ctx = c.getContext('2d')!
-          ctx.drawImage(image, 0, 0, w, h)
-          const found = greenDiamonds(ctx.getImageData(0, 0, w, h))
-          setPoints(found)
-          // Approximate centred frame only. Crops can be calibrated on the preview.
-          const draft = mapGreens(
-            found,
-            { x: w / 2 + 0.345 * h, y: 0.18 * h },
-            { x: w / 2 - 0.345 * h, y: 0.773 * h },
-            9,
-          )
-          setCells(draft)
-          report(
-            '检测到 ' +
-              found.length +
-              ' 个绿框，初步定位 ' +
-              draft.length +
-              ' 格。请对照原图核对。',
-          )
-        } finally {
-          image.close()
-        }
-      } catch {
-        if (ticket === serial.current)
-          report('图片读取失败，请重新粘贴或手动点格。')
-      }
-    }
-    window.addEventListener('paste', paste)
-    return () => window.removeEventListener('paste', paste)
-  }, [])
   const valid = cells.filter((id) => !board.rooms.some((r) => r.id === id))
   const options = pack.snake?.layout
     ? rankRewards(board, pack.snake.layout, valid)
@@ -123,7 +63,7 @@ export function RewardPanel({ board, pack, save }: Props) {
           dialog.current?.showModal()
         }}
       >
-        建筑师奖励 · 粘贴绿格截图
+        建筑师奖励 · 记录绿格
       </button>
       <dialog ref={dialog} className="reward" onClose={reset}>
         <button style={{ float: 'right' }} onClick={close}>
@@ -141,10 +81,9 @@ export function RewardPanel({ board, pack, save }: Props) {
           onChange={(e) => {
             setName(e.target.value)
             choose('')
-            if (name) reset()
           }}
         >
-          <option value="">请选择截图对应的奖励房</option>
+          <option value="">请选择游戏里给的奖励房</option>
           {rewards.map((n) => (
             <option key={n} disabled={n === royal && hasRoyal}>
               {n}
@@ -152,43 +91,28 @@ export function RewardPanel({ board, pack, save }: Props) {
           ))}
         </select>
         <p>
-          在这里按 Ctrl+V
-          粘贴棋盘截图，仅本地处理。也可直接点棋盘增删绿格。换房后请重新粘贴。
+          对照游戏里的绿格，在右侧棋盘上点格子，或在下面直接输入坐标（行,列，用空格分隔，例如
+          3,4 5,6）。
         </p>
         <div
           style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}
         >
           <div>
-            <canvas
-              ref={canvas}
-              width={0}
-              height={0}
-              style={{ width: '100%', cursor: 'crosshair' }}
-              onClick={(e) => {
-                const c = e.currentTarget,
-                  rect = c.getBoundingClientRect()
-                const p = {
-                  x: ((e.clientX - rect.left) * c.width) / rect.width,
-                  y: ((e.clientY - rect.top) * c.height) / rect.height,
-                }
-                choose('')
-                if (!anchor) {
-                  setAnchor(p)
-                  setCells([])
-                  report('再点左下入口圆盘中心。')
-                  return
-                }
-                const next = mapGreens(points, anchor, p, 9)
-                setCells(next)
-                setAnchor(undefined)
-                report('校准后定位 ' + next.length + ' 格，请核对。')
-              }}
-            />
-            <p>{message}</p>
-            {points.length > 0 && (
-              <p>
-                如有偏移，在截图上依次点右上女王头像中心、左下入口圆盘中心校准。
-              </p>
+            <label>
+              绿格坐标{' '}
+              <input
+                aria-label="绿格坐标"
+                value={typed}
+                placeholder="3,4 5,6"
+                onChange={(e) => {
+                  setTyped(e.target.value)
+                  choose('')
+                  setCells(parseRewardCells(e.target.value, board.size).cells)
+                }}
+              />
+            </label>
+            {bad.length > 0 && (
+              <p className="warn">无法识别或超出棋盘：{bad.join('、')}</p>
             )}
             {cells.length !== valid.length && (
               <p>
@@ -206,11 +130,11 @@ export function RewardPanel({ board, pack, save }: Props) {
             onSelect={(id) => {
               if (board.rooms.some((r) => r.id === id)) return
               choose('')
-              setCells(
-                cells.includes(id)
-                  ? cells.filter((c) => c !== id)
-                  : [...cells, id],
-              )
+              const next = cells.includes(id)
+                ? cells.filter((c) => c !== id)
+                : [...cells, id]
+              setCells(next)
+              setTyped(next.join(' '))
             }}
           />
         </div>
