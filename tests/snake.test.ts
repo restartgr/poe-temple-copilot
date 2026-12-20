@@ -85,6 +85,14 @@ const cellsOf = (board: Board) =>
   )
 
 describe('deck snake: author layout plan', () => {
+  it('still waits after 50 unsuccessful Architect rolls, then starts immediately', () => {
+    for (let i = 0; i < 51; i++) {
+      const id = Math.floor(i / 9) + ',' + (i % 9)
+      if (id === layout.architect) continue
+      expect(cellsOf(make([room(id, 'Architect')], ['Path']))).toEqual([])
+    }
+    expect(cellsOf(make([architect], ['Path']))).toEqual(['Path@8,4'])
+  })
   it('waits for the Architect on its layout cell before laying any chain', () => {
     const none = snakeTemplatePlan(make([], ['Path', 'Smithy']), pack)!
     expect(none.stage).toBe('architect')
@@ -131,6 +139,24 @@ describe('deck snake: author layout plan', () => {
     expect(plan.problems.join()).toContain('7,5')
   })
 
+  it('uses a spare card after both sides grow and reserves future walls', () => {
+    const sides = [
+      architect,
+      path('8,4'),
+      path('7,4'),
+      room('8,5', 'Smithy'),
+      room('5,6', 'Smithy'),
+    ]
+    const board = make(sides, ['Garrison'])
+    expect(cellsOf(board)).toEqual(['Garrison@8,3'])
+    const future = { ...layout, rooms: { ...layout.rooms, '8,2': 'Commander' } }
+    expect(
+      snakeTemplatePlan(board, {
+        ...pack,
+        snake: { ...pack.snake!, layout: future },
+      })?.steps.map((a) => a.cell),
+    ).toEqual(['7,3'])
+  })
   it('holds the merge until the fodder slots are full and hangs fodder meanwhile', () => {
     const chain = [
       architect,
@@ -170,6 +196,7 @@ describe('deck snake: author layout plan', () => {
       [...chain, room('8,3', 'Garrison'), room('7,3', 'Smithy')],
       ['Smithy'],
     )
+    expect(snakeTemplatePlan(fed, pack, make(partial, []))!.steps).toEqual([])
     const merge = snakeTemplatePlan(fed, pack)!
     expect(merge.steps.map(({ cell }) => cell)).toEqual(['5,6'])
     expect(merge.steps[0].reason).toContain('合链')

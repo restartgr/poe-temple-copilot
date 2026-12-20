@@ -141,10 +141,10 @@ function App({
     () =>
       planReady
         ? pack?.snake
-          ? snakePlan(board, pack)
+          ? snakePlan(board, pack, active?.before)
           : planHand(board, pack)
         : undefined,
-    [planReady, board, pack],
+    [planReady, board, pack, active?.before],
   )
   // The snake template plan already holds its fodder steps.
   const candidates = pack?.snake ? [] : hydra(board, packs, canPlace)
