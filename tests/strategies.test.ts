@@ -26,15 +26,8 @@ describe('shipped strategy packs', () => {
       expect(includesVersion('1.0.1', pack.candidateVersions)).toBe(false)
       const names = [
         ...(pack.hydra?.chain ?? []),
-        ...(pack.snake
-          ? [
-              pack.snake.outer.card,
-              ...pack.snake.outer.anchors,
-              ...(pack.snake.outer.alternates ?? []).flatMap(
-                ({ card, anchors }) => [card, ...anchors],
-              ),
-            ]
-          : []),
+        ...(pack.snake?.chains.flat() ?? []),
+        ...Object.values(pack.snake?.layout?.rooms ?? {}),
       ]
       for (const name of names) expect(catalogRoom(name), name).toBeDefined()
     }

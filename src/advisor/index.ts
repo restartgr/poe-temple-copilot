@@ -8,7 +8,7 @@ import type {
   Snapshot,
 } from '../shared/model'
 import { roomKind } from '../shared/rooms'
-import { isSupportedVersion, normalizeVersion } from '../shared/version'
+import { isSupportedVersion } from '../shared/version'
 import { offsetCell, placementIsAvailable } from './placements'
 
 export type Recommendation = { text: string; placement?: RecordedPlacement }
@@ -68,12 +68,7 @@ export function advise(
   canPlace = true,
 ): Recommendation[] {
   const pack = packs.find(({ id }) => id === board.strategy)
-  if (
-    !canPlace ||
-    !pack ||
-    !isSupportedVersion(board.version, pack.supportedVersions)
-  )
-    return []
+  if (!canPlace || !pack || !isSupportedVersion(board.version)) return []
 
   const result: Recommendation[] = []
   for (const rule of pack.rules) {
@@ -82,7 +77,7 @@ export function advise(
       rule.evidence !== 'verified' ||
       !rule.source.trim() ||
       !rule.timestamp.trim() ||
-      normalizeVersion(rule.version) !== normalizeVersion(board.version)
+      !isSupportedVersion(rule.version)
     )
       continue
     const text = `${rule.advice} [${pack.version} / ${rule.id} / ${rule.source} @ ${rule.timestamp}]`

@@ -2,6 +2,11 @@ import { useState } from 'react'
 import type { Board } from '../../../shared/model'
 import { medallionCatalog, roomCatalog } from '../../../shared/poe2db'
 import {
+  addedRooms,
+  updateAddedRooms,
+  uromoti,
+  legacyMedallions,
+  heldMedallions,
   cardExits,
   cardKinds,
   displayName,
@@ -37,13 +42,16 @@ export function CardsPanel({
 }: {
   board: Board
   /** Planned placements, in order. Shown on the matching cards. */
-  plan?: readonly { card: string; cell: string }[]
+  plan?: readonly { card: string; cell: string; ruleId?: string }[]
   onChange: (patch: Partial<Board>) => void
   onCommitCards: () => void
 }) {
   const [picker, setPicker] = useState<'path' | 'room'>()
   const [query, setQuery] = useState('')
 
+  const [editing, setEditing] = useState<number>()
+  const held = heldMedallions(board)
+  const extras = addedRooms(board)
   const full = board.cards.length >= maxCards
   function setCards(cards: string[]) {
     // The console never offers more than six cards; close the picker once the hand is full.
@@ -55,7 +63,8 @@ export function CardsPanel({
 
   // Match each planned step to one card in the hand.
   const hints = new Map<number, { cell: string; order: number }>()
-  plan?.forEach(({ card, cell }, order) => {
+  plan?.forEach(({ card, cell, ruleId }, order) => {
+    if (ruleId === 'snake-refresh-medallion') return
     const index = board.cards.findIndex(
       (value, i) => !hints.has(i) && sameCard(value, card),
     )
@@ -98,7 +107,9 @@ export function CardsPanel({
                   {hint
                     ? `${hint.order === 0 ? '★ ' : ''}第 ${hint.order + 1} 步 → ${hint.cell}`
                     : plan
-                      ? '不用摆'
+                      ? board.strategy === 'monster-snake'
+                        ? '暂未用'
+                        : '不用摆'
                       : ''}
                 </small>
               </span>
@@ -140,7 +151,7 @@ export function CardsPanel({
             <>
               <p className="hint">
                 照游戏里牌面的开口选。路徑不能旋转，方向与棋盘相同：↗
-                朝阿茲里，↙ 朝門廳。
+                朝阿茲里，↙ 朝入口。
               </p>
               <div className="shapes">
                 {pathShapes.map((exits) => (
@@ -187,36 +198,137 @@ export function CardsPanel({
           )}
         </div>
       )}
-      <fieldset className="medallions">
-        <legend>持有的聖徽（PoE2DB 名称）</legend>
-        {medallionCatalog.map(({ names: [english, zhTW], effect }) => (
-          <label key={english} title={`${english}：${effect}`}>
-            <span>{zhTW}</span>
-            <input
-              type="number"
-              min="0"
-              max="99"
-              step="1"
-              value={board.medallions?.[english] ?? 0}
-              onChange={(event) => {
-                const count = Number(event.target.value)
-                if (!Number.isInteger(count) || count < 0 || count > 99) return
-                const rest = Object.fromEntries(
-                  Object.entries(board.medallions ?? {}).filter(
-                    ([name]) => name !== english,
-                  ),
-                )
-                onChange({
-                  medallions: count ? { ...rest, [english]: count } : rest,
-                })
+      <h3 className="subhead">持有的聖徽（{held}/6）</h3>
+      <div className="medallions">
+        {medallionCatalog.map(({ names: [english, zhTW], effect, icon }) => {
+          const count = board.medallions?.[english] ?? 0
+          const legacy = legacyMedallions.has(english)
+          if (legacy && !count) return null
+          const image = (
+            <img
+              width={30}
+              height={30}
+              alt=""
+              src={
+                'https://cdn.poe2db.tw/image/Art/2DArt/UIImages/InGame/Incursion2/' +
+                icon +
+                '.webp'
+              }
+              onError={(e) => {
+                e.currentTarget.hidden = true
               }}
             />
-          </label>
-        ))}
-      </fieldset>
-      <label>
-        聖徽备注{' '}
+          )
+          if (english === uromoti) {
+            function save(rooms: string[]) {
+              onChange(updateAddedRooms(board, rooms))
+              setEditing(undefined)
+            }
+            return (
+              <div key={english} className="room-medallions">
+                <div className={'medallion' + (count ? ' owned' : '')}>
+                  {image}
+                  <span>{zhTW} · 增加房間</span>
+                  <output>{count}</output>
+                  <button
+                    aria-label="添加一枚烏爾摩堤聖徽"
+                    disabled={held >= 6}
+                    onClick={() => {
+                      save([...extras, ''])
+                      setEditing(extras.length)
+                    }}
+                  >
+                    +
+                  </button>
+                </div>
+                {extras.map((kind, i) => (
+                  <div key={i}>
+                    <div className="medallion owned">
+                      <button
+                        className="bonus-room"
+                        aria-expanded={editing === i}
+                        onClick={() =>
+                          setEditing(editing === i ? undefined : i)
+                        }
+                      >
+                        {kind && <RoomIcon type={kind} size={32} />}
+                        增加房間：{kind ? displayName(kind) : '房型未知'} ▾
+                      </button>
+                      <button
+                        aria-label={'移除第' + (i + 1) + '枚' + zhTW}
+                        onClick={() => save(extras.filter((_, j) => j !== i))}
+                      >
+                        −
+                      </button>
+                    </div>
+                    {editing === i && (
+                      <div
+                        className="bonus-options"
+                        role="group"
+                        aria-label="选择聖徽房型"
+                      >
+                        {['', ...cardKinds].map((k) => (
+                          <button
+                            key={k}
+                            aria-pressed={k === kind}
+                            onClick={() =>
+                              save(extras.map((v, j) => (i === j ? k : v)))
+                            }
+                          >
+                            {k && <RoomIcon type={k} size={32} />}
+                            {k ? displayName(k) : '房型未知'}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )
+          }
+          const set = (next: number) => {
+            if (next < 0 || next > 99) return
+            const rest = Object.fromEntries(
+              Object.entries(board.medallions ?? {}).filter(
+                ([name]) => name !== english,
+              ),
+            )
+            onChange({ medallions: next ? { ...rest, [english]: next } : rest })
+          }
+          return (
+            <div
+              key={english}
+              className={`medallion${count ? ' owned' : ''}`}
+              title={`${english}：${effect}`}
+            >
+              {image}
+              <span>
+                {zhTW}
+                {legacy ? '（旧版）' : ''}
+              </span>
+              <button
+                aria-label={`${zhTW} 减一`}
+                disabled={!count}
+                onClick={() => set(count - 1)}
+              >
+                −
+              </button>
+              <output aria-label={`${zhTW} 数量`}>{count}</output>
+              <button
+                aria-label={`${zhTW} 加一`}
+                disabled={legacy || held >= 6}
+                onClick={() => set(count + 1)}
+              >
+                +
+              </button>
+            </div>
+          )
+        })}
+      </div>
+      <label className="field">
+        聖徽备注
         <input
+          placeholder="其他说明，可留空"
           value={board.badges}
           onChange={(event) => onChange({ badges: event.target.value })}
         />

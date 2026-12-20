@@ -1,0 +1,76 @@
+import { BoardView } from '../src/renderer/src/components/BoardView'
+import { initial } from '../src/shared/model'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { expect, it } from 'vitest'
+import { RoomEditor } from '../src/renderer/src/components/RoomEditor'
+import { AdvicePanel } from '../src/renderer/src/components/AdvicePanel'
+const noop = () => {}
+const props = {
+  selected: '1,0',
+  linking: false,
+  canCollapse: false,
+  onRecord: noop,
+  onCancelPlacement: noop,
+  onToggleLink: noop,
+  onToggleLock: noop,
+  onRemove: noop,
+}
+it('defaults to Path on empty and filled cells without committing over existing rooms', () => {
+  for (const room of [
+    undefined,
+    { id: '1,0', type: 'Smithy', tier: 2, locked: false },
+  ]) {
+    const html = renderToStaticMarkup(<RoomEditor {...props} room={room} />)
+    expect(html).toContain('aria-label="路徑开口"')
+    if (room) {
+      expect(html).toContain('已记录：鑄造師')
+      expect(html).toMatch(/disabled="">记录房间/)
+    }
+  }
+  const planned = renderToStaticMarkup(
+    <RoomEditor
+      {...props}
+      placement={{ card: 'Commander', cell: '1,0', anchor: '1,1' }}
+    />,
+  )
+  expect(planned).not.toContain('aria-label="路徑开口"')
+})
+it('does not claim low value when the snake planner has stopped', () => {
+  const html = renderToStaticMarkup(
+    <AdvicePanel
+      canPlace
+      gameVersion="1.0"
+      hasPuhuarte
+      recommendations={[]}
+      candidates={[]}
+      onSnakeStage={noop}
+      onPick={noop}
+      snakeStatus={['已接通']}
+      handPlan={{ steps: [], kept: ['Commander'], gain: 0 }}
+    />,
+  )
+  expect(html).toContain('已接通')
+  expect(html).not.toContain('不能让神廟价值增加')
+  expect(html).not.toContain('本轮可以不摆')
+})
+
+it('fixes the queen outside the board and omits non-placeable rooms from the picker', () => {
+  const editor = renderToStaticMarkup(<RoomEditor {...props} />)
+  for (const key of [
+    'IconAtziri',
+    '門廳',
+    '改造研究所',
+    'Terraforming Research',
+  ])
+    expect(editor).not.toContain(key)
+  expect(editor).toContain('IconArchitect')
+  for (const size of [5, 9, 11]) {
+    const map = renderToStaticMarkup(
+      <BoardView board={{ ...initial.board, size }} />,
+    )
+    expect(map.match(/<image [^>]*IconAtziri\.webp/g)).toHaveLength(1)
+    expect(map).toContain('aria-label="阿茲里的密室"')
+    expect(map).not.toContain('門廳')
+    expect(map).not.toContain('· 对面')
+  }
+})

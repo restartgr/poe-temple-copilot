@@ -8,12 +8,14 @@ import {
   type Session,
 } from '../../shared/model'
 import {
+  addedRooms,
+  updateAddedRooms,
   isCellInBounds,
   mergeObservedCards,
   roomKind,
   withoutCard,
 } from '../../shared/rooms'
-import { normalizeVersion } from '../../shared/version'
+import { CURRENT_GAME_VERSION, normalizeVersion } from '../../shared/version'
 import { placementIsAvailable, placementLabel } from '../../advisor/placements'
 import { queenEntrance, queenGate, queenProgress } from '../../advisor/queen'
 
@@ -90,6 +92,7 @@ export function sessionReducer(session: Session, action: Action): Session {
         board: complete
           ? {
               ...session.board,
+              version: CURRENT_GAME_VERSION,
               cards: [],
               ...(session.board.queen && {
                 queen: { ...session.board.queen, accessDone: undefined },
@@ -146,19 +149,32 @@ export function sessionReducer(session: Session, action: Action): Session {
     case 'place': {
       const { placement, room } = action
       const board = session.board
+      const bonus = placement.ruleId === 'snake-refresh-medallion'
+      const extras = addedRooms(board)
+      const index = extras.indexOf(roomKind(placement.card))
+      if (bonus && (index < 0 || !roomKind(placement.card))) return session
+      const source = bonus ? { ...board, cards: [placement.card] } : board
       // Placement provenance belongs to a round. Without one, record the room manually.
       if (
         !active ||
         (active.afterPlacement && placement.anchor !== 'unlinked') ||
         room.id !== placement.cell ||
         roomKind(placement.card) !== roomKind(room.type) ||
-        !placementIsAvailable(board, placement)
+        !placementIsAvailable(source, placement)
       )
         return session
       return {
         ...session,
         board: {
           ...board,
+          ...(bonus &&
+            updateAddedRooms(
+              board,
+              extras.filter((_, i) => i !== index),
+            )),
+          ...((bonus || placement.ruleId === 'snake-refresh') && {
+            refreshPaths: [...(board.refreshPaths ?? []), room.id],
+          }),
           rooms: [...board.rooms, room],
           edges: ['foyer', 'unlinked'].includes(placement.anchor)
             ? board.edges
@@ -166,7 +182,7 @@ export function sessionReducer(session: Session, action: Action): Session {
           ...(placement.anchor === 'foyer' && {
             queen: { ...queenProgress(board), foyerLinked: true },
           }),
-          cards: withoutCard(board.cards, placement.card),
+          cards: bonus ? board.cards : withoutCard(board.cards, placement.card),
         },
         history: session.history.map((round) =>
           round === active
@@ -196,6 +212,11 @@ export function sessionReducer(session: Session, action: Action): Session {
         ...session,
         board: {
           ...session.board,
+          ...(session.board.refreshPaths && {
+            refreshPaths: session.board.refreshPaths.filter(
+              (id) => id !== action.id,
+            ),
+          }),
           rooms: action.becamePath
             ? session.board.rooms.map((item) =>
                 item.id === action.id
@@ -289,4 +310,17 @@ export function validGridSize(input: string, board: Board): number | undefined {
 
 export function exportRounds(rounds: Round[]) {
   return JSON.stringify({ schemaVersion, rounds }, null, 2) + '\n'
+}
+
+/**
+ * The game version is no longer picked by hand. Outside a running round the working board is
+ * always the live version; a running round keeps the version its snapshots were taken in.
+ */
+export function withCurrentVersion<T extends Session>(session: T): T {
+  if (session.activeRoundId || session.board.version === CURRENT_GAME_VERSION)
+    return session
+  return {
+    ...session,
+    board: { ...session.board, version: CURRENT_GAME_VERSION },
+  }
 }

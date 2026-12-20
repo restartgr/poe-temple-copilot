@@ -3,7 +3,7 @@ import { hydra } from '../src/advisor/hydra'
 import { initial, type Board, type Playbook } from '../src/shared/model'
 
 const pack: Playbook = {
-  id: initial.board.strategy,
+  id: 'smithy-hydra',
   version: 'synthetic',
   candidateVersions: ['0.5.5'],
   hydra: {
@@ -16,6 +16,7 @@ const pack: Playbook = {
 }
 const board: Board = {
   ...initial.board,
+  strategy: 'smithy-hydra',
   version: '0.5.5',
   rooms: [{ id: '4,4', type: 'Bronzeworks', tier: 1, locked: false }],
   cards: ['Workshop', ' Golem Works\r ', ''],
@@ -33,17 +34,21 @@ describe('source-backed candidate guide', () => {
     })
   })
 
-  it('abstains after placement and on undeclared patches', () => {
+  it('abstains after placement and before 0.5, and applies from 0.5 on', () => {
     expect(hydra(board, [pack], false)).toEqual([])
-    for (const version of ['0.4', '0.5.4', '0.6', '1.0', '1.0.1']) {
+    for (const version of ['0.4', '0.3.1', '']) {
       expect(hydra({ ...board, version }, [pack])).toEqual([])
     }
-    expect(hydra({ ...board, version: '0.5.5h' }, [pack])).toHaveLength(4)
-    expect(
-      hydra({ ...board, version: '1.0.0b' }, [
-        { ...pack, candidateVersions: ['1.0'] },
-      ]),
-    ).toHaveLength(4)
+    for (const version of [
+      '0.5.4',
+      '0.5.5h',
+      '0.6',
+      '1.0',
+      '1.0.0b',
+      '1.0.1',
+    ]) {
+      expect(hydra({ ...board, version }, [pack])).toHaveLength(4)
+    }
     expect(
       hydra({ ...board, version: '0.4' }, [
         { ...pack, candidateVersions: ['0.4'] },

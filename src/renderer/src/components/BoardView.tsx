@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { Board } from '../../../shared/model'
 import { cardExits, displayName } from '../../../shared/rooms'
 import { exitVectors } from './PathIcon'
@@ -15,6 +16,8 @@ type Props = {
   /** Step numbers of the turn plan, drawn on their cells. */
   marks?: ReadonlyMap<string, string>
   onSelect?: (id: string) => void
+  /** Right-click on a placed room. */
+  onRemove?: (id: string) => void
 }
 
 export function BoardView({
@@ -23,11 +26,22 @@ export function BoardView({
   highlighted,
   marks,
   onSelect,
+  onRemove,
 }: Props) {
+  // Icons load from PoE2DB at run time; offline or blocked, fall back to the drawn label.
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
+  const icon = (type: string) => {
+    const url = gameIconUrl(type)
+    return url && !failed.has(url) ? url : undefined
+  }
+  // The queen is outside the grid. Neither the portrait nor the label occupies a cell.
+  const [queenX, queenY] = position('-1,' + Math.floor(board.size / 2))
+  const portrait = icon("Atziri's Chamber")
   return (
     <svg
-      viewBox="0 0 600 650"
-      aria-label="神廟地图，門廳在左下，阿茲里的密室在对面右上"
+      // Tall enough for the bottom cell of this grid size, so smaller grids leave no empty band.
+      viewBox={`0 0 600 ${70 + 2 * (board.size - 1) * 27}`}
+      aria-label="神廟地图，左下为入口方向，阿茲里的密室固定在右上"
       role={onSelect ? undefined : 'img'}
     >
       {Array.from({ length: board.size * board.size }, (_, index) => {
@@ -44,6 +58,14 @@ export function BoardView({
             aria-pressed={onSelect ? id === selected : undefined}
             tabIndex={onSelect ? 0 : undefined}
             onClick={onSelect ? () => onSelect(id) : undefined}
+            onContextMenu={
+              onRemove && room
+                ? (event) => {
+                    event.preventDefault()
+                    onRemove(id)
+                  }
+                : undefined
+            }
             onKeyDown={
               onSelect
                 ? (event) => {
@@ -91,9 +113,12 @@ export function BoardView({
                   />
                 )
               })}
-            {room && gameIconUrl(room.type) && (
+            {room && icon(room.type) && (
               <image
-                href={gameIconUrl(room.type)}
+                href={icon(room.type)}
+                onError={() =>
+                  setFailed((old) => new Set([...old, icon(room.type)!]))
+                }
                 x={x - 13}
                 y={y - 21}
                 width="26"
@@ -101,8 +126,13 @@ export function BoardView({
                 pointerEvents="none"
               />
             )}
-            {!(room && gameIconUrl(room.type)) && (
-              <text x={x} y={y} textAnchor="middle">
+            {!(room && icon(room.type)) && (
+              <text
+                x={x}
+                y={y}
+                textAnchor="middle"
+                className={room || reserved ? undefined : 'coord'}
+              >
                 {room
                   ? displayName(room.type)
                       .replace(/[↗↘↙↖]/g, '')
@@ -129,7 +159,7 @@ export function BoardView({
             {room && (
               <text
                 x={x}
-                y={gameIconUrl(room.type) ? y + 16 : y + 12}
+                y={icon(room.type) ? y + 16 : y + 12}
                 textAnchor="middle"
                 className="tier"
               >
@@ -140,25 +170,26 @@ export function BoardView({
           </g>
         )
       })}
-      {[
-        { label: '門廳 · 左下', row: board.size, color: '#e4ba67' },
-        { label: '阿茲里的密室 · 对面', row: -1, color: '#d89bcb' },
-      ].map(({ label, row, color }) => {
-        const [x, y] = position(`${row},${(board.size - 1) / 2}`)
-        return (
-          <g key={label} role="img" aria-label={label}>
-            <circle cx={x} cy={y} r="9" fill={color} />
-            <text
-              x={x + (row < 0 ? 15 : -15)}
-              y={y + 4}
-              textAnchor={row < 0 ? 'start' : 'end'}
-              className="landmark"
-            >
-              {label}
-            </text>
-          </g>
-        )
-      })}
+      <g role="img" aria-label="阿茲里的密室" pointerEvents="none">
+        {portrait && (
+          <image
+            href={portrait}
+            x={queenX - 17}
+            y={queenY - 17}
+            width="34"
+            height="34"
+            onError={() => setFailed((old) => new Set([...old, portrait]))}
+          />
+        )}
+        <text
+          x={queenX + (portrait ? 21 : 0)}
+          y={queenY + 4}
+          textAnchor="start"
+          className="landmark"
+        >
+          阿茲里的密室
+        </text>
+      </g>
       {board.edges.map(([a, b]) => {
         const [x, y] = position(a)
         const [targetX, targetY] = position(b)

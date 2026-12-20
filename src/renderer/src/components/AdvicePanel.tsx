@@ -7,8 +7,8 @@ import type {
   RecordedPlacement,
   SnakeStage,
 } from '../../../shared/model'
-import { isGuideVideoUrl } from '../../../shared/links'
-import { includesVersion, normalizeVersion } from '../../../shared/version'
+import { isGuideSourceUrl, isGuideVideoUrl } from '../../../shared/links'
+import { isSupportedVersion, normalizeVersion } from '../../../shared/version'
 
 function label({ card, cell, anchor }: RecordedPlacement) {
   return `${displayName(card)} → ${cell}（接 ${anchor}）`
@@ -22,10 +22,12 @@ export function AdvicePanel({
   onPick,
   canPlace,
   guide,
-  guideVersions,
   gameVersion,
   hasPuhuarte,
-  snakeStage,
+  snakeStage: manualStage,
+  autoStage,
+  snakeWarnings = [],
+  snakeStatus = [],
   onSnakeStage,
 }: {
   recommendations: Recommendation[]
@@ -35,12 +37,15 @@ export function AdvicePanel({
   onPick: (placement: RecordedPlacement) => void
   canPlace: boolean
   guide?: Playbook['hydra'] | Playbook['snake']
-  guideVersions?: string[]
   gameVersion: string
   hasPuhuarte: boolean
+  autoStage?: SnakeStage
   snakeStage?: SnakeStage
-  onSnakeStage?: (stage: SnakeStage) => void
+  snakeWarnings?: string[]
+  snakeStatus?: string[]
+  onSnakeStage?: (stage: SnakeStage | undefined) => void
 }) {
+  const snakeStage = manualStage ?? autoStage
   return (
     <>
       {canPlace && handPlan && (
@@ -51,13 +56,16 @@ export function AdvicePanel({
               {handPlan.steps.map((step, index) => (
                 <li key={JSON.stringify([step.anchor, step.cell])}>
                   <button disabled={index > 0} onClick={() => onPick(step)}>
+                    {step.ruleId === 'snake-refresh-medallion' ? '聖徽·' : ''}
                     {displayName(step.card)} → {step.cell}
-                    （接 {step.anchor === 'foyer' ? '門廳' : step.anchor}）
+                    （接 {step.anchor === 'foyer' ? '入口' : step.anchor}）
                   </button>
                   <span className="hint"> {step.reason}</span>
                 </li>
               ))}
             </ol>
+          ) : onSnakeStage ? (
+            <p>{snakeStatus[0] ?? '暂未找到模板落点。'}</p>
           ) : (
             <p>
               手上的牌摆下去都不能让神廟价值增加 {beneficial} 以上。
@@ -67,30 +75,37 @@ export function AdvicePanel({
           )}
           {!!handPlan.kept.length && (
             <p>
-              本轮可以不摆：
+              {onSnakeStage ? '当前计划未用：' : '本轮可以不摆：'}
               {handPlan.kept.map(displayName).join('、')}
               。没用上的牌在开启神廟时会消失；游戏要求至少摆一张时以游戏为准。
             </p>
           )}
           {quipolatl && (
-            <p>克特帕托聖徽（房间 +1 階）：优先给 {quipolatl.id}。</p>
+            <p>
+              克特帕托聖徽（房间 +1 階）：优先给 {quipolatl.id}
+              。候选：不可叠加，能否超过 3 階未核实。
+            </p>
           )}
-          <p className="hint">
-            做法参考
-            ex3ma1/atziri-temple-assistant：每张牌试遍所有能放的格，按「已连門廳的房间
-            階級 ×
-            攻略权重」算价值，逐张选最优，比较不同首张的结果。升级与转换依据
-            <a href={ruleSources.roomUpgrades} target="_blank" rel="noreferrer">
-              PoE2DB
-            </a>
-            ；摆放与连接规则来自 0.5.5 的 PoE2
-            Wiki（含路徑开口朝向；没选形状的路徑按四面都通算），電力按發電機階級的范围沿路徑计算并加階，聖徽加成未计入。以游戏内高亮为准。先摆第
-            1 步，确认后会重算。
-          </p>
+          {!!handPlan.steps.length && (
+            <p className="hint">
+              先摆第 1 步，确认后会重算。以游戏内高亮为准。
+            </p>
+          )}
         </section>
       )}
       <details>
         <summary>依据、攻略候选与其他建议</summary>
+        <p className="hint">
+          做法参考
+          ex3ma1/atziri-temple-assistant：每张牌试遍所有能放的格，按「已连入口的房间
+          階級 ×
+          攻略权重」算价值，逐张选最优，比较不同首张的结果。升级与转换依据
+          <a href={ruleSources.roomUpgrades} target="_blank" rel="noreferrer">
+            PoE2DB
+          </a>
+          ；摆放与连接规则来自 0.5.5 的 PoE2
+          Wiki（含路徑开口朝向；没选形状的路徑按四面都通算），電力按發電機階級的范围沿路徑计算并加階，聖徽加成未计入。以游戏内高亮为准。
+        </p>
         <h2>建议</h2>
         {!canPlace ? (
           <p>本轮摆放已结束或版本待校正。</p>
@@ -112,17 +127,18 @@ export function AdvicePanel({
         )}
         {guide && (
           <>
-            <h2>{onSnakeStage ? '高增益蛇链' : 'Hydra'} 攻略候选（未实测）</h2>
+            <h2>{onSnakeStage ? '蛇链' : 'Hydra'} 攻略候选（未实测）</h2>
             <p>
-              {guideVersions?.join('、')}
+              基于 {guide.sourceVersion}，0.5 起通用
               {'chain' in guide &&
                 ` · ${guide.chain.map(displayName).join(' → ')}`}
             </p>
             <p>
-              录像 {guide.timestamp} ·{' '}
-              {isGuideVideoUrl(guide.source) ? (
+              {isGuideVideoUrl(guide.source) ? '录像' : '页码'}{' '}
+              {guide.timestamp} ·{' '}
+              {isGuideSourceUrl(guide.source) ? (
                 <a href={guide.source} target="_blank" rel="noreferrer">
-                  攻略视频
+                  {isGuideVideoUrl(guide.source) ? '攻略视频' : '攻略幻灯片'}
                 </a>
               ) : (
                 guide.source
@@ -133,30 +149,62 @@ export function AdvicePanel({
                 <label>
                   蛇链阶段
                   <select
-                    value={snakeStage ?? ''}
+                    value={manualStage ?? ''}
                     onChange={(event) =>
-                      onSnakeStage(event.target.value as SnakeStage)
+                      onSnakeStage(
+                        (event.target.value || undefined) as
+                          SnakeStage | undefined,
+                      )
                     }
                   >
-                    <option value="" disabled>
-                      选择当前阶段
+                    <option value="">
+                      自动跟随盘面
+                      {autoStage &&
+                        ' · ' +
+                          {
+                            architect: '定位建築師',
+                            chains: '铺双链',
+                            fodder: '准备合链',
+                            expand: '维护与扩建',
+                          }[autoStage]}
                     </option>
-                    <option value="outer">外链</option>
-                    <option value="inner">内链和合链</option>
-                    <option value="maintenance">维护与修复</option>
+                    <option value="architect">1. 洗建築師位置</option>
+                    <option value="chains">2. 分开铺两条链</option>
+                    <option value="fodder">3. 挂消耗房，然后合链</option>
+                    <option value="expand">4. 扩建与补消耗房</option>
                   </select>
                 </label>
-                {snakeStage === 'outer' && (
+                {snakeStage === 'architect' && (
                   <p>
-                    在棋盘上选已有连接的外链末端（外圈或第二圈）。衛兵与指揮官交替接上；外链不要直接贴主路徑，隔一格。先预留内圈与合链位置，再考虑连接建築師之室。
+                    先标出建築師之室，按下方模板坐标核对位置。到位后停手，保留链尾。
                   </p>
                 )}
-                {snakeStage === 'inner' && (
-                  <p>按录像保留与外链的汇合位。当前没有可靠的内链摆放表。</p>
+                {snakeStage === 'chains' && (
+                  <p>
+                    外圈贴墙绕工业链（魔像工坊 ↔ 鑄造師 ↔
+                    軍械庫），右侧与中下方折返铺军事链和魔法链。不同链的房间挨着也不相连，可以肩并肩贴墙，但不要用路徑把它们接上。哪组牌先齐就先铺哪组，按下方模板格位摆放，确认游戏内连线。
+                  </p>
                 )}
-                {snakeStage === 'maintenance' && (
-                  <p>优先检查上一轮已记录不穩定的单连接末端。</p>
+                {snakeStage === 'fodder' && (
+                  <p>
+                    从入口拉一条独立的直路徑，按本轮计划在两侧挂 1
+                    階单格消耗房。挂满并确认没有闭环后，下一轮再放合链的那张牌。
+                  </p>
                 )}
+                {snakeStage === 'expand' && (
+                  <p>
+                    往预留的转角空地延伸主链。选中消耗区的路徑，把被删掉的消耗房补回去。放错的房间可以用獻祭之室拆掉（不要拆连着两段的那格），或者把放错的腐化之室、鍊金實驗室、奇術師升到
+                    3 階后进场领奖励，让它变成路徑，等下一轮被删。
+                  </p>
+                )}
+                {snakeStatus.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+                {snakeWarnings.map((warning) => (
+                  <p className="warn" key={warning}>
+                    {warning}
+                  </p>
+                ))}
               </>
             )}
             {canPlace &&
@@ -190,7 +238,7 @@ export function AdvicePanel({
                 ))}
               </ul>
             )}
-            {includesVersion(gameVersion, guideVersions) &&
+            {isSupportedVersion(gameVersion) &&
               normalizeVersion(gameVersion) !==
                 normalizeVersion(guide.sourceVersion) && (
                 <p className="warn">
@@ -199,7 +247,7 @@ export function AdvicePanel({
                 </p>
               )}
             {canPlace &&
-              includesVersion(gameVersion, guideVersions) &&
+              isSupportedVersion(gameVersion) &&
               !candidates.length &&
               hasPuhuarte && (
                 <p>

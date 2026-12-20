@@ -1,153 +1,502 @@
+import { roomKind } from '../src/shared/rooms'
 import { describe, expect, it } from 'vitest'
+import { initial, type Board, type Playbook } from '../src/shared/model'
 import {
-  initial,
-  schemaVersion,
-  type Board,
-  type Playbook,
-  type Round,
-} from '../src/shared/model'
-import { snake } from '../src/advisor/snake'
+  blockedSnakeCards,
+  fodderLeaves,
+  snakePlan,
+  snakeTemplatePlan,
+  snakeWarnings,
+} from '../src/advisor/snake'
+import { focusOf } from '../src/advisor/engine'
+import { parseSession } from '../src/shared/schema'
 
-const pack: Playbook = {
+// Synthetic boards and a synthetic layout only. The Foyer is 8,4 on the default 9×9 grid.
+// Target: Foyer 8,4 → Smithy 8,5 → Golem Works 8,6 → Smithy 7,6 → Golem Works 6,6 →
+// Smithy 5,6 (the merge) → Architect 5,5 → Spymaster 4,5 → Legion Barracks 4,6.
+const layout = {
+  architect: '5,5',
+  spine: ['8,4', '7,4'],
+  fodder: ['8,3', '7,3'],
+  rooms: {
+    '8,5': 'Smithy',
+    '8,6': 'Golem Works',
+    '7,6': 'Smithy',
+    '6,6': 'Golem Works',
+    '5,6': 'Smithy',
+    '4,5': 'Spymaster',
+    '4,6': 'Legion Barracks',
+  },
+  links: [
+    ['8,4', '8,5'],
+    ['8,5', '8,6'],
+    ['8,6', '7,6'],
+    ['7,6', '6,6'],
+    ['6,6', '5,6'],
+    ['5,6', '5,5'],
+    ['5,5', '4,5'],
+    ['4,5', '4,6'],
+  ] as [string, string][],
+}
+const base: Playbook = {
   id: 'monster-snake',
   version: 'test',
   candidateVersions: ['0.5.5', '1.0'],
   rules: [],
   snake: {
     source: 'synthetic',
-    sourceVersion: '0.5.5',
-    timestamp: '00:01',
-    outer: {
-      id: 'synthetic-outer',
-      timestamp: '00:01',
+    sourceVersion: '1.0',
+    timestamp: 'P.01',
+    chains: [
+      ['Golem Works', 'Smithy', 'Armoury'],
+      ['Armoury', 'Garrison', 'Commander', 'Spymaster'],
+      ['Armoury', 'Alchemy Lab', 'Thaumaturge', 'Corruption Chamber'],
+    ],
+    fodder: {
+      id: 'synthetic-fodder',
+      timestamp: 'P.02',
       priority: 20,
-      explanation: 'test',
-      anchors: ['Garrison'],
-      card: 'Commander',
-    },
-    repair: {
-      id: 'synthetic-repair',
-      timestamp: '00:02',
-      priority: 30,
+      min: 2,
+      max: 3,
       explanation: 'test',
     },
   },
 }
-const board: Board = {
+const pack: Playbook = { ...base, snake: { ...base.snake!, layout } }
+const room = (id: string, type: string, tier = 1) => ({
+  id,
+  type,
+  tier,
+  locked: false,
+})
+const path = (id: string) => room(id, 'Path')
+const make = (rooms: Board['rooms'], cards: string[]): Board => ({
   ...initial.board,
   strategy: pack.id,
   version: '1.0',
-  snakeStage: 'outer',
-  cards: ['Commander', 'Commander'],
-  rooms: [
-    { id: '8,2', type: 'Path', tier: 1, locked: false },
-    { id: '8,3', type: 'Garrison', tier: 1, locked: false },
-  ],
-  edges: [['8,2', '8,3']],
-}
+  snakeStage: 'chains',
+  cards,
+  rooms,
+  edges: [],
+})
+const architect = room('5,5', 'Architect')
+const cellsOf = (board: Board) =>
+  snakeTemplatePlan(board, pack)!.steps.map(
+    ({ card, cell }) => `${card}@${cell}`,
+  )
 
-describe('snake trial rules', () => {
-  it('offers a deduplicated outer extension from a selected connected tip and obeys reserves', () => {
-    expect(snake(board, pack, '8,3')).toMatchObject([
-      {
-        cell: '8,4',
-        anchor: '8,3',
-        card: 'Commander',
-        stage: 'outer',
-        evidence: 'candidate',
-      },
-    ])
-    expect(snake({ ...board, reservedCells: ['8,4'] }, pack, '8,3')).toEqual([])
-    expect(snake({ ...board, snakeStage: 'inner' }, pack, '8,3')).toEqual([])
-    expect(snake({ ...board, version: '0.4' }, pack, '8,3')).toEqual([])
-    expect(snake(board, pack, '8,2')).toEqual([])
-  })
-
-  it('follows extra rings and alternate tip cards from synthetic data', () => {
-    const ringed: Playbook = {
-      ...pack,
-      snake: {
-        ...pack.snake!,
-        outer: {
-          ...pack.snake!.outer,
-          rings: 2,
-          alternates: [
-            {
-              id: 'synthetic-alt',
-              source: 'synthetic',
-              timestamp: '00:03',
-              explanation: 'test',
-              card: 'Garrison',
-              anchors: ['Commander'],
-            },
-          ],
-        },
-      },
-    }
-    const inner: Board = {
-      ...board,
-      cards: ['Garrison'],
-      rooms: [
-        { id: '7,2', type: 'Path', tier: 1, locked: false },
-        { id: '7,3', type: 'Commander', tier: 1, locked: false },
-      ],
-      edges: [['7,2', '7,3']],
-    }
-    const cells = snake(inner, ringed, '7,3').map(({ cell, card, ruleId }) => [
-      cell,
-      card,
-      ruleId,
-    ])
-    expect(cells).toContainEqual(['7,4', 'Garrison', 'synthetic-alt'])
-    expect(cells.every(([cell]) => cell !== '6,3')).toBe(true)
-    expect(snake(inner, pack, '7,3')).toEqual([])
-  })
-
-  it('repairs only a confirmed single-edge loss with an unchanged surviving endpoint', () => {
-    const lost = { id: '8,4', type: 'Commander', tier: 1, locked: false }
-    const prior: Board = {
-      ...board,
-      rooms: [...board.rooms, lost],
-      edges: [...board.edges, ['8,3', '8,4']],
-    }
-    const round: Round = {
-      id: 'test',
-      schemaVersion,
-      createdAt: null,
-      before: prior,
-      afterPlacement: prior,
-      afterCollapse: board,
-      gameVersion: '1.0',
-      strategyVersion: pack.version,
-      availableCards: [],
-      recommendations: [],
-      actualActions: [],
-      actionDraft: '',
-      placements: [],
-      roomRemovals: [{ kind: 'collapse', room: lost }],
-      userFeedback: '',
-    }
-    const current = { ...board, snakeStage: 'maintenance' as const }
-    expect(snake(current, pack, '', round)).toMatchObject([
-      { cell: '8,4', stage: 'repair' },
-    ])
-    expect(
-      snake(current, pack, '', {
-        ...round,
-        roomRemovals: [{ kind: 'manual', room: lost }],
-      }),
-    ).toEqual([])
-    expect(
-      snake(current, pack, '', { ...round, gameVersion: '0.5.5' }),
-    ).toEqual([])
-    expect(
-      snake(
-        { ...current, rooms: [...board.rooms, { ...lost, type: 'Path' }] },
+describe('deck snake: author layout plan', () => {
+  it('still waits after 50 unsuccessful Architect rolls, then starts immediately', () => {
+    for (let i = 0; i < 51; i++) {
+      const id = Math.floor(i / 9) + ',' + (i % 9)
+      if (id === layout.architect) continue
+      const plan = snakeTemplatePlan(
+        make([room(id, 'Architect')], ['Path']),
         pack,
-        '',
-        round,
-      ),
-    ).toEqual([])
-    expect(snake({ ...current, cards: [] }, pack, '', round)).toEqual([])
+      )!
+      expect(plan.stage).toBe('architect')
+      expect(plan.steps.every((s) => s.ruleId === 'snake-refresh')).toBe(true)
+    }
+    expect(cellsOf(make([architect], ['Path']))).toEqual(['Path@8,4'])
   })
+  it('waits for the Architect on its layout cell before laying any chain', () => {
+    const none = snakeTemplatePlan(make([], ['Path', 'Smithy']), pack)!
+    expect(none.stage).toBe('architect')
+    expect(none.steps).toEqual([])
+    expect(none.status.join()).toContain('第 1 步')
+    const elsewhere = snakeTemplatePlan(
+      make([room('3,3', 'Architect')], ['Path', 'Smithy']),
+      pack,
+    )!
+    expect(elsewhere.steps[0].ruleId).toBe('snake-refresh')
+    expect(elsewhere.status.join()).toContain('5,5')
+    expect(elsewhere.kept).toEqual(['Smithy'])
+  })
+
+  it('lays the spine first, then rooms only on their target cells', () => {
+    // Golem Works has no target cell beside a placed room yet, so it waits in hand.
+    const first = snakeTemplatePlan(
+      make([architect], ['Golem Works', 'Path']),
+      pack,
+    )!
+    expect(first.stage).toBe('chains')
+    expect(first.steps.map(({ card, cell }) => `${card}@${cell}`)).toEqual([
+      'Path@8,4',
+    ])
+    expect(first.kept).toEqual(['Golem Works'])
+    // The Foyer side comes before the Architect side.
+    expect(
+      cellsOf(make([architect, path('8,4')], ['Golem Works', 'Smithy'])),
+    ).toEqual(['Smithy@8,5', 'Golem Works@8,6'])
+    // An Armoury has no cell in the layout.
+    expect(
+      snakeTemplatePlan(make([architect], ['Armoury']), pack)!.kept,
+    ).toEqual(['Armoury'])
+  })
+
+  it('refuses a room that would link across a wall of the layout', () => {
+    const board = make(
+      [architect, path('8,4'), room('7,5', 'Golem Works')],
+      ['Smithy'],
+    )
+    const plan = snakeTemplatePlan(board, pack)!
+    // 8,5 would link the stray Golem Works at 7,5: only the Architect side takes it.
+    expect(plan.steps.map(({ cell }) => cell)).toEqual(['5,6'])
+    expect(plan.problems.join()).toContain('7,5')
+  })
+
+  it('uses a spare card after both sides grow and reserves future walls', () => {
+    const sides = [
+      architect,
+      path('8,4'),
+      path('7,4'),
+      room('8,5', 'Smithy'),
+      room('5,6', 'Smithy'),
+    ]
+    const board = make(sides, ['Garrison'])
+    expect(cellsOf(board)).toEqual(['Garrison@8,3'])
+    const future = { ...layout, rooms: { ...layout.rooms, '8,2': 'Commander' } }
+    expect(
+      snakeTemplatePlan(board, {
+        ...pack,
+        snake: { ...pack.snake!, layout: future },
+      })?.steps.map((a) => a.cell),
+    ).toEqual(['7,3'])
+  })
+  it('holds the merge until the fodder slots are full and hangs fodder meanwhile', () => {
+    const chain = [
+      architect,
+      path('8,4'),
+      path('7,4'),
+      room('8,5', 'Smithy'),
+      room('8,6', 'Golem Works'),
+      room('7,6', 'Smithy'),
+      room('6,6', 'Golem Works'),
+    ]
+    const waiting = snakeTemplatePlan(
+      make(chain, ['Smithy', 'Garrison']),
+      pack,
+    )!
+    expect(snakeTemplatePlan(make(chain, []), pack)?.stage).toBe('fodder')
+    expect(
+      snakeTemplatePlan(make([...chain, room('5,6', 'Smithy')], []), pack)
+        ?.stage,
+    ).toBe('expand')
+    expect(waiting.steps.map(({ card, cell }) => `${card}@${cell}`)).toEqual([
+      'Garrison@8,3',
+    ])
+    expect(waiting.kept).toContain('Smithy')
+    expect(waiting.status.join()).toContain('地雷三')
+
+    // One leaf already covers the estimated removal, but the template still has a gap.
+    expect(cellsOf(make([...chain, path('8,2')], ['Garrison']))).toEqual([
+      'Garrison@7,3',
+    ])
+    const partial = [...chain, room('8,3', 'Garrison')]
+    expect(cellsOf(make(partial, ['Smithy']))).toEqual([])
+    expect(cellsOf(make(chain, ['Garrison']))).toEqual(['Garrison@8,3'])
+    expect(
+      cellsOf(make([...partial, room('7,3', 'Smithy', 2)], ['Smithy'])),
+    ).toEqual([])
+    const fed = make(
+      [...chain, room('8,3', 'Garrison'), room('7,3', 'Smithy')],
+      ['Smithy'],
+    )
+    expect(snakeTemplatePlan(fed, pack, make(partial, []))!.steps).toEqual([])
+    const merge = snakeTemplatePlan(fed, pack)!
+    expect(merge.steps.map(({ cell }) => cell)).toEqual(['5,6'])
+    expect(merge.steps[0].reason).toContain('合链')
+  })
+
+  it('counts dead ends against the round removals and hangs fodder first when short', () => {
+    // Ten chain rooms between the Foyer and the Architect: no dead end, one removal a round.
+    const filled = make(
+      [
+        architect,
+        path('8,4'),
+        path('7,4'),
+        room('8,5', 'Smithy'),
+        room('8,6', 'Golem Works'),
+        room('7,6', 'Smithy'),
+        room('6,6', 'Golem Works'),
+        room('5,6', 'Smithy'),
+        room('4,5', 'Spymaster'),
+        room('4,6', 'Garrison'),
+        room('2,0', 'Armoury'),
+        room('2,1', 'Smithy'),
+        room('2,2', 'Golem Works'),
+      ],
+      ['Armoury', 'Garrison'],
+    )
+    const plan = snakeTemplatePlan(filled, pack)!
+    expect(plan.status.join()).toContain('每轮约塌 1 间')
+    expect(plan.problems.join()).not.toContain('死胡同只有')
+    // Foyer to Architect with nothing hanging off it: every room is a bridge, no dead end.
+    const bare = make(
+      filled.rooms.filter(
+        ({ id }) => !id.startsWith('2,') && !id.startsWith('4,'),
+      ),
+      ['Armoury'],
+    )
+    const short = snakeTemplatePlan(bare, pack)!
+    expect(short.problems.join()).toContain('死胡同只有 0 间')
+    expect(short.problems.join()).not.toContain('墙')
+    expect(short.steps.map(({ card, cell }) => `${card}@${cell}`)).toEqual([
+      'Armoury@8,3',
+    ])
+  })
+
+  it('builds the Architect side and places a Garrison on a Legion Barracks cell', () => {
+    const plan = snakeTemplatePlan(
+      make([architect, room('4,5', 'Spymaster')], ['Garrison']),
+      pack,
+    )!
+    expect(plan.steps.map(({ cell }) => cell)).toEqual(['4,6'])
+    expect(plan.steps[0].reason).toContain('軍團營房')
+  })
+
+  it('reports wrong rooms, stray Paths and closed loops', () => {
+    const board = make(
+      [
+        architect,
+        path('8,5'),
+        path('6,1'),
+        path('6,2'),
+        path('7,1'),
+        path('7,2'),
+      ],
+      [],
+    )
+    const problems = snakeTemplatePlan(board, pack)!.problems.join()
+    expect(problems).toContain('8,5')
+    expect(problems).toContain('路徑')
+    expect(problems).toContain('闭环')
+    expect(problems).toContain('獻祭之室')
+    expect(snakeTemplatePlan(make([architect], []), pack)!.problems).toEqual([])
+  })
+
+  it('keeps Spymaster cards in hand once a tier-3 Spymaster stands', () => {
+    const plan = snakePlan(
+      make(
+        [architect, path('8,4'), room('4,5', 'Spymaster', 3)],
+        ['Spymaster', 'Smithy'],
+      ),
+      pack,
+    )
+    expect(plan.steps.map(({ card }) => card)).toEqual(['Smithy'])
+    expect(plan.kept).toEqual(['Spymaster'])
+  })
+})
+
+describe('deck snake: warnings and fallbacks', () => {
+  const board = make([path('8,4'), path('7,4'), path('6,4')], ['Spymaster'])
+
+  it('counts single-Path leaves with their tiers', () => {
+    const leaves = fodderLeaves({
+      ...board,
+      rooms: [...board.rooms, room('7,3', 'Smithy'), room('6,5', 'Armoury', 2)],
+    })
+    expect(leaves).toEqual([
+      { id: '7,3', tier: 1 },
+      { id: '6,5', tier: 2 },
+    ])
+    expect(
+      snakeWarnings(
+        { ...board, rooms: [...board.rooms, room('6,5', 'Armoury', 2)] },
+        pack,
+      ).join(),
+    ).toContain('6,5（2 階）')
+  })
+
+  it('warns about tier-3 rooms that turn into a Path on their reward', () => {
+    const lab = {
+      ...board,
+      rooms: [...board.rooms, room('2,2', 'Alchemy Lab', 3)],
+    }
+    expect(snakeWarnings(lab, pack).join()).toContain('2,2')
+  })
+
+  it('blacklists Spymasters without a layout too', () => {
+    expect(blockedSnakeCards(board)).toEqual([])
+    const spy = {
+      ...board,
+      rooms: [...board.rooms, room('2,2', 'Spymaster', 3)],
+    }
+    expect(blockedSnakeCards(spy)).toEqual(['Spymaster'])
+    expect(snakeWarnings(spy, base).join()).toContain('情報師')
+    const plan = snakePlan(spy, base)
+    expect(plan.steps.some(({ card }) => card === 'Spymaster')).toBe(false)
+    expect(plan.kept).toContain('Spymaster')
+  })
+
+  it('weights every chain room in the round plan', () => {
+    const focus = focusOf(pack)
+    for (const kind of ['golem works', 'alchemy lab', 'spymaster'])
+      expect(focus.get(kind)).toBe(3)
+    expect(focus.get('synthflesh lab')).toBeUndefined()
+  })
+
+  it('reads stages from saves made before the deck snake', () => {
+    const read = (snakeStage: string) =>
+      parseSession({ ...initial, board: { ...board, snakeStage } }).board
+        .snakeStage
+    expect(read('outer')).toBe('chains')
+    expect(read('inner')).toBe('chains')
+    expect(read('maintenance')).toBe('expand')
+    expect(read('fodder')).toBe('fodder')
+  })
+})
+
+describe('queen road conversion', () => {
+  it('peels the rush road from the queen end without treating a shortcut as a merge', async () => {
+    const { loadPlaybooks } = await import('../src/main/storage')
+    const snake = (await loadPlaybooks('strategies')).packs.find(
+      (p) => p.id === 'monster-snake',
+    )!
+    const board = make(
+      [
+        room('3,5', 'Architect'),
+        ...Array.from({ length: 9 }, (_, i) => path(i + ',4')),
+      ],
+      ['Golem Works', 'Corruption Chamber'],
+    )
+    expect(
+      snakeTemplatePlan(
+        { ...board, rooms: [...board.rooms, room('0,3', 'Smithy')] },
+        snake,
+      )?.road?.blocked,
+    ).toBe(true)
+    for (let i = 0; i < 6; i++) {
+      const p = snakeTemplatePlan(board, snake)!
+      expect(p.stage).not.toBe('expand')
+      expect(p.steps).toEqual([])
+      expect(p.road?.cell).toBe(i + ',4')
+      expect(p.road?.blocked).toBe(false)
+      if (i === 3) expect(p.road?.detail).toContain('保留建築師')
+      board.rooms = board.rooms.filter((r) => r.id !== p.road?.cell)
+    }
+    const resumed = snakeTemplatePlan(board, snake)!
+    expect(resumed.road).toBeUndefined()
+    expect(resumed.steps.map((s) => s.cell)).toContain('8,3')
+  })
+})
+
+it('keeps refresh paths through save/load, follows rerolls and resumes the snake after cleanup', async () => {
+  const { loadPlaybooks } = await import('../src/main/storage')
+  const snake = (await loadPlaybooks('strategies')).packs.find(
+    (p) => p.id === 'monster-snake',
+  )!
+  const b = make(
+    [
+      room('4,4', 'Architect'),
+      path('8,4'),
+      path('7,4'),
+      path('6,4'),
+      path('0,4'),
+    ],
+    ['Path ↖↘', 'Path ↗↙'],
+  )
+  const plan = () => snakeTemplatePlan(b, snake)!
+  expect(plan().road).toBeUndefined()
+  expect(plan().steps[0].cell).toBe('5,4')
+  b.rooms.pop()
+  expect(plan().steps[0]).toMatchObject({
+    cell: '5,4',
+    anchor: '6,4',
+    card: 'Path ↗↙',
+    ruleId: 'snake-refresh',
+  })
+  b.refreshPaths = ['5,4']
+  b.rooms.push(room('5,4', 'Path ↗↙'))
+  expect(parseSession({ ...initial, board: b }).board.refreshPaths).toEqual([
+    '5,4',
+  ])
+  expect(plan().road).toBeUndefined()
+  expect(plan().status[0]).toContain('击杀')
+  b.rooms[0] = room('2,4', 'Architect')
+  expect(plan().steps[0].cell).toBe('4,4')
+  b.rooms[0] = room('3,5', 'Architect')
+  expect(plan().road?.cell).toBe('5,4')
+  b.rooms.pop()
+  b.cards = ['Golem Works']
+  expect(plan().steps[0].cell).toBe('8,3')
+})
+
+it('restores a broken merge and distinguishes a converted path from a missing room', () => {
+  const b = make(
+    [
+      architect,
+      path('8,4'),
+      path('7,4'),
+      room('8,5', 'Smithy'),
+      room('8,6', 'Golem Works'),
+      room('7,6', 'Smithy'),
+      room('6,6', 'Golem Works'),
+      room('8,3', 'Garrison'),
+      room('7,3', 'Smithy'),
+      room('5,6', 'Smithy'),
+    ],
+    ['Smithy'],
+  )
+  const plan = () => snakeTemplatePlan(b, pack)!
+  expect(plan().stage).toBe('expand')
+  b.rooms.pop()
+  expect(plan().stage).toBe('fodder')
+  expect(plan().steps[0].cell).toBe('5,6')
+  b.rooms.push(path('5,6'))
+  expect(plan().road).toMatchObject({ cell: '5,6', blocked: true })
+  expect(plan().steps).toEqual([])
+})
+
+it('bridges an existing central path with a room medallion and a hand card, then stops', async () => {
+  const { loadPlaybooks } = await import('../src/main/storage')
+  const snake = (await loadPlaybooks('strategies')).packs.find(
+    (p) => p.id === 'monster-snake',
+  )!
+  const board = make(
+    [
+      room('3,6', 'Architect'),
+      room('0,4', 'Armoury'),
+      ...Array.from({ length: 8 }, (_, i) => room(i + 1 + ',4', 'Path ↗↙↘')),
+    ],
+    [
+      'Flesh Surgeon',
+      'Commander',
+      'Generator',
+      'Corruption Chamber',
+      'Golem Works',
+      'Armoury',
+    ],
+  )
+  board.medallions = { "Uromoti's Medallion": 3 }
+  board.uromotiRooms = ['garrison', 'smithy', 'treasure vault']
+  const plan = () => snakeTemplatePlan(board, snake)!
+  const first = plan()
+  expect(first.road).toBeUndefined()
+  expect(first.steps.map((s) => [s.cell, s.ruleId, roomKind(s.card)])).toEqual([
+    ['2,5', 'snake-refresh-medallion', 'garrison'],
+    ['2,6', 'snake-refresh', 'commander'],
+  ])
+  expect(first.kept).toHaveLength(5)
+  board.rooms.push(room('2,5', 'Garrison'))
+  board.uromotiRooms.shift()
+  const second = plan()
+  expect(second.steps[0]).toMatchObject({
+    anchor: '2,5',
+    cell: '2,6',
+    card: 'Commander',
+  })
+  board.rooms.push(room('2,6', 'Commander'))
+  expect(plan().steps).toEqual([])
+  expect(plan().status[0]).toContain('停手')
+})
+
+it('respects a closed path exit, the reserved goal and unknown tokens', () => {
+  const b = make(
+    [path('8,4'), room('7,4', 'Path ↗↙'), room('7,6', 'Architect')],
+    ['Commander'],
+  )
+  b.medallions = { "Uromoti's Medallion": 1 }
+  b.reservedCells = ['8,5', '6,4']
+  expect(snakeTemplatePlan(b, pack)!.steps).toEqual([])
 })

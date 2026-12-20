@@ -1,3 +1,4 @@
+import { RewardPanel } from './components/RewardPanel'
 import {
   Component,
   useEffect,
@@ -9,7 +10,11 @@ import {
 import { createRoot } from 'react-dom/client'
 import { advise } from '../../advisor'
 import { hydra } from '../../advisor/hydra'
-import { snake } from '../../advisor/snake'
+import {
+  snakePlan,
+  snakeWarnings,
+  type SnakeTemplatePlan,
+} from '../../advisor/snake'
 import { queenEntrance, queenGate, queenRoute } from '../../advisor/queen'
 import { placementLabel } from '../../advisor/placements'
 import { planHand, quipolatlTarget } from '../../advisor/engine'
@@ -25,13 +30,15 @@ import {
 import {
   adjacent,
   displayName,
+  addedRoomSummary,
+  uromoti,
   hasMedallion,
   isCellInBounds,
   roomKind,
 } from '../../shared/rooms'
 import { medallionCatalog } from '../../shared/poe2db'
 import {
-  includesVersion,
+  CURRENT_GAME_VERSION,
   isSupportedVersion,
   normalizeVersion,
 } from '../../shared/version'
@@ -39,6 +46,7 @@ import { AdvicePanel } from './components/AdvicePanel'
 import { BoardView } from './components/BoardView'
 import { CardsPanel } from './components/CardsPanel'
 import { HistoryPanel, type Replay } from './components/HistoryPanel'
+import { PricesPanel } from './components/PricesPanel'
 import { NextStep, type Step } from './components/NextStep'
 import { QueenPanel } from './components/QueenPanel'
 import { RoomEditor } from './components/RoomEditor'
@@ -46,6 +54,7 @@ import { useSessionPersistence } from './persistence'
 import {
   roundSnapshotVersion,
   roundVersionMatches,
+  withCurrentVersion,
   sessionReducer,
   validGridSize,
   type SessionAction,
@@ -87,8 +96,41 @@ class ErrorBoundary extends Component<
 function formatMedallions(board: Board): string {
   const counts = medallionCatalog
     .filter(({ names }) => (board.medallions?.[names[0]] ?? 0) > 0)
-    .map(({ names }) => `${names[1]} ×${board.medallions?.[names[0]]}`)
+    .map(({ names }) =>
+      names[0] === uromoti
+        ? names[1] + '（' + addedRoomSummary(board) + '）'
+        : `${names[1]} ×${board.medallions?.[names[0]]}`,
+    )
   return [...counts, board.badges.trim()].filter(Boolean).join('、')
+}
+
+function UpdateControl() {
+  const [state, setState] =
+    useState<Awaited<ReturnType<TempleApi['checkUpdate']>>>()
+  const [busy, setBusy] = useState(true)
+  function check() {
+    setBusy(true)
+    void window.temple
+      .checkUpdate()
+      .then(setState, () =>
+        setState({ version: '', message: '更新检查失败，点击重试' }),
+      )
+      .finally(() => setBusy(false))
+  }
+  useEffect(() => {
+    check()
+  }, [])
+  return (
+    <button
+      disabled={busy}
+      onClick={check}
+      title={state?.error ?? '从 GitHub 检查更新，下载完成后下次打开生效'}
+    >
+      {busy
+        ? '正在检查并准备更新…'
+        : (state?.version ? 'v' + state.version + ' · ' : '') + state?.message}
+    </button>
+  )
 }
 
 function App({
@@ -100,7 +142,7 @@ function App({
   packs: Playbook[]
   warnings: string[]
 }) {
-  const [session, send] = useReducer(loggedReducer, loaded)
+  const [session, send] = useReducer(loggedReducer, loaded, withCurrentVersion)
   const [selected, setSelected] = useState('')
   const [linking, setLinking] = useState(false)
   const [markingAccess, setMarkingAccess] = useState(false)
@@ -118,18 +160,6 @@ function App({
   const replayBoard =
     replay && session.history.find(({ id }) => id === replay.id)?.[replay.stage]
   const pack = packs.find(({ id }) => id === board.strategy)
-  // Versions the bundled playbooks name. The player picks one instead of typing it.
-  const gameVersions = [
-    ...new Set(
-      packs
-        .flatMap((p) => [
-          ...(p.supportedVersions ?? []),
-          ...(p.candidateVersions ?? []),
-        ])
-        .map(normalizeVersion)
-        .filter(Boolean),
-    ),
-  ].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
   const roundVersion = roundSnapshotVersion(active)
   const canMarkRound = !active || roundVersionMatches(active, board)
   const canPlace = canMarkRound && !active?.afterPlacement
@@ -138,30 +168,39 @@ function App({
       ? queenRoute(board, pack, { canPlace, accessCells })
       : undefined
   const recommendations = advise(board, packs, canPlace)
-  const candidates =
-    canPlace && pack?.snake
-      ? snake(
-          board,
-          pack,
-          selectedPlacement?.anchor ?? selected,
-          session.history
-            .filter(
-              (round) =>
-                round.afterCollapse && round.before.strategy === board.strategy,
-            )
-            .at(-1),
-        )
-      : hydra(board, packs, canPlace)
   // Rule-engine plan for the whole hand, for the farming strategies only.
   const planReady =
     canPlace &&
     !!(pack?.hydra || pack?.snake) &&
-    includesVersion(board.version, pack?.candidateVersions) &&
-    isSupportedVersion(board.version, pack?.candidateVersions)
+    isSupportedVersion(board.version)
   const handPlan = useMemo(
-    () => (planReady ? planHand(board, pack) : undefined),
-    [planReady, board, pack],
+    () =>
+      planReady
+        ? pack?.snake
+          ? snakePlan(board, pack, active?.before)
+          : planHand(board, pack)
+        : undefined,
+    [planReady, board, pack, active?.before],
   )
+  // The snake template plan already holds its fodder steps.
+  const candidates = pack?.snake ? [] : hydra(board, packs, canPlace)
+  const snakeReport =
+    handPlan && 'status' in handPlan
+      ? (handPlan as SnakeTemplatePlan)
+      : undefined
+  const road = snakeReport?.road
+  const phase =
+    snakeReport &&
+    {
+      architect: '刷新建築師',
+      chains: '铺双链',
+      fodder: '补消耗房与合链',
+      expand: '维护与扩建',
+    }[snakeReport.stage]
+  const snakeNotes =
+    canPlace && pack?.snake
+      ? [...(snakeReport?.problems ?? []), ...snakeWarnings(board, pack)]
+      : []
   const guide = pack?.hydra ?? pack?.snake
   const activePlacements = [
     ...recommendations.flatMap(({ placement }) =>
@@ -171,21 +210,21 @@ function App({
     ...(queenPlan?.candidates ?? []),
     ...(handPlan?.steps.slice(0, 1) ?? []),
   ]
+  const usableVersion = isSupportedVersion(board.version)
   const validVersion =
-    !!pack?.rules.some(
+    usableVersion &&
+    (!!pack?.rules.some(
       (rule) =>
         rule.enabled &&
         rule.evidence === 'verified' &&
-        normalizeVersion(rule.version) === normalizeVersion(board.version) &&
-        isSupportedVersion(board.version, pack.supportedVersions),
+        isSupportedVersion(rule.version),
     ) ||
-    (!!(guide || pack?.queen) &&
-      includesVersion(board.version, pack?.candidateVersions) &&
-      isSupportedVersion(board.version, pack?.candidateVersions))
+      !!(guide || pack?.queen))
   const canStart = !!normalizeVersion(board.version)
 
   // Advice shown right now, attached to each logged step so a wrong strategy call can be traced.
   const shownAdvice = [
+    ...(road ? [road.title] : []),
     ...recommendations.map(({ text }) => text),
     ...(handPlan?.steps ?? []).map(
       (step, index) => `计划${index + 1}：${placementLabel(step)}`,
@@ -236,6 +275,45 @@ function App({
     setAccessCells([])
   }
 
+  /**
+   * Right-click on a placed room. After the temple was opened this records it as destabilised
+   * (the collapse research needs that), otherwise it is a manual removal.
+   */
+  function removeAt(id: string) {
+    const target = board.rooms.find((item) => item.id === id)
+    if (!target) return
+    const collapse = !!active?.afterPlacement && canMarkRound
+    setLinking(false)
+    setSelected(id)
+    dispatch({
+      type: 'removeRoom',
+      id,
+      kind: collapse ? 'collapse' : 'manual',
+    })
+    setEditorMessage(
+      collapse
+        ? `已把 ${id} ${displayName(target.type)} 记为不穩定后消失。若它变成了路徑，在房间编辑里改用「不穩定后变成路徑」。`
+        : `已删除 ${id} ${displayName(target.type)}。`,
+    )
+  }
+
+  function recordArchitect(id: string) {
+    if (!isCellInBounds(id, board.size) || board.rooms.some((r) => r.id === id))
+      return
+    const old = board.rooms
+      .filter((r) => roomKind(r.type) === 'architect')
+      .map((r) => r.id)
+    patch({
+      rooms: [
+        ...board.rooms.filter((r) => !old.includes(r.id)),
+        { id, type: 'Architect', tier: 1, locked: false },
+      ],
+      edges: board.edges.filter((e) => !e.some((c) => old.includes(c))),
+      reservedCells: board.reservedCells?.filter((c) => c !== id),
+    })
+    setSelectedPlacement(undefined)
+    setEditorMessage('建築師已更新至 ' + id + '，请核对新位置连线。')
+  }
   function selectCell(id: string) {
     if (markingAccess && pack?.queen) {
       if (
@@ -333,6 +411,10 @@ function App({
     patch({
       rooms: [...board.rooms.filter(({ id }) => id !== value.id), value],
       ...(typeChanged &&
+        board.refreshPaths && {
+          refreshPaths: board.refreshPaths.filter((id) => id !== value.id),
+        }),
+      ...(typeChanged &&
         board.queen && {
           queen: {
             ...board.queen,
@@ -360,6 +442,7 @@ function App({
         before: board,
         availableCards: board.cards,
         recommendations: [
+          ...(road ? [road.title] : []),
           ...recommendations.map(({ text }) => text),
           ...[...candidates, ...(queenPlan?.candidates ?? [])].map(
             (placement) => `${placementLabel(placement)}（未实测候选）`,
@@ -377,19 +460,50 @@ function App({
 
   // The single next action, so the player can follow the tool without reading the panels.
   function nextStep(): Step {
-    if (!normalizeVersion(board.version))
-      return { stage: '准备', title: '在左上角选择游戏版本' }
-    if (!active && !board.cards.length)
+    if (road)
       return {
-        stage: '本轮开始前',
-        title: '在下方「本轮房间牌」点「+ 添加」，选出控制台给的牌',
+        stage: board.refreshPaths?.includes(road.cell)
+          ? '蛇链 · 收回临时路'
+          : pack?.snake?.layout?.rooms[road.cell] && !road.cell.endsWith(',4')
+            ? '蛇链 · 修复蛇身'
+            : '蛇链 · 清理旧中路',
+        title: road.title,
+        detail: road.detail,
+        action: road.blocked
+          ? { label: '查看冲突格', run: () => selectCell(road.cell) }
+          : {
+              label: '已在游戏中拆掉 ' + road.cell,
+              run: () => removeAt(road.cell),
+            },
+      }
+    if (
+      !active &&
+      !board.cards.length &&
+      !handPlan?.steps.length &&
+      (snakeReport?.stage !== 'architect' ||
+        !board.rooms.some((r) => roomKind(r.type) === 'architect'))
+    )
+      return {
+        stage: phase ?? '本轮开始前',
+        title:
+          snakeReport?.stage === 'architect' &&
+          !board.rooms.some((r) => roomKind(r.type) === 'architect')
+            ? '点棋盘空格，记录建築師当前位置'
+            : '在下方「本轮房间牌」点「+ 添加」，选出控制台给的牌',
         detail:
           '路徑按牌面开口选形状；同一种牌有几张就点几次。点错了点牌上的 ×。',
       }
     if (!active)
       return {
-        stage: '本轮开始前',
-        title: `手上 ${board.cards.length} 张牌，开始本轮`,
+        stage: phase ?? '本轮开始前',
+        detail:
+          snakeReport?.stage === 'architect' && !handPlan?.steps.length
+            ? snakeReport.status[1]
+            : snakeReport?.status[0],
+        title:
+          snakeReport?.stage === 'architect' && !handPlan?.steps.length
+            ? snakeReport.status[0]
+            : `手上 ${board.cards.length} 张牌，开始本轮`,
         action: canStart ? { label: '开始本轮', run: startRound } : undefined,
       }
     if (!active.afterPlacement) {
@@ -397,11 +511,14 @@ function App({
       const total = (handPlan?.steps.length ?? 0) + active.placements.length
       if (step)
         return {
-          stage: `摆放 第 ${active.placements.length + 1} 步 / 共 ${total} 步`,
-          title: `把「${displayName(step.card)}」摆到 ${step.cell}（棋盘上的 ①）`,
+          stage: `${phase ?? '摆放'} 第 ${active.placements.length + 1} 步 / 共 ${total} 步`,
+          title: `${step.ruleId === 'snake-refresh-medallion' ? '使用烏爾摩堤聖徽，把' : '把'}「${displayName(step.card)}」摆到 ${step.cell}（棋盘上的 ①）`,
           detail: `${step.reason}。游戏里这一格不能放时，改用下方房间编辑手动记录实际位置。`,
           action: {
-            label: '我已在游戏里摆好',
+            label:
+              step.ruleId === 'snake-refresh-medallion'
+                ? '已使用聖徽并摆好'
+                : '我已在游戏里摆好',
             run: () =>
               dispatch({
                 type: 'place',
@@ -425,12 +542,16 @@ function App({
           },
         }
       return {
-        stage: '摆放',
-        title: queenPlan
-          ? '按右侧阿茲里短线面板摆放，摆完点下面按钮'
-          : board.cards.length
-            ? `剩下的牌不用摆（${board.cards.map(displayName).join('、')}），去开启神廟`
-            : '牌都摆完了，去开启神廟',
+        stage: phase ?? '摆放',
+        detail: snakeReport?.status.at(-1),
+        title:
+          snakeReport?.stage === 'architect'
+            ? snakeReport.status[0]
+            : queenPlan
+              ? '按右侧阿茲里短线面板摆放，摆完点下面按钮'
+              : board.cards.length
+                ? `剩下的牌不用摆（${board.cards.map(displayName).join('、')}），去开启神廟`
+                : '牌都摆完了，去开启神廟',
         action: canMarkRound
           ? {
               label: '已开启神廟',
@@ -444,7 +565,9 @@ function App({
     }
     return {
       stage: '打完神廟后',
-      title: '在棋盘上点每个不穩定的房间，按游戏里的结果记录',
+      title: pack?.snake
+        ? '记录炸点。建築師换位时点新格，再点「记录建築師新位置」'
+        : '在棋盘上点每个不穩定的房间，按游戏里的结果记录',
       detail:
         '房间消失点「记录房间不穩定」；变成路徑点「不穩定后变成路徑」。记完后点下面按钮结束本轮，没有房间不穩定也直接点。',
       action: canMarkRound
@@ -462,9 +585,6 @@ function App({
 
   return (
     <main inert={closing}>
-      <h1>
-        Temple Copilot <small>开发预览</small>
-      </h1>
       {warnings.map((warning) => (
         <p key={warning} className="warn" role="status">
           {warning}
@@ -476,29 +596,27 @@ function App({
         </p>
       )}
       {replayBoard ? (
-        <p>历史回放 · 游戏版本 {replayBoard.version || '未记录'}</p>
+        <header className="appbar">
+          <h1>
+            Temple Copilot <small>开发预览</small>
+          </h1>
+          <span className="chip">
+            历史回放 · 游戏版本 {replayBoard.version || '未记录'}
+          </span>
+        </header>
       ) : (
-        <header>
-          <label>
-            游戏版本{' '}
-            <select
-              value={board.version}
-              disabled={!!roundVersion}
-              onChange={(event) => patch({ version: event.target.value })}
-            >
-              <option value="">请选择</option>
-              {[
-                ...new Set([
-                  ...gameVersions,
-                  ...(board.version ? [board.version] : []),
-                ]),
-              ].map((version) => (
-                <option key={version} value={version}>
-                  {version}
-                </option>
-              ))}
-            </select>
-          </label>
+        <header className="appbar">
+          <h1>
+            Temple Copilot <small>开发预览</small>
+          </h1>
+          <span
+            className="chip"
+            title="1.0 没有改动神廟规则，0.5 起的攻略都可用"
+          >
+            PoE2 {normalizeVersion(board.version) || CURRENT_GAME_VERSION}
+          </span>
+          <span className="appbar-spacer" />
+          <UpdateControl />
           <label>
             攻略{' '}
             <select
@@ -557,202 +675,244 @@ function App({
           )}
           {!validVersion && (
             <p className="warn">
-              {board.version
-                ? `此攻略没有适用于 ${normalizeVersion(board.version) || board.version} 的已验证规则或已声明候选。${pack?.candidateVersions?.length ? `已声明的候选版本：${pack.candidateVersions.join('、')}。` : ''}`
-                : '选择游戏版本后可查看匹配建议。'}
+              {usableVersion
+                ? '此攻略没有已验证规则或候选。'
+                : `${normalizeVersion(board.version) || board.version || '未记录的版本'} 早于 0.5，不提供攻略建议。`}
             </p>
           )}
         </header>
       )}
-      <section className="top">
-        <div className="board">
-          {replayBoard ? (
-            <BoardView board={replayBoard} />
-          ) : (
-            <>
-              {editorMessage && (
-                <p className="warn" role="status">
-                  {editorMessage}
-                </p>
-              )}
-              <BoardView
-                board={board}
-                selected={selected}
-                highlighted={
-                  new Set(
-                    markingAccess
-                      ? accessCells
-                      : activePlacements.map(({ cell }) => cell),
-                  )
-                }
-                marks={
-                  new Map(
-                    (handPlan?.steps ?? []).map(({ cell }, index) => [
-                      cell,
-                      String(index + 1),
-                    ]),
-                  )
-                }
-                onSelect={selectCell}
-              />
-            </>
-          )}
-        </div>
-        <div className="panel advice">
-          {!replayBoard && <NextStep step={nextStep()} />}
-          {replayBoard && (
-            <p>
-              <strong>回放中</strong> · 房间牌{' '}
-              {replayBoard.cards.map(displayName).join('、') || '无'} · 聖徽{' '}
-              {formatMedallions(replayBoard) || '无'}
-            </p>
-          )}
-          {!replayBoard && (
-            <>
-              {queenPlan && pack ? (
-                <QueenPanel
+      <section className="workspace">
+        <div className="col-main">
+          <div className="board">
+            {replayBoard ? (
+              <BoardView board={replayBoard} />
+            ) : (
+              <>
+                {editorMessage && (
+                  <p className="warn" role="status">
+                    {editorMessage}
+                  </p>
+                )}
+                <BoardView
                   board={board}
-                  pack={pack}
-                  plan={queenPlan}
-                  recording={markingAccess}
-                  accessCells={accessCells}
-                  onMarkCells={() => {
-                    setLinking(false)
-                    setSelectedPlacement(undefined)
-                    setMarkingAccess(!markingAccess)
-                  }}
-                  onClearCells={clearAccessCells}
-                  onPick={pickCandidate}
-                  onPatch={patch}
-                  onAction={(label, change) =>
-                    dispatch({ type: 'queenAction', label, patch: change })
+                  selected={selected}
+                  highlighted={
+                    new Set(
+                      markingAccess
+                        ? accessCells
+                        : activePlacements.map(({ cell }) => cell),
+                    )
                   }
+                  marks={
+                    new Map(
+                      (handPlan?.steps ?? []).map(({ cell }, index) => [
+                        cell,
+                        String(index + 1),
+                      ]),
+                    )
+                  }
+                  onSelect={selectCell}
+                  onRemove={removeAt}
                 />
-              ) : (
-                <AdvicePanel
-                  recommendations={recommendations}
-                  candidates={candidates}
-                  handPlan={handPlan}
-                  quipolatl={
-                    handPlan && hasMedallion(board, "Quipolatl's Medallion")
-                      ? quipolatlTarget(board, pack)
-                      : undefined
-                  }
-                  onPick={pickCandidate}
-                  canPlace={canPlace}
-                  guide={guide}
-                  hasPuhuarte={hasMedallion(board, "Puhuarte's Medallion")}
-                  snakeStage={pack?.snake ? board.snakeStage : undefined}
-                  onSnakeStage={
-                    pack?.snake
-                      ? (value) => {
-                          setSelectedPlacement(undefined)
-                          patch({ snakeStage: value })
-                        }
-                      : undefined
-                  }
-                  guideVersions={pack?.candidateVersions}
-                  gameVersion={board.version}
-                />
-              )}
-            </>
-          )}
-        </div>
-      </section>
-      <section className="inputs">
-        {!replayBoard && (
-          <div className="panel">
-            <RoomEditor
-              key={JSON.stringify([
-                selected,
-                selectedPlacement?.card,
-                selectedPlacement?.anchor,
-                room?.id,
-              ])}
-              selected={selected}
-              room={room}
-              placement={selectedPlacement}
-              onCancelPlacement={() => setSelectedPlacement(undefined)}
-              linking={linking}
-              canCollapse={!!active?.afterPlacement && canMarkRound}
-              onRecord={recordRoom}
-              onToggleLock={() =>
-                patch({
-                  rooms: board.rooms.map((item) =>
-                    item === room ? { ...item, locked: !item.locked } : item,
-                  ),
-                })
-              }
-              onToggleLink={() => {
-                setLinking(!linking)
-                setEditorMessage('')
-              }}
-              onRemove={(kind, becamePath) => {
-                setLinking(false)
-                dispatch({ type: 'removeRoom', id: selected, kind, becamePath })
-              }}
-            />
-            {selected && !room && (
-              <button
-                aria-pressed={board.reservedCells?.includes(selected) ?? false}
-                onClick={() => {
-                  const reserved = board.reservedCells ?? []
-                  patch({
-                    reservedCells: reserved.includes(selected)
-                      ? reserved.filter((id) => id !== selected)
-                      : [...reserved, selected],
-                  })
-                  setSelectedPlacement(undefined)
-                }}
-              >
-                {board.reservedCells?.includes(selected)
-                  ? '取消保留此格'
-                  : '保留此空格'}
-              </button>
+                <p className="board-hint">
+                  左键选格 · 空格上点房间图标直接添加 · 右键删除房间
+                </p>
+              </>
             )}
           </div>
-        )}
-        {!replayBoard && (
+          {!replayBoard && (
+            <div className="panel">
+              {pack?.snake &&
+                selected &&
+                !room &&
+                isCellInBounds(selected, board.size) && (
+                  <button onClick={() => recordArchitect(selected)}>
+                    记录建築師新位置 {selected}
+                  </button>
+                )}
+              <RoomEditor
+                key={JSON.stringify([
+                  selected,
+                  selectedPlacement?.card,
+                  selectedPlacement?.anchor,
+                  room?.id,
+                ])}
+                selected={selected}
+                room={room}
+                placement={selectedPlacement}
+                onCancelPlacement={() => setSelectedPlacement(undefined)}
+                linking={linking}
+                canCollapse={!!active?.afterPlacement && canMarkRound}
+                onRecord={recordRoom}
+                onToggleLock={() =>
+                  patch({
+                    rooms: board.rooms.map((item) =>
+                      item === room ? { ...item, locked: !item.locked } : item,
+                    ),
+                  })
+                }
+                onToggleLink={() => {
+                  setLinking(!linking)
+                  setEditorMessage('')
+                }}
+                onRemove={(kind, becamePath) => {
+                  setLinking(false)
+                  dispatch({
+                    type: 'removeRoom',
+                    id: selected,
+                    kind,
+                    becamePath,
+                  })
+                }}
+              />
+              {selected && !room && (
+                <button
+                  aria-pressed={
+                    board.reservedCells?.includes(selected) ?? false
+                  }
+                  onClick={() => {
+                    const reserved = board.reservedCells ?? []
+                    patch({
+                      reservedCells: reserved.includes(selected)
+                        ? reserved.filter((id) => id !== selected)
+                        : [...reserved, selected],
+                    })
+                    setSelectedPlacement(undefined)
+                  }}
+                >
+                  {board.reservedCells?.includes(selected)
+                    ? '取消保留此格'
+                    : '保留此空格'}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="col-side">
+          <div className="panel advice">
+            {!replayBoard &&
+              canMarkRound &&
+              board.size === 9 &&
+              pack &&
+              (pack.queen || pack.snake?.layout) && (
+                <RewardPanel
+                  key={board.strategy}
+                  board={board}
+                  pack={pack}
+                  save={(label, change) => {
+                    setSelectedPlacement(undefined)
+                    clearAccessCells()
+                    dispatch({ type: 'queenAction', label, patch: change })
+                  }}
+                />
+              )}
+            {!replayBoard && <NextStep step={nextStep()} />}
+            {replayBoard && (
+              <p>
+                <strong>回放中</strong> · 房间牌{' '}
+                {replayBoard.cards.map(displayName).join('、') || '无'} · 聖徽{' '}
+                {formatMedallions(replayBoard) || '无'}
+              </p>
+            )}
+            {!replayBoard && (
+              <>
+                {queenPlan && pack ? (
+                  <QueenPanel
+                    board={board}
+                    pack={pack}
+                    plan={queenPlan}
+                    recording={markingAccess}
+                    accessCells={accessCells}
+                    onMarkCells={() => {
+                      setLinking(false)
+                      setSelectedPlacement(undefined)
+                      setMarkingAccess(!markingAccess)
+                    }}
+                    onClearCells={clearAccessCells}
+                    onPick={pickCandidate}
+                    onPatch={patch}
+                    onAction={(label, change) =>
+                      dispatch({ type: 'queenAction', label, patch: change })
+                    }
+                  />
+                ) : (
+                  <AdvicePanel
+                    recommendations={recommendations}
+                    candidates={candidates}
+                    handPlan={handPlan}
+                    quipolatl={
+                      handPlan && hasMedallion(board, "Quipolatl's Medallion")
+                        ? quipolatlTarget(board, pack)
+                        : undefined
+                    }
+                    onPick={pickCandidate}
+                    canPlace={canPlace}
+                    guide={guide}
+                    hasPuhuarte={hasMedallion(board, "Puhuarte's Medallion")}
+                    snakeStage={pack?.snake ? board.snakeStage : undefined}
+                    autoStage={snakeReport?.stage}
+                    snakeWarnings={snakeNotes}
+                    snakeStatus={snakeReport?.status}
+                    onSnakeStage={
+                      pack?.snake
+                        ? (value) => {
+                            setSelectedPlacement(undefined)
+                            patch({ snakeStage: value })
+                          }
+                        : undefined
+                    }
+                    gameVersion={board.version}
+                  />
+                )}
+              </>
+            )}
+          </div>
+          {!replayBoard && (
+            <div className="panel">
+              <CardsPanel
+                board={board}
+                plan={handPlan?.steps}
+                onChange={(change) => {
+                  if (change.cards) clearAccessCells()
+                  patch(change)
+                }}
+                onCommitCards={() => dispatch({ type: 'observeCards' })}
+              />
+            </div>
+          )}
           <div className="panel">
-            <CardsPanel
-              board={board}
-              plan={handPlan?.steps}
-              onChange={(change) => {
-                if (change.cards) clearAccessCells()
-                patch(change)
+            <HistoryPanel
+              history={session.history}
+              active={active}
+              replay={replay}
+              onReplay={(value) => {
+                if (value) clearAccessCells()
+                setLinking(false)
+                setReplay(value)
               }}
-              onCommitCards={() => dispatch({ type: 'observeCards' })}
+              onStart={startRound}
+              canStart={canStart}
+              canMark={canMarkRound}
+              onMark={(stage) => {
+                setSelectedPlacement(undefined)
+                if (stage === 'afterCollapse') clearAccessCells()
+                dispatch({ type: 'mark', stage })
+              }}
+              onDraft={(id, note) => dispatch({ type: 'draft', id, note })}
+              onImport={(rounds) => dispatch({ type: 'import', rounds })}
+              onDelete={(id) => {
+                setReplay(undefined)
+                dispatch({ type: 'delete', id })
+              }}
+              onNote={(id, note) => dispatch({ type: 'note', id, note })}
+              onStepNote={(note) => dispatch({ type: 'stepNote', note })}
             />
           </div>
-        )}
-        <div className="panel">
-          <HistoryPanel
-            history={session.history}
-            active={active}
-            replay={replay}
-            onReplay={(value) => {
-              if (value) clearAccessCells()
-              setLinking(false)
-              setReplay(value)
-            }}
-            onStart={startRound}
-            canStart={canStart}
-            canMark={canMarkRound}
-            onMark={(stage) => {
-              setSelectedPlacement(undefined)
-              if (stage === 'afterCollapse') clearAccessCells()
-              dispatch({ type: 'mark', stage })
-            }}
-            onDraft={(id, note) => dispatch({ type: 'draft', id, note })}
-            onImport={(rounds) => dispatch({ type: 'import', rounds })}
-            onDelete={(id) => {
-              setReplay(undefined)
-              dispatch({ type: 'delete', id })
-            }}
-            onNote={(id, note) => dispatch({ type: 'note', id, note })}
-            onStepNote={(note) => dispatch({ type: 'stepNote', note })}
-          />
         </div>
+      </section>
+      <section className="panel">
+        <PricesPanel />
       </section>
     </main>
   )

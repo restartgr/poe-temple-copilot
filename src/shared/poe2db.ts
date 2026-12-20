@@ -328,43 +328,53 @@ export const roomCatalog: readonly CatalogRoom[] = [
 // Medallions from the same pages (Medallions section), with PoE2DB's English effect text.
 export const medallionCatalog: readonly {
   names: LocalizedName
+  icon: string
   effect: string
 }[] = [
   {
     names: ["Juatalotli's Medallion", '瓦爾羅特聖徽', '华塔洛蒂的纹章'],
+    icon: 'MedallionPreventDeletionOfRoom',
     effect: 'Use to prevent the next Destabilisation of a Room',
   },
   {
     names: ["Hayoxi's Medallion", '荷霖蔡聖徽', '海幽夏的纹章'],
+    icon: 'MedallionRerollRewardRoom',
     effect: 'Use to reroll a Restricted Room in the Temple',
   },
   {
     names: ["Quipolatl's Medallion", '克特帕托聖徽', '奎波拉特尔的纹章'],
+    icon: 'MedallionLevelUpRoom',
     effect: 'Use to increase the Tier of a Room (does not stack)',
   },
   {
     names: ["Uromoti's Medallion", '烏爾摩堤聖徽', '武罗摩提的纹章'],
+    icon: 'MedallionBonusRoom',
     effect: 'Use to add Room: {0}',
   },
   {
     names: ["Xopec's Medallion", '柔派克聖徽', '肖佩克的纹章'],
+    icon: 'MedallionIncreaseMaxTokens',
     effect: 'Use to increase Maximum Crystal Capacity by 6 (up to 60)',
   },
   {
     names: ["Azcapa's Medallion", '阿茲卡帕聖徽', '阿兹卡帕的纹章'],
+    icon: 'MedallionIncreaseMaxMedallions',
     effect: 'Use to increase Maximum Medallion Capacity by 1 (up to 6)',
   },
   {
     names: ["Estazunti's Medallion", '艾斯祖太聖徽', '埃斯塔祖提的纹章'],
+    icon: 'MedallionExtraRewardRoom',
     effect:
       'Use to place an additional Restricted Room Card after defeating the Architect',
   },
   {
     names: ["Puhuarte's Medallion", '普希瓦爾聖徽', '普华特的纹章'],
+    icon: 'MedallionRerollRemainingRewardRoom',
     effect: 'Use to reroll the Room Cards available for placement',
   },
   {
     names: ["Zantipi's Medallion", '善堤比聖徽', '赞提佩的纹章'],
+    icon: 'MedallionRandomWaystoneModifier',
     effect:
       'Use to add one to the number of random Waystone Modifiers added to your Temple. This number reduces by 1 for every 10 Temples opened.',
   },

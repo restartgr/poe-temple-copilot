@@ -3,12 +3,13 @@
 候选资料（此前讨论的链接，尚未逐段审查视频或源码，不代表已确认内容）：
 
 - Hax Hydra: https://www.youtube.com/watch?v=HKO4Ims1lj0
-- 高增益蛇链: https://www.youtube.com/watch?v=wUJ-IWQ2HsE
+- 高增益蛇链（玩家反馈实际搭建有问题，已不用于攻略包）: https://www.youtube.com/watch?v=wUJ-IWQ2HsE
+- 1.0 蛇链幻灯片（当前蛇链攻略包的出处）: https://docs.google.com/presentation/d/18E9WLDAsgyypxqm9TonM17J9sgCs4w2keYx1kD7epnk/present
 - https://guides-factory.com/guides/poe2-temple-guide
 - https://github.com/superness/poe2templesolver
 - https://github.com/akashdeepo/Temple-Optimizer
 - https://github.com/Denzeriko/RuneHelper
-  核对发布日期、实际游戏版本、作者、许可证、实战录像、搭建顺序、维护过程。只采用 0.5+；0.5.5 不自动视为 1.0 兼容。每个规则须有来源、时间戳、条件、操作、例外和版本。未验证规则保持 disabled。当前没有提取完成的可执行主播规则，不发布虚构推荐。第三方代码尚未复制。
+  核对发布日期、实际游戏版本、作者、许可证、实战录像、搭建顺序、维护过程。只采用 0.5+；1.0 未改神廟机制，0.5 起的攻略在 1.0 上直接沿用，实战结果另行记录。每个规则须有来源、时间戳、条件、操作、例外和版本。未验证规则保持 disabled。当前没有提取完成的可执行主播规则，不发布虚构推荐。第三方代码尚未复制。
 
 ## 2026-12-11 补查
 
@@ -19,8 +20,10 @@
 ## 研究文档和第三方实现
 
 - [Hax Hydra](strategies/research/hax-hydra.md)
-- [SnooBAE85 高增益蛇链](strategies/research/snoobae85-snake.md)
+- [1.0 蛇链幻灯片](strategies/research/deck-snake-1.0.md)：2026-12-14 起蛇链攻略包的出处
+- [SnooBAE85 高增益蛇链](strategies/research/snoobae85-snake.md)（已被幻灯片取代，保留作对照）
 - [Spud 阿茲里与鑄造師](strategies/research/spud-temple.md)
+- [规则与攻略审计](strategies/research/knowledge-audit.md)：按 ex3ma1 的 A–D 规则表逐条对照本项目引擎和三份攻略，列出缺口与实机核验清单
 - [2026-12 补查：1.0 前后的攻略与不穩定规则](strategies/research/2026-12-update.md)
 - [2026-12-21 补查：0.5 之后的蛇链攻略](strategies/research/2026-12-21-snake.md)
 
@@ -66,3 +69,7 @@ GGG [开发者文档](https://www.pathofexile.com/developer/docs)「API Policies
 - [Denzeriko/RuneHelper](https://github.com/Denzeriko/RuneHelper)、[nokranger/poe-price-check](https://github.com/nokranger/poe-price-check) 读的是文字面板，分别用自训练模型和 Windows OCR，对图标为主的神廟帮助不大。
 
 重启时的建议范围：玩家用系统截图后粘贴，不由程序截屏；只识别房型和路徑并生成待确认草稿，阶级、连线和聖徽仍手动录入；图标不进公开仓库，运行时从 PoE2DB 获取或由玩家本地提供；公开测试只用合成图，真实截图只留在本地 `private/` 用于调参。需要先取得 1.0 客户端的实机截图。
+
+## 神廟奖励与市价
+
+2026-12-13 从 PoE2DB 阿茲里的神廟页面（[繁中](https://poe2db.tw/tw/Atziris_Temple)、[英文](https://poe2db.tw/us/Atziris_Temple)）取得奖励列表：物品 7 种、通貨 14 种、傳奇 6 种，与玩家提供的游戏内截图一致。瓦爾虹吸器在 PoE2DB 归入物品，不算通貨。玩家指定的价格来源是 poe.ninja 的 PoE2 經濟頁（赛季 `conquerorsofwraeclast`，通貨分类）；网页会弹出 Cloudflare 验证，但 `/poe2/api/` 接口直接返回 JSON。2026-12-13 读取真实返回核对了字段，换算结果与玩家提供的 poe.ninja 截图逐项一致（例如科佩克奉獻寶珠 0.2674 神聖石 × 20.2 = 5.4 混沌石，7 天 +385%）。接口的 `league` 参数要用赛季名（Conquerors of Wraeclast），用网址名会返回空列表。
