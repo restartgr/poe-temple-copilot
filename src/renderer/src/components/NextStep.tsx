@@ -4,6 +4,8 @@ export type Step = {
   title: string
   detail?: string
   action?: { label: string; run: () => void }
+  /** A second task done in the same round, e.g. removing an old road cell. */
+  also?: { text: string; action?: { label: string; run: () => void } }
 }
 
 /** The one thing to do now. The player only follows it. */
@@ -17,6 +19,16 @@ export function NextStep({ step }: { step: Step }) {
         <button className="primary" onClick={step.action.run}>
           {step.action.label}
         </button>
+      )}
+      {step.also && (
+        <p className="hint">
+          同时：{step.also.text}{' '}
+          {step.also.action && (
+            <button onClick={step.also.action.run}>
+              {step.also.action.label}
+            </button>
+          )}
+        </p>
       )}
     </section>
   )

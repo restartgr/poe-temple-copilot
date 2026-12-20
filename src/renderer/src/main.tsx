@@ -458,24 +458,69 @@ function App({
     })
   }
 
+  function placementStep(): Step | undefined {
+    const step = handPlan?.steps[0]
+    if (!active || active.afterPlacement || !step) return
+    const total = (handPlan?.steps.length ?? 0) + active.placements.length
+    return {
+      stage: `${phase ?? '摆放'} 第 ${active.placements.length + 1} 步 / 共 ${total} 步`,
+      title: `${step.ruleId === 'snake-refresh-medallion' ? '使用烏爾摩堤聖徽，把' : '把'}「${displayName(step.card)}」摆到 ${step.cell}（棋盘上的 ①）`,
+      detail: `${step.reason}。游戏里这一格不能放时，改用下方房间编辑手动记录实际位置。`,
+      action: {
+        label:
+          step.ruleId === 'snake-refresh-medallion'
+            ? '已使用聖徽并摆好'
+            : '我已在游戏里摆好',
+        run: () =>
+          dispatch({
+            type: 'place',
+            placement: {
+              cell: step.cell,
+              card: step.card,
+              anchor: step.anchor,
+              source: step.source,
+              evidence: step.evidence,
+              timestamp: step.timestamp,
+              ruleId: step.ruleId,
+              stage: step.stage,
+            },
+            room: {
+              id: step.cell,
+              type: step.card,
+              tier: step.tier,
+              locked: false,
+            },
+          }),
+      },
+    }
+  }
+
   // The single next action, so the player can follow the tool without reading the panels.
   function nextStep(): Step {
-    if (road)
-      return {
-        stage: board.refreshPaths?.includes(road.cell)
-          ? '蛇链 · 收回临时路'
-          : pack?.snake?.layout?.rooms[road.cell] && !road.cell.endsWith(',4')
-            ? '蛇链 · 修复蛇身'
-            : '蛇链 · 清理旧中路',
-        title: road.title,
-        detail: road.detail,
-        action: road.blocked
-          ? { label: '查看冲突格', run: () => selectCell(road.cell) }
-          : {
-              label: '已在游戏中拆掉 ' + road.cell,
-              run: () => removeAt(road.cell),
-            },
-      }
+    if (!road) return roundStep()
+    const roadAction = road.blocked
+      ? { label: '查看冲突格', run: () => selectCell(road.cell) }
+      : { label: '已在游戏中拆掉 ' + road.cell, run: () => removeAt(road.cell) }
+    // Removing an old road cell uses no card: while the round still has cards to start with or
+    // placements to make, that step leads and the removal rides along on the same card.
+    const busy = active
+      ? !active.afterPlacement && !!handPlan?.steps.length
+      : board.cards.length > 0
+    if (busy)
+      return { ...roundStep(), also: { text: road.title, action: roadAction } }
+    return {
+      stage: board.refreshPaths?.includes(road.cell)
+        ? '蛇链 · 收回临时路'
+        : pack?.snake?.layout?.rooms[road.cell] && !road.cell.endsWith(',4')
+          ? '蛇链 · 修复蛇身'
+          : '蛇链 · 清理旧中路',
+      title: road.title,
+      detail: road.detail,
+      action: roadAction,
+    }
+  }
+
+  function roundStep(): Step {
     if (
       !active &&
       !board.cards.length &&
@@ -507,40 +552,8 @@ function App({
         action: canStart ? { label: '开始本轮', run: startRound } : undefined,
       }
     if (!active.afterPlacement) {
-      const step = handPlan?.steps[0]
-      const total = (handPlan?.steps.length ?? 0) + active.placements.length
-      if (step)
-        return {
-          stage: `${phase ?? '摆放'} 第 ${active.placements.length + 1} 步 / 共 ${total} 步`,
-          title: `${step.ruleId === 'snake-refresh-medallion' ? '使用烏爾摩堤聖徽，把' : '把'}「${displayName(step.card)}」摆到 ${step.cell}（棋盘上的 ①）`,
-          detail: `${step.reason}。游戏里这一格不能放时，改用下方房间编辑手动记录实际位置。`,
-          action: {
-            label:
-              step.ruleId === 'snake-refresh-medallion'
-                ? '已使用聖徽并摆好'
-                : '我已在游戏里摆好',
-            run: () =>
-              dispatch({
-                type: 'place',
-                placement: {
-                  cell: step.cell,
-                  card: step.card,
-                  anchor: step.anchor,
-                  source: step.source,
-                  evidence: step.evidence,
-                  timestamp: step.timestamp,
-                  ruleId: step.ruleId,
-                  stage: step.stage,
-                },
-                room: {
-                  id: step.cell,
-                  type: step.card,
-                  tier: step.tier,
-                  locked: false,
-                },
-              }),
-          },
-        }
+      const next = placementStep()
+      if (next) return next
       return {
         stage: phase ?? '摆放',
         detail: snakeReport?.status.at(-1),

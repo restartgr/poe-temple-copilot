@@ -374,7 +374,18 @@ describe('queen road conversion', () => {
     for (let i = 0; i < 6; i++) {
       const p = snakeTemplatePlan(board, snake)!
       expect(p.stage).not.toBe('expand')
-      expect(p.steps).toEqual([])
+      // Clearing uses no card: the Foyer side keeps growing in the same round,
+      // never on or next to a road cell that is still waiting to be removed.
+      expect(p.steps.map((s) => s.cell)).toContain('8,3')
+      const left = board.rooms
+        .filter((r) => r.id.endsWith(',4') && Number(r.id[0]) < 6)
+        .map((r) => r.id)
+      for (const s of p.steps)
+        for (const id of left)
+          expect(
+            Math.abs(Number(s.cell[0]) - Number(id[0])) +
+              Math.abs(Number(s.cell[2]) - Number(id[2])),
+          ).toBeGreaterThan(1)
       expect(p.road?.cell).toBe(i + ',4')
       expect(p.road?.blocked).toBe(false)
       if (i === 3) expect(p.road?.detail).toContain('保留建築師')
@@ -450,8 +461,9 @@ it('restores a broken merge and distinguishes a converted path from a missing ro
   expect(plan().steps).toEqual([])
 })
 
-it('bridges an existing central path with a room medallion and a hand card, then stops', async () => {
+it('branches low off the old queen road so the queen end can still be removed', () => {
   const snake = deckPack()
+  // Synthetic: the old queen road runs 8,4 → 1,4 with an Armoury at 0,4; Architect at 3,6.
   const board = make(
     [
       room('3,6', 'Architect'),
@@ -472,22 +484,40 @@ it('bridges an existing central path with a room medallion and a hand card, then
   const plan = () => snakeTemplatePlan(board, snake)!
   const first = plan()
   expect(first.road).toBeUndefined()
+  // A branch at 2,4 would keep 2,4–5,4 alive; 4,4 leaves 3,4 and above to be removed.
   expect(first.steps.map((s) => [s.cell, s.ruleId, roomKind(s.card)])).toEqual([
-    ['2,5', 'snake-refresh-medallion', 'garrison'],
-    ['2,6', 'snake-refresh', 'commander'],
+    ['4,5', 'snake-refresh', 'commander'],
+    ['4,6', 'snake-refresh-medallion', 'garrison'],
   ])
+  expect(first.steps[0].anchor).toBe('4,4')
+  expect(first.status[0]).toContain('4,4 分出')
   expect(first.kept).toHaveLength(5)
-  board.rooms.push(room('2,5', 'Garrison'))
-  board.uromotiRooms.shift()
+  board.rooms.push(room('4,5', 'Commander'))
+  board.cards = board.cards.filter((c) => c !== 'Commander')
   const second = plan()
   expect(second.steps[0]).toMatchObject({
-    anchor: '2,5',
-    cell: '2,6',
-    card: 'Commander',
+    anchor: '4,5',
+    cell: '4,6',
+    ruleId: 'snake-refresh-medallion',
   })
-  board.rooms.push(room('2,6', 'Commander'))
+  board.rooms.push(room('4,6', 'Garrison'))
+  board.uromotiRooms.shift()
   expect(plan().steps).toEqual([])
   expect(plan().status[0]).toContain('停手')
+})
+
+it('still takes a short branch when no lower one is possible', () => {
+  const snake = deckPack()
+  // Synthetic: only one card, so the one-leg bridge from 2,4 is the only route.
+  const board = make(
+    [
+      room('2,6', 'Architect'),
+      ...Array.from({ length: 7 }, (_, i) => room(i + 2 + ',4', 'Path ↗↙↘')),
+    ],
+    ['Path'],
+  )
+  const steps = snakeTemplatePlan(board, snake)!.steps
+  expect(steps.map((s) => [s.cell, s.anchor])).toEqual([['2,5', '2,4']])
 })
 
 it('respects a closed path exit, the reserved goal and unknown tokens', () => {

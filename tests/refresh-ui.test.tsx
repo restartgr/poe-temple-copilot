@@ -74,3 +74,38 @@ it('fixes the queen outside the board and omits non-placeable rooms from the pic
     expect(map).not.toContain('· 对面')
   }
 })
+
+it('shows a road removal alongside the round step', async () => {
+  const { NextStep } = await import('../src/renderer/src/components/NextStep')
+  const html = renderToStaticMarkup(
+    <NextStep
+      step={{
+        stage: '铺双链 第 1 步 / 共 2 步',
+        title: '把「魔像工坊」摆到 8,3',
+        action: { label: '我已在游戏里摆好', run: () => {} },
+        also: {
+          text: '从女王端拆掉中路 0,4',
+          action: { label: '已在游戏中拆掉 0,4', run: () => {} },
+        },
+      }}
+    />,
+  )
+  expect(html).toContain('我已在游戏里摆好')
+  expect(html).toContain('同时：从女王端拆掉中路 0,4')
+  expect(html).toContain('已在游戏中拆掉 0,4')
+})
+
+it('records reward cells by hand instead of from a screenshot', async () => {
+  const { RewardPanel } =
+    await import('../src/renderer/src/components/RewardPanel')
+  const { loadPlaybooks } = await import('../src/main/storage')
+  const snake = (await loadPlaybooks('strategies')).packs.find(
+    (p) => p.id === 'monster-snake',
+  )!
+  const html = renderToStaticMarkup(
+    <RewardPanel board={initial.board} pack={snake} save={() => {}} />,
+  )
+  expect(html).toContain('aria-label="绿格坐标"')
+  expect(html).not.toContain('<canvas')
+  expect(html).not.toContain('截图')
+})
