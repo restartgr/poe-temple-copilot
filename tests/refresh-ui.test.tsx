@@ -84,15 +84,15 @@ it('shows a road removal alongside the round step', async () => {
         title: '把「魔像工坊」摆到 8,3',
         action: { label: '我已在游戏里摆好', run: () => {} },
         also: {
-          text: '从女王端拆掉中路 0,4',
-          action: { label: '已在游戏中拆掉 0,4', run: () => {} },
+          text: '等中路 0,4 从女王端被删掉',
+          action: { label: '0,4 已在游戏中消失', run: () => {} },
         },
       }}
     />,
   )
   expect(html).toContain('我已在游戏里摆好')
-  expect(html).toContain('同时：从女王端拆掉中路 0,4')
-  expect(html).toContain('已在游戏中拆掉 0,4')
+  expect(html).toContain('同时：等中路 0,4 从女王端被删掉')
+  expect(html).toContain('0,4 已在游戏中消失')
 })
 
 it('records reward cells by hand instead of from a screenshot', async () => {
