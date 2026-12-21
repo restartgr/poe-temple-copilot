@@ -50,6 +50,9 @@ export function refreshRoute(
   // Cells the route may neither pass through, branch from nor build on (the old road while it
   // waits, the outer chain's and the lane's cells still to come).
   avoid: ReadonlySet<string> = new Set(),
+  // The queen run keeps the old road and builds on from its tip: no penalty for high branches,
+  // and the snake's target cell is not kept empty yet.
+  bridge = true,
 ): Route {
   const rooms = new Map(board.rooms.map((r) => [r.id, r.type]))
   const start = foyerCell(board.size)
@@ -106,9 +109,9 @@ export function refreshRoute(
     isCellInBounds(id, board.size) &&
     !rooms.has(id) &&
     !avoid.has(id) &&
-    id !== layout.architect &&
     // SnooBAE85 01:10/11:40: the target's neighbours stay empty so it can respawn there.
-    !around(layout.architect).includes(id) &&
+    (!bridge ||
+      (id !== layout.architect && !around(layout.architect).includes(id))) &&
     !board.reservedCells?.includes(id)
   const distance = new Map<string, number>()
   for (const id of around(goal)) if (free(id)) distance.set(id, 1)
@@ -225,7 +228,12 @@ export function refreshRoute(
   // longer route can beat the best one: each extra leg costs at least 100.
   for (const limit of [1, 2, 3, Infinity]) {
     for (const a of starts)
-      visit(a, inventory, limit, a === 'foyer' ? 0 : bridged(a) * bridgeCost)
+      visit(
+        a,
+        inventory,
+        limit,
+        a === 'foyer' || !bridge ? 0 : bridged(a) * bridgeCost,
+      )
     if ((best.length && score <= (limit + 1) * 100) || budget <= 0) break
   }
   if (best.length)
