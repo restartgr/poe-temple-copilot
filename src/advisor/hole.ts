@@ -67,8 +67,8 @@ export function emptyHoles(board: Board): string[] {
   return [...scores].filter(([, v]) => v === low).map(([id]) => id)
 }
 
-// Paths link only to Paths, rooms only to rooms they interact with (player's rule); the
-// Architect's chamber takes either.
+// Rooms link to rooms they interact with; a room may sit after a Path, but a new Path only goes
+// on a Path (player's rule); the Architect's chamber takes either.
 function links(board: Board, a: string, b: string): boolean {
   if (board.edges.some((e) => e.includes(a) && e.includes(b))) return true
   const ta = board.rooms.find((r) => r.id === a)?.type
@@ -77,7 +77,8 @@ function links(board: Board, a: string, b: string): boolean {
   const x = roomKind(ta),
     y = roomKind(tb)
   if (x === 'architect' || y === 'architect') return true
-  if (x === 'path' || y === 'path') return x === y
+  // A room may follow a Path; a Path never hangs off a room (player, 2026-12-22).
+  if (x === 'path' || y === 'path') return true
   return interacts(x, y)
 }
 
@@ -183,10 +184,7 @@ export function holeStep(
       const at = board.rooms.find((r) => r.id === anchor)!.type
       const ak = roomKind(at)
       if (ak === 'architect' || (fixed.has(ak) && ak !== 'path')) continue
-      if (
-        anchor !== foyerCell(board.size) &&
-        (ck === 'path') !== (ak === 'path')
-      )
+      if (anchor !== foyerCell(board.size) && ck === 'path' && ak !== 'path')
         continue
       if (ck !== 'path' && ak !== 'path' && !interacts(ck, ak)) continue
       for (const cell of around(anchor)) {
