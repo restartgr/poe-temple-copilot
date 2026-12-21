@@ -713,7 +713,11 @@ export function snakeTemplatePlan(
     status.splice(
       0,
       status.length,
-      ...status.filter((line) => !line.startsWith('第 1 步')),
+      // The round's own dead-end count comes after the route below.
+      ...status.filter(
+        (line) =>
+          !line.startsWith('第 1 步') && !line.startsWith('能安全挡刀的死胡同'),
+      ),
     )
   }
 
@@ -914,9 +918,20 @@ export function snakeTemplatePlan(
         )
       })
 
-    // 1. The spine first: the Paths from the Foyer that carry the fodder, each off an earlier one.
+    // 1. The Foyer's own cell first. The rest of the spine is the consumption lane: deck P.07 rule
+    // four and SnooBAE85 15:10 lay it late: once the outer chain is done and the chains near the
+    // merge, or when the board is short of dead ends for a round; never while the Architect waits
+    // beside the old road.
     const index = spine.findIndex((id) => !cells.has(id))
-    if (index >= 0) {
+    const outerDone = !layout.innerAfter || fromFoyer.has(layout.innerAfter)
+    const lane =
+      !split.length &&
+      (ends < removals ||
+        !!waitingMerge ||
+        stage === 'fodder' ||
+        merged ||
+        outerDone)
+    if (index >= 0 && (index === 0 || lane)) {
       const cell = spine[index]
       const anchor =
         index === 0
@@ -1065,27 +1080,84 @@ export function snakeTemplatePlan(
   // tied to the Architect it is not, so the round's removals fall on the road's tip instead.
   // Leftover cards therefore go from the outer chain to the Architect, never through the road.
   if (split.length && architect) {
-    const route = refreshRoute(
-      { ...board, rooms, cards },
-      layout,
-      architect.id,
-      new Set(split),
+    // Two ways to the Architect each round; take the shorter. From the outer chain's head,
+    // around the road; or a branch off the road low near the Foyer (refreshRoute already prices
+    // a high branch, which would keep the road's tip alive), never off the rooms hung on its tip.
+    const goal = architect.id
+    // The outer chain's own cells still to come, and the lane's, stay for their template rooms:
+    // a route room there would sit in the chain's way for good (nothing can be torn down).
+    const placed = new Set(rooms.map((r) => r.id))
+    const reserved: string[] = [...layout.spine]
+    for (
+      let id: string | undefined = foyer, prev = '';
+      id && id !== layout.innerAfter;
+    ) {
+      const next = layout.links
+        .map(([a, b]) => (a === id ? b : b === id ? a : ''))
+        .find((n) => n && n !== prev && !layout.spine.includes(n))
+      prev = id
+      id = next
+      if (id) reserved.push(id)
+    }
+    const keep = reserved.filter((id) => !placed.has(id))
+    const via = (avoid: string[]) =>
+      refreshRoute(
+        { ...board, rooms, cards },
+        layout,
+        goal,
+        new Set([...avoid, ...keep]),
+      )
+    // The middle may only be branched low, beside the Foyer: rows 6 and below of column 4.
+    const hung = split.filter(
+      (id) =>
+        !id.endsWith(',4') ||
+        current.get(id) !== 'path' ||
+        Number(id.split(',')[0]) < 6,
     )
-    const linked = !route.steps.length && route.message.startsWith('停手')
-    for (const [i, m] of route.steps.entries()) {
+    const routes = [
+      { side: 'outer' as 'outer' | 'middle', route: via(split) },
+      { side: 'middle' as 'outer' | 'middle', route: via(hung) },
+    ]
+    const linkedNow = (r: (typeof routes)[number]) =>
+      !r.route.steps.length && r.route.message.startsWith('停手')
+    const reaches = (r: (typeof routes)[number]) =>
+      r.route.steps.length > 0 &&
+      adjacent(r.route.steps[r.route.steps.length - 1].cell, goal)
+    // Name the side by where the route really starts: the road, or the outer chain's end.
+    const sideOf = (r: (typeof routes)[number]) =>
+      r.route.steps.length && split.includes(r.route.steps[0].anchor)
+        ? ('middle' as const)
+        : ('outer' as const)
+    for (const r of routes) r.side = sideOf(r)
+    const done = routes.find(linkedNow)
+    const full = routes
+      .filter(reaches)
+      .sort(
+        (a, b) =>
+          a.route.steps.length - b.route.steps.length ||
+          (a.side === 'middle' ? -1 : 1),
+      )[0]
+    const pick =
+      done ?? full ?? routes.find((r) => r.route.steps.length) ?? undefined
+    for (const [i, m] of (done ? [] : (pick?.route.steps ?? [])).entries()) {
       steps.push({
         cell: m.cell,
         anchor: m.anchor,
         card: m.card,
         reason:
           i === 0
-            ? '外圈摆完后，用剩下的牌从外圈往建築師 ' +
-              architect.id +
-              ' 接，不走中路、不挂在中路上。外圈接上建築師后链头不再是死胡同，不穩定只能去吃中路的尖（玩家思路，依据是删房先吃最远死胡同的记录，候选）。'
+            ? pick!.side === 'outer'
+              ? '外圈摆完后，用剩下的牌从外圈链头往建築師 ' +
+                goal +
+                ' 接，不经过中路。接上后打建築師，塌的房会落在中路和它的尖上。'
+              : '从中路靠入口的低处分出去接建築師 ' +
+                goal +
+                '，不接在中路的尖上：尖保持死胡同才会被吃。打建築師那轮，这串房和中路的尖替外圈挡刀。'
             : '确认上一步后重新核对。',
-        ruleId: m.bonus
-          ? 'snake-outer-architect-medallion'
-          : 'snake-outer-architect',
+        ruleId:
+          (pick!.side === 'outer'
+            ? 'snake-outer-architect'
+            : 'snake-middle-architect') + (m.bonus ? '-medallion' : ''),
         tier: 1,
         score: 0,
         gain: 0,
@@ -1096,20 +1168,115 @@ export function snakeTemplatePlan(
         source: pack.snake!.source,
         timestamp: 'P.08',
       })
+      rooms = [...rooms, { id: m.cell, type: m.card, tier: 1, locked: false }]
       if (!m.bonus) cards = withoutCard(cards, m.card)
     }
+
+    // Cards left over vanish when the temple opens: hang them past the outer chain's head as
+    // blockers (SnooBAE85 18:10), never on the road, never on a target cell or the target's
+    // neighbours, each linking only to the head.
+    const after = cellsOf({ ...board, rooms }, layout)
+    const outerChain = chainFrom(after, foyer, layout, targetLinks)
+    // The head: the farthest outer-ring cell built in a row from the Foyer.
+    const ring = reserved.filter((id) => !layout.spine.includes(id))
+    const built: string[] = []
+    for (const id of ring)
+      if (
+        outerChain.has(id) &&
+        after.get(id) === roomKind(layout.rooms[id] ?? '')
+      )
+        built.push(id)
+      else break
+    const head = built.at(-1)
+    // Blockers hang off the chain as near its head as they fit, each linking only to its anchor.
+    for (const card of head ? [...cards] : []) {
+      const kind = roomKind(card)
+      if (notFodder.has(kind) || gamePlaced.has(kind)) continue
+      let spot: { cell: string; anchor: string } | undefined
+      for (const anchor of [...built].reverse()) {
+        const cell = neighbours(anchor).find(
+          (id) =>
+            isCellInBounds(id, board.size) &&
+            !after.has(id) &&
+            !board.reservedCells?.includes(id) &&
+            !keep.includes(id) &&
+            id !== layout.architect &&
+            !adjacent(id, layout.architect) &&
+            links(kind, after.get(anchor)!) &&
+            neighbours(id).every(
+              (n) =>
+                n === anchor || !after.has(n) || !links(kind, after.get(n)!),
+            ),
+        )
+        if (cell) {
+          spot = { cell, anchor }
+          break
+        }
+      }
+      if (spot) {
+        const { cell, anchor } = spot
+        steps.push({
+          card,
+          cell,
+          anchor,
+          reason:
+            '这张牌外圈和接建築師都用不上，开庙时会消失。挂在外圈 ' +
+            anchor +
+            ' 旁当挡刀房（SnooBAE85 18:10），塌的时候先吃它，外圈保住。',
+          ruleId: 'snake-outer-blocker',
+          tier: 1,
+          score: 0,
+          gain: 0,
+          changes: [],
+          possible: [],
+          stage: 'plan',
+          evidence: 'candidate',
+          source: pack.snake!.source,
+          timestamp: '18:10',
+        })
+        rooms = [...rooms, { id: cell, type: card, tier: 1, locked: false }]
+        after.set(cell, kind)
+        cards = withoutCard(cards, card)
+      }
+    }
+
+    // Paths count here: the logs show road tips eaten like rooms (8,3 at 10:55).
+    const shields = [...after]
+      .filter(
+        ([id, kind]) =>
+          !gamePlaced.has(kind) &&
+          id !== foyer &&
+          id !== goal &&
+          !outerChain.has(id) &&
+          neighbours(id).filter((next) => {
+            const other = after.get(next)
+            return other && !gamePlaced.has(other) && links(kind, other)
+          }).length <= 1,
+      )
+      .map(([id]) => id)
+    // A kill round removes about 3–4 rooms in the player's logs (1 without a kill).
+    const guard =
+      `外圈以外能挡刀的死胡同 ${shields.length} 间（${shields.join('、') || '无'}）` +
+      (shields.length < 3
+        ? head
+          ? `，打建築師那轮约塌 3~4 间（玩家日志），外圈链头 ${head} 可能被吃。`
+          : '，打建築師那轮约塌 3~4 间（玩家日志），不够的会吃到这串新房。'
+        : '，打建築師那轮约塌 3~4 间（玩家日志），够挡。')
     status.push(
-      linked
-        ? `外圈已经接上建築師 ${architect.id}：可以开庙去打建築師。打完后中路的尖会先被不穩定吃掉，消失后在棋盘上删掉即可。`
-        : route.steps.length
-          ? `本轮先摆外圈，剩下的牌从外圈往建築師 ${architect.id} 接。`
-          : `外圈还接不到建築師 ${architect.id}，本轮只摆外圈，剩下的牌留着。`,
+      done
+        ? `已经接上建築師 ${goal}，可以开庙去打。${guard}`
+        : full
+          ? `本轮${pick!.side === 'outer' ? '从外圈链头' : '从中路低处'}接上建築師 ${goal}，摆完开庙去打。${guard}`
+          : pick
+            ? `这手牌还接不到建築師 ${goal}，先往它那边铺一步；本轮不打，只关庙（约塌 1 间）。`
+            : `这手牌接不到建築師 ${goal}；本轮不打，只关庙（约塌 1 间）。`,
     )
   }
+
   if (waitingMerge) status.push(waitingMerge)
   if (split.length)
     status.push(
-      `建築師未到位（不在目标格 ${layout.architect}）：先用手牌从入口按模板摆外圈，再用剩下的牌从外圈接建築師，中路不碰。`,
+      `建築師未到位（不在目标格 ${layout.architect}）：三件事一起做。手牌先按模板接外圈；再从外圈链头或中路低处接建築師去打，让它挪位；中路上半段不挂东西，让它的尖每轮被吃。`,
       splitNote(board, layout, current, split, architect!.id),
       openNote(board, layout, architect!.id),
     )

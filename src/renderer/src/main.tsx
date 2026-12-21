@@ -504,23 +504,9 @@ function App({
           label: road.cell + ' 已在游戏中消失',
           run: () => removeAt(road.cell),
         }
-    // Removing an old road cell uses no card: while the round still has cards to start with or
-    // placements to make, that step leads and the removal rides along on the same card.
-    const busy = active
-      ? !active.afterPlacement && !!handPlan?.steps.length
-      : board.cards.length > 0
-    if (busy)
-      return { ...roundStep(), also: { text: road.title, action: roadAction } }
-    return {
-      stage: board.refreshPaths?.includes(road.cell)
-        ? '蛇链 · 等临时路被删'
-        : pack?.snake?.layout?.rooms[road.cell] && !road.cell.endsWith(',4')
-          ? '蛇链 · 修复蛇身'
-          : '蛇链 · 等旧中路被删',
-      title: road.title,
-      detail: road.detail,
-      action: roadAction,
-    }
+    // The game has no way to remove a road by hand, so this never leads: the round's own step
+    // (place cards, start the temple, end the round) always shows, the road rides along.
+    return { ...roundStep(), also: { text: road.title, action: roadAction } }
   }
 
   function roundStep(): Step {

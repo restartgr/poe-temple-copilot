@@ -41,11 +41,14 @@ function connects(a: string, id: string, b: string, next: string) {
 // with no refresh rooms above it. So each old road cell a branch would keep costs extra, and a
 // slightly longer branch lower down is preferred (candidate, 3 recorded rounds only).
 const bridgeCost = 60
+// Longest route searched, in rooms: a hand holds up to six cards.
+const depth = 6
 export function refreshRoute(
   board: Board,
   layout: SnakeLayout,
   goal: string,
-  // Cells the route may neither pass through nor branch from (the old road while it waits).
+  // Cells the route may neither pass through, branch from nor build on (the old road while it
+  // waits, the outer chain's and the lane's cells still to come).
   avoid: ReadonlySet<string> = new Set(),
 ): Route {
   const rooms = new Map(board.rooms.map((r) => [r.id, r.type]))
@@ -102,6 +105,7 @@ export function refreshRoute(
   const free = (id: string) =>
     isCellInBounds(id, board.size) &&
     !rooms.has(id) &&
+    !avoid.has(id) &&
     id !== layout.architect &&
     // SnooBAE85 01:10/11:40: the target's neighbours stay empty so it can respawn there.
     !around(layout.architect).includes(id) &&
@@ -203,13 +207,13 @@ export function refreshRoute(
           score = nextCost
           continue
         }
-        if (limit <= 1 || d > 4 || nextCost + 100 >= score) continue
+        if (limit <= 1 || d > depth || nextCost + 100 >= score) continue
         rooms.set(cell, card)
         prefix.push(leg)
         visit(
           cell,
           items.filter((_, j) => i !== j),
-          Math.min(4, limit) - 1,
+          Math.min(depth, limit) - 1,
           nextCost,
         )
         prefix.pop()
