@@ -463,174 +463,63 @@ it('restores a broken merge and distinguishes a converted path from a missing ro
   expect(plan().steps).toEqual([])
 })
 
-it('keeps the old road beside the target as background, never a step', () => {
-  const snake = deckPack()
-  // Synthetic: the old queen road runs 8,4 → 1,4 with an Armoury at 0,4; Architect at 3,6.
-  // The road's 3,4 sits beside the target 3,5: no refresh branch and no removal step.
-  const board = make(
-    [
-      room('3,6', 'Architect'),
-      room('0,4', 'Armoury'),
-      ...Array.from({ length: 8 }, (_, i) => room(i + 1 + ',4', 'Path ↗↙↘')),
-    ],
-    ['Commander', 'Golem Works'],
-  )
-  const plan = () => snakeTemplatePlan(board, snake)!
-  for (const cell of ['0,4', '1,4', '2,4', '3,4']) {
-    const p = plan()
-    expect(p.road).toBeUndefined()
-    expect(p.steps.every((s) => !s.ruleId?.startsWith('snake-refresh'))).toBe(
-      true,
-    )
-    expect(p.status.join()).toContain('背景')
-    expect(p.status.join()).toContain('从最远的死胡同 ' + cell)
-    expect(p.status.join()).not.toContain('第 1 步')
-    // The game took the far end this round.
-    board.rooms = board.rooms.filter((r) => r.id !== cell)
-  }
-  // 3,4 gone: the rest of the road no longer touches the target, so the Architect is chased again.
-  const after = plan()
-  expect(after.status.join()).toContain('3,5')
-  expect(after.status.join()).not.toContain('背景')
-})
-
-it('leaves the consumption lane alone while the Architect waits beside the old road', async () => {
+it('runs the queen along the old road while the outer chain grows, rooms only', async () => {
   const { loadPlaybooks } = await import('../src/main/storage')
   const shipped = (await loadPlaybooks('strategies')).packs.find(
     (p) => p.id === 'monster-snake',
   )!
-  // Synthetic: road 8,4 → 3,4, rooms 2,4 → 2,3 → 2,2 hung on it, 8,3 laid; Architect at 3,7.
-  // The lane (7,3, 7,2) comes late (P.07 rule four); two Paths only head for the Architect from
-  // the road's low part, each on a Path.
-  const board = make(
-    [
-      room('3,7', 'Architect'),
-      ...Array.from({ length: 6 }, (_, i) => room(i + 3 + ',4', 'Path')),
-      path('8,3'),
-      room('2,4', 'Commander'),
-      room('2,3', 'Garrison'),
-      room('2,2', 'Armoury'),
-    ],
-    ['Path ↗↘↙↖', 'Path ↗↘↙↖'],
-  )
-  board.strategy = shipped.id
-  const p = snakeTemplatePlan(board, shipped)!
-  expect(p.road).toBeUndefined()
-  expect(p.steps.length).toBeGreaterThan(0)
-  for (const s of p.steps) {
-    expect(['7,3', '7,2']).not.toContain(s.cell)
-    expect(s.ruleId).toBe('snake-middle-architect')
-    expect(Number(s.anchor.split(',')[0])).toBeGreaterThanOrEqual(6)
-  }
-  expect(p.status.join()).toContain('从最远的死胡同 2,2')
-  expect(p.status.join()).toContain('没法手动拆')
-})
-
-it('ties the Architect from the low part of the road, never from its tip', async () => {
-  const { loadPlaybooks } = await import('../src/main/storage')
-  const shipped = (await loadPlaybooks('strategies')).packs.find(
-    (p) => p.id === 'monster-snake',
-  )!
-  // Synthetic, after a round that ate the road's far branches: road 8,4 → 3,4 plus a few
-  // leftovers, Architect moved to 3,1. No Generator for the outer ring, so the hand branches off
-  // the road at 6,4 and reaches 3,1; the road's upper part keeps its dead-end tip.
-  const road = ['7,4', '6,4', '5,4', '4,4', '3,4', '3,5']
+  // Synthetic: road 8,4 → 3,4 beside the target 3,3, outer chain to 8,7, Architect at 3,1.
   const board = make(
     [
       room('3,1', 'Architect'),
-      path('8,4'),
-      path('8,3'),
-      ...road.map(path),
-      room('2,5', 'Corruption Chamber'),
-      room('4,5', 'Smithy'),
-      room('4,6', 'Armoury'),
-    ],
-    ['Path ↗↘↙↖', 'Path ↗↘↙↖', 'Garrison', 'Commander', 'Armoury', 'Smithy'],
-  )
-  board.strategy = shipped.id
-  const p = snakeTemplatePlan(board, shipped)!
-  const route = p.steps.filter((s) => s.ruleId === 'snake-middle-architect')
-  expect(route.length).toBe(p.steps.length)
-  expect(route[0].anchor).toBe('6,4')
-  expect(adjacent(route[route.length - 1].cell, '3,1')).toBe(true)
-  const high = ['5,4', '4,4', '3,4', '3,5']
-  for (const s of p.steps) {
-    expect(high.some((id) => adjacent(id, s.cell))).toBe(false)
-    expect(['7,3', '7,2']).not.toContain(s.cell)
-  }
-  // Paths only on Paths: the first legs are Paths off the road, rooms follow.
-  for (const s of p.steps)
-    if (roomKind(s.card) === 'path')
-      expect(
-        s.anchor === '6,4' ||
-          p.steps.some(
-            (t) => t.cell === s.anchor && roomKind(t.card) === 'path',
-          ),
-      ).toBe(true)
-  expect(p.status.join()).toContain('从中路低处接上建築師 3,1')
-})
-
-it('ties the Architect from the outer chain when that is shorter, and hangs spare cards as blockers', async () => {
-  const { loadPlaybooks } = await import('../src/main/storage')
-  const shipped = (await loadPlaybooks('strategies')).packs.find(
-    (p) => p.id === 'monster-snake',
-  )!
-  // Synthetic: road 8,4 → 3,4, outer chain 8,5 → 6,8 built, Architect at 4,7.
-  const board = make(
-    [
-      room('4,7', 'Architect'),
       ...['8,4', '7,4', '6,4', '5,4', '4,4', '3,4'].map(path),
       room('8,5', 'Generator'),
       room('8,6', 'Thaumaturge'),
       room('8,7', 'Alchemy Lab'),
-      room('8,8', 'Armoury'),
-      room('7,8', 'Smithy'),
-      room('6,8', 'Golem Works'),
     ],
-    ['Smithy', 'Armoury', 'Corruption Chamber'],
+    ['Path ↗↘↙↖', 'Armoury', 'Smithy', 'Garrison', 'Commander'],
   )
+  board.edges = [
+    ['8,4', '8,5'],
+    ['8,5', '8,6'],
+    ['8,6', '8,7'],
+  ]
   board.strategy = shipped.id
   const p = snakeTemplatePlan(board, shipped)!
-  expect(p.steps.map((s) => [s.cell, s.ruleId])).toEqual([
-    ['5,8', 'snake-layout-room'],
-    ['5,7', 'snake-outer-architect'],
-    ['7,6', 'snake-outer-blocker'],
+  expect(p.road).toBeUndefined()
+  const outer = p.steps.filter((s) => s.ruleId === 'snake-layout-room')
+  expect(outer.map((s) => [s.card, s.cell])).toEqual([
+    ['Armoury', '8,8'],
+    ['Smithy', '7,8'],
   ])
-  expect(p.status.join()).toContain('从外圈链头接上建築師 4,7')
-  expect(p.status.join()).toContain('打建築師那轮约塌 3~4 间')
+  const queen = p.steps.filter((s) => s.ruleId === 'snake-queen-architect')
+  expect(queen[0].anchor).toBe('3,4')
+  expect(adjacent(queen[queen.length - 1].cell, '3,1')).toBe(true)
+  for (const s of outer) expect(roomKind(s.card)).not.toBe('path')
+  expect(p.status[0]).toContain('接建築師 3,1')
+  expect(p.status[0]).toContain('皇家通道室')
 })
 
-it('still lays one card toward the Architect when nothing connects, and says where the outer chain waits', async () => {
+it('heads for the Royal Access Chamber, then the queen gate opening on Atziri', async () => {
   const { loadPlaybooks } = await import('../src/main/storage')
   const shipped = (await loadPlaybooks('strategies')).packs.find(
     (p) => p.id === 'monster-snake',
   )!
-  // Synthetic: road 8,4 → 3,5, outer chain at 8,5, a branch 6,4 → 6,3 opening up; Architect 3,1.
-  // No Thaumaturge for 8,6, no Path turning left at 5,3, no rooms that link to each other.
-  const board = make(
-    [
-      room('3,1', 'Architect'),
-      ...['8,4', '7,4', '6,4', '4,4', '3,4'].map(path),
-      room('5,4', 'Path ↗↘↙'),
-      room('3,5', 'Path ↗↙↖'),
-      room('8,5', 'Generator'),
-      room('6,3', 'Path ↗↘'),
-    ],
-    ['Path ↗↘', 'Path ↗↘↙', 'Flesh Surgeon', 'Alchemy Lab'],
-  )
-  board.edges = [
-    ['8,4', '8,5'],
-    ['6,4', '6,3'],
+  // Synthetic: road 8,4 → 2,4, Royal Access Chamber at 2,5 already beside the road's 2,4.
+  const rooms = [
+    room('5,7', 'Architect'),
+    ...['8,4', '7,4', '6,4', '5,4', '4,4', '3,4', '2,4'].map(path),
+    room('2,5', 'Royal Access Chamber'),
   ]
+  const board = make(rooms, ['Path ↗↙', 'Path ↗↘↙↖'])
   board.strategy = shipped.id
   const p = snakeTemplatePlan(board, shipped)!
-  expect(p.steps.map((s) => [s.card, s.cell, s.anchor, s.ruleId])).toEqual([
-    ['Path ↗↘↙', '5,3', '6,3', 'snake-toward-architect'],
+  expect(p.steps.map((s) => [s.cell, s.ruleId])).toEqual([
+    ['1,4', 'snake-queen-gate'],
+    ['0,4', 'snake-queen-gate'],
   ])
-  expect(p.status[0]).toBe(
-    '外链卡在 8,6，等奇術師；接不到建築師，路徑 ↗↘↙ → 5,3 往它那边多铺一格，本轮不打。',
-  )
-  expect(p.status.join()).toContain('手里的鍊金實驗室是后面几格要的')
+  expect(p.status[0]).toContain('女王门 0,4')
+  expect(p.status[0]).toContain('开庙去打女王')
 })
 
 it('never hangs a new Path on a room in the refresh route', () => {
