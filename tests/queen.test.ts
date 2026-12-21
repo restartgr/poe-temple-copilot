@@ -49,6 +49,21 @@ describe('queen short route', () => {
     expect(plan({ ...base, rooms: [] }).message).toContain('标记建築師之室')
   })
 
+  it('hangs a new Path only on a Path, never on a room', () => {
+    // Synthetic: 8,4 Path from the Foyer, then a Smithy at 7,4 linked to it.
+    const board: Board = {
+      ...base,
+      rooms: [...base.rooms, room(queenEntrance), room('7,4', 'Smithy')],
+      edges: [[queenEntrance, '7,4']],
+      queen: { goal: 'architect', foyerLinked: true },
+    }
+    const { candidates } = plan(board)
+    expect(candidates.length).toBeGreaterThan(0)
+    expect(candidates.every(({ anchor }) => anchor === queenEntrance)).toBe(
+      true,
+    )
+  })
+
   it('does not treat recorded but unconnected rooms as a new branch', () => {
     const board: Board = {
       ...base,

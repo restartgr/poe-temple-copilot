@@ -235,10 +235,14 @@ export function queenRoute(
   const unlinkedAccess = new Set(
     access.filter(({ id }) => !connected.has(id)).map(({ id }) => id),
   )
+  const kinds = new Map(board.rooms.map((r) => [r.id, roomKind(r.type)]))
   const front = connected.size
-    ? [...connected].flatMap((anchor) =>
-        neighbors(anchor).map((cell) => ({ cell, anchor })),
-      )
+    ? [...connected]
+        // A new Path only attaches to a Path (or the Foyer), never off a room.
+        .filter((anchor) => kinds.get(anchor) === 'path')
+        .flatMap((anchor) =>
+          neighbors(anchor).map((cell) => ({ cell, anchor })),
+        )
     : [{ cell: queenEntrance, anchor: 'foyer' }]
   const candidates = front
     .flatMap(({ cell, anchor }): Candidate[] => {
