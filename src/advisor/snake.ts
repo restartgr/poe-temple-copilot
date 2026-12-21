@@ -731,17 +731,17 @@ export function snakeTemplatePlan(
       }
     }
     const after = holeState(sim, layout)
-    const headline = hole.ready
-      ? layout.architect +
-        ' 是上半区周围最空的格，建築師已接上：开庙去打建築師，他会落到 ' +
-        layout.architect +
-        '。'
-      : steps.length
-        ? '本轮放：' +
-          steps.map((s) => displayName(s.card) + ' ' + s.cell).join('，') +
-          (after.ready
-            ? '。放完 ' + layout.architect + ' 就是最空的格，开庙去打建築師。'
-            : '。')
+    const landing = (state: typeof after) =>
+      '他会落到 ' +
+      [layout.architect, ...state.others].join('、') +
+      (state.others.length ? ' 之一（并列的格随机选一个）' : '') +
+      '。'
+    const headline = steps.length
+      ? '本轮放：' +
+        steps.map((s) => displayName(s.card) + ' ' + s.cell).join('，') +
+        (after.ready ? '。放完开庙去打建築師，' + landing(after) : '。')
+      : hole.ready
+        ? '建築師已接上：开庙去打建築師，' + landing(hole)
         : '手里没有能用的牌，本轮别打建築師，开庙只刷牌。'
     return {
       steps,

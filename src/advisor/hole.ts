@@ -135,7 +135,9 @@ export function holeState(board: Board, layout: SnakeLayout): HoleState {
     clear,
     others,
     connected,
-    ready: clear && connected && !others.length,
+    // Kill with up to two rivals left: he picks among the tied cells (sim: fewer rounds than
+    // waiting for none).
+    ready: clear && connected && others.length <= 2,
   }
 }
 
