@@ -426,8 +426,10 @@ it('keeps refresh paths through save/load, follows rerolls and resumes the snake
   ])
   expect(plan().road).toBeUndefined()
   expect(plan().status[0]).toContain('击杀')
+  // The route stays off the target's neighbours (3,4, 2,5, 4,5, 3,6) so they stay empty.
   b.rooms[0] = room('2,4', 'Architect')
-  expect(plan().steps[0].cell).toBe('4,4')
+  for (const s of plan().steps)
+    expect(['3,4', '2,5', '4,5', '3,6']).not.toContain(s.cell)
   b.rooms[0] = room('3,5', 'Architect')
   expect(plan().road?.cell).toBe('5,4')
   b.rooms.pop()
@@ -461,73 +463,61 @@ it('restores a broken merge and distinguishes a converted path from a missing ro
   expect(plan().steps).toEqual([])
 })
 
-it('branches low off the old queen road so the queen end can still be removed', () => {
+it('clears a queen road beside the target before chasing the Architect', () => {
   const snake = deckPack()
   // Synthetic: the old queen road runs 8,4 → 1,4 with an Armoury at 0,4; Architect at 3,6.
+  // The road's 3,4 sits beside the target 3,5, so no refresh branch: clear it from the far end.
   const board = make(
     [
       room('3,6', 'Architect'),
       room('0,4', 'Armoury'),
       ...Array.from({ length: 8 }, (_, i) => room(i + 1 + ',4', 'Path ↗↙↘')),
     ],
-    [
-      'Flesh Surgeon',
-      'Commander',
-      'Generator',
-      'Corruption Chamber',
-      'Golem Works',
-      'Armoury',
-    ],
+    ['Commander', 'Golem Works'],
   )
-  board.medallions = { "Uromoti's Medallion": 3 }
-  board.uromotiRooms = ['garrison', 'smithy', 'treasure vault']
   const plan = () => snakeTemplatePlan(board, snake)!
-  const first = plan()
-  expect(first.road).toBeUndefined()
-  // A branch at 2,4 would keep 2,4–5,4 alive; 4,4 leaves 3,4 and above to be removed.
-  expect(first.steps.map((s) => [s.cell, s.ruleId, roomKind(s.card)])).toEqual([
-    ['4,5', 'snake-refresh', 'commander'],
-    ['4,6', 'snake-refresh-medallion', 'garrison'],
-  ])
-  expect(first.steps[0].anchor).toBe('4,4')
-  expect(first.status[0]).toContain('4,4 分出')
-  expect(first.kept).toHaveLength(5)
-  board.rooms.push(room('4,5', 'Commander'))
-  board.cards = board.cards.filter((c) => c !== 'Commander')
-  const second = plan()
-  expect(second.steps[0]).toMatchObject({
-    anchor: '4,5',
-    cell: '4,6',
-    ruleId: 'snake-refresh-medallion',
-  })
-  board.rooms.push(room('4,6', 'Garrison'))
-  board.uromotiRooms.shift()
-  expect(plan().steps).toEqual([])
-  expect(plan().status[0]).toContain('停手')
+  for (const cell of ['0,4', '1,4', '2,4', '3,4']) {
+    const p = plan()
+    expect(p.road).toMatchObject({ cell, blocked: false })
+    expect(p.steps.every((s) => !s.ruleId?.startsWith('snake-refresh'))).toBe(
+      true,
+    )
+    expect(p.status.join()).toContain('四面')
+    board.rooms = board.rooms.filter((r) => r.id !== cell)
+  }
+  // 3,4 gone: the rest of the road no longer touches the target, so the Architect is chased again.
+  const after = plan()
+  expect(after.road).toBeUndefined()
+  expect(after.status.join()).toContain('3,5')
 })
 
-it('still takes a short branch when no lower one is possible', () => {
+it('keeps rooms hung on the road in the clearing and grows the outer chain meanwhile', () => {
   const snake = deckPack()
-  // Synthetic: only one card, so the one-leg bridge from 2,4 is the only route.
+  // Synthetic: road 8,4 → 3,4 with refresh rooms 2,4 → 2,3 → 2,2 hung on it; Architect at 2,6.
   const board = make(
     [
       room('2,6', 'Architect'),
-      ...Array.from({ length: 7 }, (_, i) => room(i + 2 + ',4', 'Path ↗↙↘')),
+      ...Array.from({ length: 6 }, (_, i) => room(i + 3 + ',4', 'Path')),
+      room('2,4', 'Commander'),
+      room('2,3', 'Garrison'),
+      room('2,2', 'Armoury'),
     ],
     ['Path'],
   )
-  const steps = snakeTemplatePlan(board, snake)!.steps
-  expect(steps.map((s) => [s.cell, s.anchor])).toEqual([['2,5', '2,4']])
+  const p = snakeTemplatePlan(board, snake)!
+  expect(p.road?.cell).toBe('2,2')
+  expect(p.road?.detail).toContain('剩 6 格')
+  expect(p.status.join()).toContain('3,4')
 })
 
 it('never hangs a new Path on a room in the refresh route', () => {
   const snake = deckPack()
-  // Synthetic: the road ends at 3,4, the Architect sits at 1,2. Before the fix the route went
+  // Synthetic: the road ends at 4,4 (clear of the target 3,5), the Architect sits at 1,2. Before the fix the route went
   // Armoury → 2,4, Path → 1,4 on that Armoury, Smithy → 1,3.
   const board = make(
     [
       room('1,2', 'Architect'),
-      ...Array.from({ length: 6 }, (_, i) => room(i + 3 + ',4', 'Path ↗↘↙↖')),
+      ...Array.from({ length: 5 }, (_, i) => room(i + 4 + ',4', 'Path ↗↘↙↖')),
     ],
     [
       'Treasure Vault',

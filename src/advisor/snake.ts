@@ -12,6 +12,7 @@ import {
   displayName,
   exitArrows,
   exitOffsets,
+  isCellInBounds,
   roomKind,
   withoutCard,
   type Exit,
@@ -235,6 +236,145 @@ function queenRoad(
       layout.spine.join('、') +
       '。拆路不用牌，本轮计划同时铺不挨着旧中路的目标格。仅在游戏内已移除后记录。',
   }
+}
+
+/**
+ * With the Architect off its layout cell: the old queen road (column 4 Paths outside the spine)
+ * and every off-layout room or Path linked onto it, refresh rooms included.
+ *
+ * Player's log (candidate, not a game rule): with the road standing, seven kills in a row only
+ * moved the Architect back and forth between the two halves the road cuts the board into, and
+ * never onto the layout cell. So the road goes first and the outer chain grows meanwhile.
+ */
+function splitRoad(board: Board, layout: SnakeLayout, cells: Cells) {
+  if (board.size !== 9 || layout.spine[0] !== foyerCell(board.size)) return []
+  const loose = (id: string) => {
+    const kind = cells.get(id)
+    return (
+      !!kind &&
+      !layout.spine.includes(id) &&
+      !layout.fodder.includes(id) &&
+      kind !== targetKind(layout, id) &&
+      (kind === 'path' || isFunctional(kind))
+    )
+  }
+  const found = new Set(
+    [
+      ...Array.from({ length: board.size }, (_, i) => i + ',4'),
+      ...(board.refreshPaths ?? []),
+    ].filter(
+      (id) =>
+        loose(id) && (id.endsWith(',4') ? cells.get(id) === 'path' : true),
+    ),
+  )
+  for (const id of found)
+    for (const next of neighbours(id))
+      if (
+        !found.has(next) &&
+        loose(next) &&
+        links(cells.get(id)!, cells.get(next)!)
+      )
+        found.add(next)
+  return [...found]
+}
+
+/** The next cell of the split road to clear: the one farthest from the Foyer, a dead end. */
+function splitStep(
+  board: Board,
+  layout: SnakeLayout,
+  cells: Cells,
+  split: string[],
+  architect: string,
+): RoadStep {
+  const foyer = foyerCell(board.size)
+  const distance = new Map<string, number>()
+  if (cells.has(foyer)) distance.set(foyer, 0)
+  for (const [id, d] of distance)
+    for (const next of neighbours(id)) {
+      const kind = cells.get(next)
+      if (kind && !distance.has(next) && links(cells.get(id)!, kind))
+        distance.set(next, d + 1)
+    }
+  const far = (id: string) => distance.get(id) ?? Infinity
+  const cell = [...split].sort(
+    (a, b) => far(b) - far(a) || a.localeCompare(b),
+  )[0]
+  const kind = cells.get(cell)!
+  // Clearing must not cut off a room the snake keeps.
+  const kept = neighbours(cell).filter((next) => {
+    const other = cells.get(next)
+    return (
+      other &&
+      !split.includes(next) &&
+      other !== 'architect' &&
+      !gamePlaced.has(other) &&
+      links(kind, other) &&
+      far(next) > far(cell)
+    )
+  })
+  const locked = board.rooms.some((r) => r.id === cell && r.locked)
+  const blocked = locked || kept.length > 0
+  return {
+    cell,
+    blocked,
+    title: blocked
+      ? '先检查中路 ' + cell + '，暂缓拆除'
+      : '建築師不在 ' + layout.architect + '：先拆中路 ' + cell,
+    detail:
+      (locked ? '此格已锁定。' : '') +
+      (kept.length ? '拆掉会断开 ' + kept.join('、') + '，先核对连线。' : '') +
+      '建築師在 ' +
+      architect +
+      '。中路把棋盘隔成两半，建築師只在两边来回刷，到不了 ' +
+      layout.architect +
+      '（玩家记录：连打 7 轮在 3,6 和 1,2 之间来回，候选，非游戏规则）。中路和挂在上面的房剩 ' +
+      split.length +
+      ' 格，从离入口最远的一格拆起，保留入口主干 ' +
+      layout.spine.join('、') +
+      '。拆完再去打建築師。拆路不用牌，本轮同时从入口按模板搭外圈。仅在游戏内已移除后记录。',
+  }
+}
+
+/**
+ * SnooBAE85 11:40: leave exactly one empty cell whose neighbours are all empty; the Architect,
+ * once killed, most likely respawns there. Empty cells on the board with no occupied in-bounds
+ * neighbour, and the target's occupied neighbours (bowbowbowpoe's video: block the Architect's
+ * other spots with rooms so it jumps to the wanted one; candidates, not game rules).
+ */
+export function openCells(board: Board, layout: SnakeLayout) {
+  const taken = new Set([
+    ...board.rooms.map((r) => r.id),
+    ...(board.reservedCells ?? []),
+  ])
+  const inside = (id: string) => isCellInBounds(id, board.size)
+  const open: string[] = []
+  for (let r = 0; r < board.size; r++)
+    for (let c = 0; c < board.size; c++) {
+      const id = r + ',' + c
+      if (
+        !taken.has(id) &&
+        neighbours(id).every((n) => !inside(n) || !taken.has(n))
+      )
+        open.push(id)
+    }
+  const blockers = neighbours(layout.architect).filter(
+    (n) => inside(n) && taken.has(n),
+  )
+  return { open, blockers }
+}
+
+function openNote(board: Board, layout: SnakeLayout, architect: string) {
+  const { open, blockers } = openCells(board, layout)
+  const others = open.filter(
+    (id) => id !== layout.architect && id !== architect,
+  )
+  const list = (ids: string[]) =>
+    ids.slice(0, 8).join('、') + (ids.length > 8 ? ' 等' : '')
+  return blockers.length
+    ? `目标格 ${layout.architect} 旁边 ${blockers.join('、')} 有东西，四面不空，建築師刷不过去。先腾空这几格（SnooBAE85 11:40：只留一个四面全空的格子，建築師被打后大概率刷到那里，候选）。`
+    : others.length
+      ? `目标格 ${layout.architect} 四面已空，但还有 ${others.length} 个四面全空的格子：${list(others)}。用外圈、消耗房把它们挡上，只剩 ${layout.architect} 再打建築師（SnooBAE85 11:40 与挡房视频，候选）。`
+      : `目标格 ${layout.architect} 是唯一四面全空的格子，可以去打建築師（SnooBAE85 11:40，候选）。`
 }
 
 export type SnakeReport = {
@@ -564,7 +704,17 @@ export function snakeTemplatePlan(
       }
     }
   }
-  if (architect && architect.id !== layout.architect) {
+  // Architect off its cell with the old road still standing: clear the road first and grow the
+  // outer chain from the Foyer meanwhile (player's log, candidate).
+  // Only when that road touches the target's neighbours: they must be empty for it to land there.
+  const loose =
+    architect && architect.id !== layout.architect
+      ? splitRoad(board, layout, current)
+      : []
+  const split = loose.some((id) => adjacent(id, layout.architect)) ? loose : []
+  if (split.length)
+    road = splitStep(board, layout, current, split, architect!.id)
+  if (architect && architect.id !== layout.architect && !split.length) {
     const route = refreshRoute(board, layout, architect.id)
     const steps: Move[] = route.steps.map((m, i) => ({
       cell: m.cell,
@@ -594,6 +744,7 @@ export function snakeTemplatePlan(
       fodder,
       status: [
         route.message,
+        openNote(board, layout, architect.id),
         '刷新目标 ' +
           layout.architect +
           '。到位后停止击杀，清理临时路，再铺双链。',
@@ -607,9 +758,10 @@ export function snakeTemplatePlan(
   const clearing = new Set([
     ...queenRoadCells(board, layout, current),
     ...temporary,
+    ...split,
   ])
   const repairing = !!road && !clearing.has(road.cell)
-  if (repairing || architect?.id !== layout.architect)
+  if (repairing || (architect?.id !== layout.architect && !split.length))
     return {
       road,
       steps: [],
@@ -898,6 +1050,11 @@ export function snakeTemplatePlan(
   }
 
   if (waitingMerge) status.push(waitingMerge)
+  if (split.length)
+    status.push(
+      `建築師未到位：只搭入口一侧的外圈，不接建築師（它不在目标格 ${layout.architect}）。`,
+      openNote(board, layout, architect!.id),
+    )
   if (
     layout.innerAfter &&
     stage === 'chains' &&
