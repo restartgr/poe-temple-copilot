@@ -1,4 +1,4 @@
-import { roomKind } from '../src/shared/rooms'
+import { adjacent, roomKind } from '../src/shared/rooms'
 import { describe, expect, it } from 'vitest'
 import { initial, type Board, type Playbook } from '../src/shared/model'
 import {
@@ -518,6 +518,40 @@ it('lays the outer spine beside the old road with the hand while the Architect w
   expect(p.steps.map((s) => s.cell)).toEqual(['7,3', '7,2'])
   expect(p.status.join()).toContain('从最远的死胡同 2,2')
   expect(p.status.join()).toContain('没法手动拆')
+})
+
+it('ties the outer chain to the Architect with the cards left, around the old road', async () => {
+  const { loadPlaybooks } = await import('../src/main/storage')
+  const shipped = (await loadPlaybooks('strategies')).packs.find(
+    (p) => p.id === 'monster-snake',
+  )!
+  // Synthetic, after a round that ate the road's far branches: road 8,4 → 3,4 plus a few
+  // leftovers, Architect moved to 3,1. The hand lays the spine, then reaches 3,1 from it.
+  const road = ['7,4', '6,4', '5,4', '4,4', '3,4', '3,5']
+  const board = make(
+    [
+      room('3,1', 'Architect'),
+      path('8,4'),
+      path('8,3'),
+      ...road.map(path),
+      room('2,5', 'Corruption Chamber'),
+      room('4,5', 'Smithy'),
+      room('4,6', 'Armoury'),
+    ],
+    ['Path ↗↘↙↖', 'Path ↗↘↙↖', 'Garrison', 'Commander', 'Armoury', 'Smithy'],
+  )
+  board.strategy = shipped.id
+  const p = snakeTemplatePlan(board, shipped)!
+  const outer = p.steps.filter((s) => s.ruleId === 'snake-outer-architect')
+  expect(p.steps.slice(0, 2).map((s) => s.cell)).toEqual(['7,3', '7,2'])
+  expect(outer.length).toBeGreaterThan(0)
+  expect(adjacent(outer[outer.length - 1].cell, '3,1')).toBe(true)
+  // Nothing hangs on the road, and no fodder shields it.
+  for (const s of p.steps.slice(2)) {
+    expect(road.some((id) => adjacent(id, s.cell))).toBe(false)
+    expect(s.ruleId).not.toBe('snake-layout-fodder')
+  }
+  expect(p.status.join()).toContain('从外圈往建築師 3,1 接')
 })
 
 it('never hangs a new Path on a room in the refresh route', () => {

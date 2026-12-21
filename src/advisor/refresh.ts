@@ -45,6 +45,8 @@ export function refreshRoute(
   board: Board,
   layout: SnakeLayout,
   goal: string,
+  // Cells the route may neither pass through nor branch from (the old road while it waits).
+  avoid: ReadonlySet<string> = new Set(),
 ): Route {
   const rooms = new Map(board.rooms.map((r) => [r.id, r.type]))
   const start = foyerCell(board.size)
@@ -65,6 +67,7 @@ export function refreshRoute(
     return count
   }
   const traversable = (id: string) => {
+    if (avoid.has(id)) return false
     const kind = roomKind(rooms.get(id) ?? '')
     return (
       kind === 'path' || (cardKinds.includes(kind) && kind !== 'treasure vault')
@@ -77,7 +80,7 @@ export function refreshRoute(
     reached.add(start)
   for (const id of reached)
     for (const n of around(id)) {
-      if (!rooms.has(n) || reached.has(n)) continue
+      if (!rooms.has(n) || reached.has(n) || avoid.has(n)) continue
       if (
         !board.edges.some((e) => e.includes(id) && e.includes(n)) &&
         !connects(rooms.get(id)!, id, rooms.get(n)!, n)
