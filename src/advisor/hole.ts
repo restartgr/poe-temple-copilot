@@ -137,9 +137,10 @@ export function holeState(board: Board, layout: SnakeLayout): HoleState {
     clear,
     others,
     connected,
-    // Kill with up to two rivals left: he picks among the tied cells (sim: fewer rounds than
-    // waiting for none).
-    ready: clear && connected && others.length <= 2,
+    // Kill as soon as he is connected: he then picks among the tied cells, and waiting to fill
+    // them costs more rounds than it saves (sim, 150 runs from the player's post-Atziri board:
+    // median 11 rounds against 14 when waiting for two rivals or fewer).
+    ready: clear && connected,
   }
 }
 
@@ -180,6 +181,36 @@ export function holeStep(
     return card ? { card, cell: start, anchor: 'foyer', fills: [] } : undefined
   }
   const live = reached(board)
+  // Only a Path extends a Path, so the way to an unconnected Architect is a corridor of empty
+  // cells from a reached Path. Keep its cells free of rooms and pay Paths that lay it.
+  const corridor = new Set<string>()
+  if (architect && !state.connected) {
+    const prev = new Map<string, string>()
+    const queue: string[] = []
+    for (const id of live) {
+      if (roomKind(board.rooms.find((r) => r.id === id)!.type) !== 'path')
+        continue
+      for (const n of around(id))
+        if (free(n) && !prev.has(n)) {
+          prev.set(n, id)
+          queue.push(n)
+        }
+    }
+    for (const id of queue) {
+      if (around(id).includes(architect.id)) {
+        for (let at: string | undefined = id; at && !live.has(at);) {
+          corridor.add(at)
+          at = prev.get(at)
+        }
+        break
+      }
+      for (const n of around(id))
+        if (free(n) && !prev.has(n)) {
+          prev.set(n, id)
+          queue.push(n)
+        }
+    }
+  }
   let best: (HoleStep & { score: number }) | undefined
   // The game wants at least one card a round: with nothing useful, a room low on the board
   // (far from the landing zone), never a Path, still never in the target's square.
@@ -197,6 +228,7 @@ export function holeStep(
       for (const cell of around(anchor)) {
         if (!free(cell)) continue
         if (!opens(at, anchor, cell) || !opens(card, cell, anchor)) continue
+        const blocks = ck !== 'path' && corridor.has(cell)
         const fills = state.others.filter((c) => square(c).includes(cell))
         const firms = weak.filter(
           (c) => !fills.includes(c) && square(c).includes(cell),
@@ -208,16 +240,20 @@ export function holeStep(
         if (d !== undefined) score += Math.max(0, 9 - d) + (d === 1 ? 20 : 0)
         if (layout.rooms[cell] && roomKind(layout.rooms[cell]) === ck)
           score += 3
-        if (ck === 'path') score -= 1
-        if (score > 0 && (!best || score > best.score))
+        if (ck === 'path') score += corridor.has(cell) ? 30 : -1
+        if (!blocks && score > 0 && (!best || score > best.score))
           best = { card, cell, anchor, fills, score }
-        const low = Number(cell.split(',')[0]) + (ck === 'path' ? -100 : 0)
+        // Blocking the corridor only when nothing else fits; never a Path.
+        const low =
+          Number(cell.split(',')[0]) +
+          (ck === 'path' ? -1000 : 0) +
+          (blocks ? -100 : 0)
         if (!spare || low > spare.score)
           spare = { card, cell, anchor, fills: [], filler: true, score: low }
       }
     }
   }
-  const pick = best ?? (spare && spare.score >= 0 ? spare : undefined)
+  const pick = best ?? (spare && spare.score > -1000 + 8 ? spare : undefined)
   if (!pick) return undefined
   const { score: _score, ...step } = pick
   void _score

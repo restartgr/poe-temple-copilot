@@ -718,3 +718,21 @@ describe('SnooBAE85 board (shipped pack)', () => {
     }
   })
 })
+
+it('lays a Path toward an unconnected Architect and keeps that corridor free of rooms', async () => {
+  const { loadPlaybooks } = await import('../src/main/storage')
+  const shipped = (await loadPlaybooks('strategies')).packs.find(
+    (p) => p.id === 'monster-snake',
+  )!
+  // Synthetic: road 8,4 → 5,4 with 3,3's square empty, Architect far away at 1,6.
+  const board = make(
+    [room('1,6', 'Architect'), ...['8,4', '7,4', '6,4', '5,4'].map(path)],
+    ['Path ↗↘↙↖', 'Garrison'],
+  )
+  board.strategy = shipped.id
+  const p = snakeTemplatePlan(board, shipped)!
+  const first = p.steps[0]
+  expect(roomKind(first.card)).toBe('path')
+  expect(square('3,3')).not.toContain(first.cell)
+  for (const s of p.steps) expect(square('3,3')).not.toContain(s.cell)
+})

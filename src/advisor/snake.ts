@@ -1289,6 +1289,10 @@ export function snakeTemplatePlan(
             !left.includes(id) &&
             !landing.has(id) &&
             !split.some((r) => adjacent(r, id)) &&
+            ![...after].some(
+              ([r, k]) =>
+                k === 'path' && Number(r.split(',')[0]) <= 6 && adjacent(r, id),
+            ) &&
             links(kind, after.get(anchor)!) &&
             neighbours(id).every(
               (n) =>
@@ -1314,6 +1318,11 @@ export function snakeTemplatePlan(
       const fodder = layout.fodder ?? []
       const row = (id: string) => Number(id.split(',')[0])
       const upper = split.filter((id) => row(id) <= 5)
+      // Keep the road's sides in rows 4–6 free too: only a Path extends a Path, and the later
+      // way to the Architect has to leave the road there.
+      const lanes = [...after]
+        .filter(([id, k]) => k === 'path' && row(id) >= 4 && row(id) <= 6)
+        .map(([id]) => id)
       const typeAt = new Map(rooms.map((r) => [r.id, r.type]))
       let best:
         | { card: string; cell: string; anchor: string; score: number }
@@ -1346,7 +1355,7 @@ export function snakeTemplatePlan(
               ring.includes(cell) ||
               left.includes(cell) ||
               landing.has(cell) ||
-              upper.some((r) => adjacent(r, cell))
+              [...upper, ...lanes].some((r) => adjacent(r, cell))
             )
               continue
             const exits = cardExits(typeAt.get(anchor) ?? '')
