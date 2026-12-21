@@ -121,8 +121,8 @@ describe('deck snake: author layout plan', () => {
       make([room('3,3', 'Architect')], ['Path', 'Smithy']),
       pack,
     )!
-    // Target 5,5's 3×3 is empty: fill the other holes first (hole plan).
-    expect(elsewhere.steps[0].ruleId).toBe('snake-hole')
+    // Target 5,5 lies outside the Architect's landing zone (rows 1–3): no landing plan.
+    expect(elsewhere.steps[0].ruleId).toBe('snake-refresh')
     expect(elsewhere.status.join()).toContain('5,5')
   })
 

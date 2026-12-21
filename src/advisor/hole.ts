@@ -8,9 +8,12 @@ import {
 import { adjacentOffsets, offsetCell, foyerCell } from './placements'
 import { interacts } from './engine'
 
-// Hole plan. Player's rule, checked in game (2026-12-22): a killed Architect lands only on the
-// centre of a fully empty 3×3. So keep the 3×3 around the target empty, put hand cards into every
-// other empty 3×3, and kill only when the target is the last hole.
+// Architect landing (NGA tid 46052071 rules, checked against the player's 6 logged kills,
+// 2026-12-22): the rooms collapse first, then the Architect moves to an empty cell of the 3×7
+// zone on the queen side (rows 1–3, columns 1–7) with the fewest taken cells among its eight
+// neighbours, never staying put. A fully empty 3×3 is the best case of that rule. So keep the
+// target's eight neighbours empty and give every other empty zone cell at least one taken
+// neighbour (two to survive the kill's collapse), then kill.
 
 const around = (id: string) =>
   adjacentOffsets.map((delta) => offsetCell(id, delta))
@@ -32,19 +35,32 @@ export function square(id: string): string[] {
   return out
 }
 
-/** Centres of fully empty 3×3 squares; the Architect's own cell counts as empty (it moves). */
-export function emptyHoles(board: Board): string[] {
+export function inZone(id: string, size: number): boolean {
+  const [r, c] = id.split(',').map(Number)
+  return r >= 1 && r <= 3 && c >= 1 && c <= size - 2
+}
+
+/** Taken neighbours of each empty zone cell (the Architect's own cell is skipped: it moves). */
+export function landingScores(board: Board): Map<string, number> {
+  const architect = board.rooms.find((r) => roomKind(r.type) === 'architect')
   const taken = new Set(
-    board.rooms
-      .filter((r) => roomKind(r.type) !== 'architect')
-      .map((r) => r.id),
+    board.rooms.filter((r) => r !== architect).map((r) => r.id),
   )
-  const out: string[] = []
-  for (let r = 1; r < board.size - 1; r++)
-    for (let c = 1; c < board.size - 1; c++)
-      if (square(`${r},${c}`).every((id) => !taken.has(id)))
-        out.push(`${r},${c}`)
+  const out = new Map<string, number>()
+  for (let r = 1; r <= 3; r++)
+    for (let c = 1; c <= board.size - 2; c++) {
+      const id = `${r},${c}`
+      if (taken.has(id) || id === architect?.id) continue
+      out.set(id, square(id).filter((n) => n !== id && taken.has(n)).length)
+    }
   return out
+}
+
+/** Cells the Architect could land on now: the lowest landing score. */
+export function emptyHoles(board: Board): string[] {
+  const scores = landingScores(board)
+  const low = Math.min(...scores.values())
+  return [...scores].filter(([, v]) => v === low).map(([id]) => id)
 }
 
 // Paths link only to Paths, rooms only to rooms they interact with (player's rule); the
@@ -97,10 +113,17 @@ export type HoleState = {
 
 export function holeState(board: Board, layout: SnakeLayout): HoleState {
   const target = layout.architect
-  const all = emptyHoles(board)
+  const scores = landingScores(board)
   const architect = board.rooms.find((r) => roomKind(r.type) === 'architect')
-  const others = all.filter((id) => id !== target)
-  const clear = all.includes(target)
+  const mine = scores.get(target)
+  // Rivals: empty zone cells that tie with or beat the target.
+  const others =
+    mine === undefined
+      ? []
+      : [...scores]
+          .filter(([id, v]) => id !== target && v <= mine)
+          .map(([id]) => id)
+  const clear = mine !== undefined
   const connected = !!architect && reached(board).has(architect.id)
   return {
     target,
@@ -121,6 +144,7 @@ export function holeStep(
     ...square(layout.architect),
     ...(board.reservedCells ?? []),
   ])
+  const scores = landingScores(board)
   const taken = new Set(board.rooms.map((r) => r.id))
   const free = (id: string) =>
     isCellInBounds(id, board.size) && !taken.has(id) && !keep.has(id)
@@ -133,9 +157,11 @@ export function holeStep(
         if (!dist.has(n) && free(n)) dist.set(n, d + 1)
     return dist
   }
-  const toHole = spread(
-    state.others.flatMap((c) => square(c)).filter((id) => free(id)),
-  )
+  // Rivals and near-rivals (one taken neighbour: the kill's collapse may free it).
+  const weak = [...scores]
+    .filter(([id, v]) => id !== layout.architect && v <= 1)
+    .map(([id]) => id)
+  const toHole = spread(weak.flatMap((c) => square(c)).filter((id) => free(id)))
   const toArchitect =
     architect && !state.connected ? spread([architect.id]) : new Map()
   const start = foyerCell(board.size)
@@ -163,8 +189,11 @@ export function holeStep(
         if (!free(cell)) continue
         if (!opens(at, anchor, cell) || !opens(card, cell, anchor)) continue
         const fills = state.others.filter((c) => square(c).includes(cell))
-        let score = fills.length * 10
-        if (!fills.length && toHole.has(cell))
+        const firms = weak.filter(
+          (c) => !fills.includes(c) && square(c).includes(cell),
+        )
+        let score = fills.length * 10 + firms.length * 4
+        if (!fills.length && !firms.length && toHole.has(cell))
           score += Math.max(0, 5 - toHole.get(cell)!)
         const d = toArchitect.get(cell)
         if (d !== undefined) score += Math.max(0, 9 - d) + (d === 1 ? 20 : 0)

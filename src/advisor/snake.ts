@@ -685,8 +685,8 @@ export function snakeTemplatePlan(
     )
   }
 
-  // Hole plan (player's rule, checked in game): a killed Architect lands only on the centre of a
-  // fully empty 3×3. With the target's 3×3 clear, fill every other hole, then kill.
+  // Landing plan (see hole.ts): with the target's eight neighbours empty, give every other empty
+  // cell of the 3×7 zone a taken neighbour, then kill.
   const hole =
     architect && architect.id !== layout.architect && !split.length
       ? holeState(board, layout)
@@ -702,10 +702,10 @@ export function snakeTemplatePlan(
         anchor: step.anchor,
         card: step.card,
         reason: step.fills.length
-          ? '堵掉空洞 ' +
+          ? '压住 ' +
             step.fills.join('、') +
-            '（3×3 全空的中心，建築師可能落在这里）。'
-          : '往没堵的空洞或建築師方向接。',
+            '（周围和目标一样空，建築師可能落在这里）。'
+          : '加固上半区的空格，或往建築師方向接。',
         ruleId: 'snake-hole',
         tier: 1,
         score: 0,
@@ -732,18 +732,17 @@ export function snakeTemplatePlan(
     }
     const after = holeState(sim, layout)
     const headline = hole.ready
-      ? '只剩 ' +
-        layout.architect +
-        ' 一个空洞，建築師已接上：开庙去打建築師，他会落到 ' +
+      ? layout.architect +
+        ' 是上半区周围最空的格，建築師已接上：开庙去打建築師，他会落到 ' +
         layout.architect +
         '。'
       : steps.length
-        ? '本轮堵空洞：' +
+        ? '本轮放：' +
           steps.map((s) => displayName(s.card) + ' ' + s.cell).join('，') +
           (after.ready
-            ? '。放完就只剩 ' + layout.architect + '，开庙去打建築師。'
+            ? '。放完 ' + layout.architect + ' 就是最空的格，开庙去打建築師。'
             : '。')
-        : '手里没有能堵空洞的牌，本轮别打建築師，开庙只刷牌。'
+        : '手里没有能用的牌，本轮别打建築師，开庙只刷牌。'
     return {
       steps,
       kept: steps.reduce((hand, m) => withoutCard(hand, m.card), cards),
@@ -752,16 +751,18 @@ export function snakeTemplatePlan(
       fodder,
       status: [
         headline,
-        '规则：建築師被打后只会落在 3×3 全空区域的中心。' +
+        '规则（NGA 帖，已用你的 6 次记录核对）：打建築師那轮先塌房，然后他移到上半区（第 1–3 行、第 1–7 列）周围被占格最少的空格。' +
           layout.architect +
-          ' 周围 3×3 一格都不放，其他空洞全部堵上再打。',
+          ' 周围 8 格一格都不放，上半区其他空格都要挨着房间再打。',
         (after.others.length
-          ? '还剩空洞 ' +
+          ? '还有 ' +
             after.others.length +
-            ' 个：' +
+            ' 个空格和 ' +
+            layout.architect +
+            ' 一样空：' +
             after.others.join('、') +
             '。'
-          : '其他空洞已堵完。') +
+          : '上半区其他空格都已挨着房间。') +
           (after.connected ? '' : '建築師还没接上入口，先别打。'),
       ],
       problems: [],
