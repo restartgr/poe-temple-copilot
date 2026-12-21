@@ -106,6 +106,8 @@ export type HoleStep = {
   cell: string
   anchor: string
   fills: string[]
+  /** Only there because the game wants a card down each round. */
+  filler?: boolean
 }
 export type HoleState = {
   target: string
@@ -179,6 +181,9 @@ export function holeStep(
   }
   const live = reached(board)
   let best: (HoleStep & { score: number }) | undefined
+  // The game wants at least one card a round: with nothing useful, a room low on the board
+  // (far from the landing zone), never a Path, still never in the target's square.
+  let spare: (HoleStep & { score: number }) | undefined
   for (const card of new Set(cards)) {
     const ck = roomKind(card)
     if (fixed.has(ck)) continue
@@ -206,11 +211,15 @@ export function holeStep(
         if (ck === 'path') score -= 1
         if (score > 0 && (!best || score > best.score))
           best = { card, cell, anchor, fills, score }
+        const low = Number(cell.split(',')[0]) + (ck === 'path' ? -100 : 0)
+        if (!spare || low > spare.score)
+          spare = { card, cell, anchor, fills: [], filler: true, score: low }
       }
     }
   }
-  if (!best) return undefined
-  const { score: _score, ...step } = best
+  const pick = best ?? (spare && spare.score >= 0 ? spare : undefined)
+  if (!pick) return undefined
+  const { score: _score, ...step } = pick
   void _score
   return step
 }
