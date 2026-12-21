@@ -461,7 +461,7 @@ it('restores a broken merge and distinguishes a converted path from a missing ro
   expect(plan().steps).toEqual([])
 })
 
-it('runs the queen along the old road while the outer chain grows, rooms only', async () => {
+it('grows both outer chains while the old road waits to collapse, nothing toward the Architect', async () => {
   const { loadPlaybooks } = await import('../src/main/storage')
   const shipped = (await loadPlaybooks('strategies')).packs.find(
     (p) => p.id === 'monster-snake',
@@ -485,39 +485,72 @@ it('runs the queen along the old road while the outer chain grows, rooms only', 
   board.strategy = shipped.id
   const p = snakeTemplatePlan(board, shipped)!
   expect(p.road).toBeUndefined()
-  const outer = p.steps.filter((s) => s.ruleId === 'snake-layout-room')
-  expect(outer.map((s) => [s.card, s.cell])).toEqual([
+  const right = p.steps.filter((s) => s.ruleId === 'snake-layout-room')
+  expect(right.map((s) => [s.card, s.cell])).toEqual([
     ['Armoury', '8,8'],
     ['Smithy', '7,8'],
   ])
-  const queen = p.steps.filter((s) => s.ruleId === 'snake-queen-architect')
-  expect(queen[0].anchor).toBe('3,4')
-  expect(adjacent(queen[queen.length - 1].cell, '3,1')).toBe(true)
-  for (const s of outer) expect(roomKind(s.card)).not.toBe('path')
-  expect(p.status[0]).toContain('接建築師 3,1')
-  expect(p.status[0]).toContain('皇家通道室')
+  const left = p.steps.filter((s) => s.ruleId === 'snake-left-room')
+  expect(left.map((s) => [s.card, s.cell])).toEqual([
+    ['Garrison', '8,3'],
+    ['Commander', '8,2'],
+  ])
+  const road = ['7,4', '6,4', '5,4', '4,4', '3,4']
+  for (const s of p.steps) {
+    expect(roomKind(s.card)).not.toBe('path')
+    expect(square('3,3')).not.toContain(s.cell)
+    expect(road.some((r) => adjacent(r, s.cell))).toBe(false)
+  }
+  expect(p.steps.some((s) => s.ruleId?.startsWith('snake-queen'))).toBe(false)
+  expect(p.status.join()).toContain('本轮不打')
 })
 
-it('heads for the Royal Access Chamber, then the queen gate opening on Atziri', async () => {
+it('still lays one room by the Foyer when no card fits either outer chain', async () => {
   const { loadPlaybooks } = await import('../src/main/storage')
   const shipped = (await loadPlaybooks('strategies')).packs.find(
     (p) => p.id === 'monster-snake',
   )!
-  // Synthetic: road 8,4 → 2,4, Royal Access Chamber at 2,5 already beside the road's 2,4.
-  const rooms = [
-    room('5,7', 'Architect'),
-    ...['8,4', '7,4', '6,4', '5,4', '4,4', '3,4', '2,4'].map(path),
-    room('2,5', 'Royal Access Chamber'),
-  ]
-  const board = make(rooms, ['Path ↗↙', 'Path ↗↘↙↖'])
+  // Synthetic: road 8,4 → 3,4, Generator at 8,5, a hand with no Thaumaturge and no soldier room.
+  const board = make(
+    [
+      room('3,1', 'Architect'),
+      ...['8,4', '7,4', '6,4', '5,4', '4,4', '3,4'].map(path),
+      room('8,5', 'Generator'),
+    ],
+    ['Path ↗↘', 'Flesh Surgeon', 'Treasure Vault'],
+  )
+  board.edges = [['8,4', '8,5']]
   board.strategy = shipped.id
   const p = snakeTemplatePlan(board, shipped)!
-  expect(p.steps.map((s) => [s.cell, s.ruleId])).toEqual([
-    ['1,4', 'snake-queen-gate'],
-    ['0,4', 'snake-queen-gate'],
+  expect(p.steps.map((s) => [s.card, s.ruleId])).toEqual([
+    ['Flesh Surgeon', 'snake-outer-blocker'],
   ])
-  expect(p.status[0]).toContain('女王门 0,4')
-  expect(p.status[0]).toContain('开庙去打女王')
+  const [step] = p.steps
+  expect(Number(step.cell.split(',')[0])).toBeGreaterThanOrEqual(6)
+  expect(square('3,3')).not.toContain(step.cell)
+})
+
+it('says to kill the Architect once a chain already reaches it (the kill eats the road)', async () => {
+  const { loadPlaybooks } = await import('../src/main/storage')
+  const shipped = (await loadPlaybooks('strategies')).packs.find(
+    (p) => p.id === 'monster-snake',
+  )!
+  // Synthetic, like the player's 12-22 board: road to 3,4, Path 3,3, Golem Works 3,2 beside the
+  // Architect at 3,1.
+  const board = make(
+    [
+      room('3,1', 'Architect'),
+      ...['8,4', '7,4', '6,4', '5,4', '4,4', '3,4', '3,3'].map(path),
+      room('3,2', 'Golem Works'),
+    ],
+    ['Garrison', 'Garrison', 'Alchemy Lab'],
+  )
+  board.strategy = shipped.id
+  const p = snakeTemplatePlan(board, shipped)!
+  expect(p.steps.map((s) => [s.card, s.cell, s.ruleId])).toEqual([
+    ['Garrison', '8,3', 'snake-left-room'],
+  ])
+  expect(p.status.join()).toContain('可以开庙打它')
 })
 
 it('never hangs a new Path on a room in the refresh route', () => {

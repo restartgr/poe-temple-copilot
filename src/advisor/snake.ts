@@ -1,6 +1,5 @@
 import { refreshRoute } from './refresh'
-import { queenGate } from './queen'
-import { holeState, holeStep } from './hole'
+import { holeState, holeStep, square as squareOf } from './hole'
 import type {
   Board,
   Playbook,
@@ -14,6 +13,7 @@ import {
   displayName,
   exitArrows,
   exitOffsets,
+  exitTarget,
   isCellInBounds,
   roomKind,
   withoutCard,
@@ -116,6 +116,15 @@ function links(a: string, b: string): boolean {
 }
 
 type Cells = Map<string, string>
+
+/** The left outer chain: from the Foyer along the bottom-left edge, then up column 0. */
+export function leftChain(size: number): string[] {
+  const [fr, fc] = foyerCell(size).split(',').map(Number)
+  const out: string[] = []
+  for (let c = fc - 1; c >= 0; c--) out.push(`${fr},${c}`)
+  for (let r = fr - 1; r >= 2; r--) out.push(`${r},0`)
+  return out
+}
 
 function cellsOf(board: Board, layout: SnakeLayout): Cells {
   const cells: Cells = new Map()
@@ -670,7 +679,20 @@ export function snakeTemplatePlan(
     architect && architect.id !== layout.architect
       ? splitRoad(board, layout, current)
       : []
-  const split = loose.some((id) => adjacent(id, layout.architect)) ? loose : []
+  // Landing counts all eight neighbours (NGA rule), diagonals included.
+  const targetSquare = squareOf(layout.architect)
+  const blockers =
+    architect && architect.id !== layout.architect
+      ? board.rooms
+          .filter(
+            (r) =>
+              targetSquare.includes(r.id) && roomKind(r.type) !== 'architect',
+          )
+          .map((r) => r.id)
+      : []
+  // Anything in the target's square keeps him from landing there: while it stands, grow the
+  // outer chains and hang nothing on it, so the collapse can take it.
+  const split = loose.some((id) => targetSquare.includes(id)) ? loose : blockers
   // The old road is background here, never a step: the round's step is the outer chain.
   if (split.length) {
     road = undefined
@@ -696,16 +718,20 @@ export function snakeTemplatePlan(
     let sim: Board = { ...board, cards }
     for (let i = 0; i < 6; i++) {
       const step = holeStep(sim, layout, sim.cards)
-      if (!step) break
+      if (!step || (step.filler && steps.length)) break
       steps.push({
         cell: step.cell,
         anchor: step.anchor,
         card: step.card,
-        reason: step.fills.length
-          ? '压住 ' +
-            step.fills.join('、') +
-            '（周围和目标一样空，建築師可能落在这里）。'
-          : '加固上半区的空格，或往建築師方向接。',
+        reason: step.filler
+          ? '游戏每轮至少要摆一张：这张放在下半区当垫底，不碰 ' +
+            layout.architect +
+            ' 那一圈。'
+          : step.fills.length
+            ? '压住 ' +
+              step.fills.join('、') +
+              '（周围和目标一样空，建築師可能落在这里）。'
+            : '加固上半区的空格，或往建築師方向接。',
         ruleId: 'snake-hole',
         tier: 1,
         score: 0,
@@ -1134,15 +1160,11 @@ export function snakeTemplatePlan(
     // Player's plan (2026-12-21): run the queen first along the old road, the outer chain beside
     // it. Goals in turn: the Architect (its kill gives the Royal Access Chamber), the Royal
     // Access Chamber, then the queen gate 0,4 opening onto Atziri's chamber beyond row 0.
-    const royal = rooms.find((r) => roomKind(r.type) === 'royal access chamber')
-    let queenStage: 'architect' | 'access' | 'gate' = royal
-      ? 'access'
-      : 'architect'
-    let goal = royal ? royal.id : architect.id
-    // The outer chain's own cells still to come, and the lane's, stay for their template rooms:
-    // a route room there would sit in the chain's way for good (nothing can be torn down).
+    // Player's goal (2026-12-22): let the middle road collapse and grow the outer chains on both
+    // sides; nothing toward the Architect along the road (it only keeps the road alive), and never
+    // anything on the target or its eight neighbours (where the Architect must land later).
     const placed = new Set(rooms.map((r) => r.id))
-    const reserved: string[] = [...layout.spine]
+    const reserved: string[] = []
     for (
       let id: string | undefined = foyer, prev = '';
       id && id !== layout.innerAfter;
@@ -1154,77 +1176,46 @@ export function snakeTemplatePlan(
       id = next
       if (id) reserved.push(id)
     }
-    const keep = reserved.filter((id) => !placed.has(id))
-    const gate = queenGate
-    const queenVia = (to: string) =>
-      refreshRoute(
-        { ...board, rooms, cards },
-        layout,
-        to,
-        new Set(keep.filter((id) => id !== gate)),
-        false,
-      )
-    let first = queenVia(goal)
-    if (
-      queenStage === 'access' &&
-      !first.steps.length &&
-      first.message.startsWith('停手')
-    ) {
-      queenStage = 'gate'
-      goal = gate
-      first = queenVia(goal)
-      // Past the gate: Atziri's chamber, one row beyond the board.
-      if (!(
-        first.message.startsWith('停手') && rooms.some((r) => r.id === gate)
-      )) {
-        goal = '-1,4'
-        first = queenVia(goal)
+    const ring = reserved
+    const keep = ring.filter((id) => !placed.has(id))
+    const landing = new Set(squareOf(layout.architect))
+    // Left outer chain: from the Foyer along the bottom-left edge, then up column 0 to the
+    // template's Garrison/Commander column, soldier rooms only (they link to each other in turn).
+    const left = leftChain(board.size)
+    const soldiers = ['garrison', 'commander', 'armoury']
+    let after = cellsOf({ ...board, rooms }, layout)
+    let prevLeft = foyer
+    for (const id of left) {
+      const kind = after.get(id)
+      if (kind) {
+        // A room the player already put there (a Spymaster, say) carries the chain on as long
+        // as it links both ways.
+        if (kind === 'path' || !links(kind, after.get(prevLeft)!)) break
+        prevLeft = id
+        continue
       }
-    }
-    const routes = [{ side: 'middle' as 'outer' | 'middle', route: first }]
-    const linkedNow = (r: (typeof routes)[number]) =>
-      !r.route.steps.length && r.route.message.startsWith('停手')
-    const reaches = (r: (typeof routes)[number]) =>
-      r.route.steps.length > 0 &&
-      adjacent(r.route.steps[r.route.steps.length - 1].cell, goal)
-    // Name the side by where the route really starts: the road, or the outer chain's end.
-    const sideOf = (r: (typeof routes)[number]) =>
-      r.route.steps.length && split.includes(r.route.steps[0].anchor)
-        ? ('middle' as const)
-        : ('outer' as const)
-    for (const r of routes) r.side = sideOf(r)
-    const done = routes.find(linkedNow)
-    const full = routes
-      .filter(reaches)
-      .sort(
-        (a, b) =>
-          a.route.steps.length - b.route.steps.length ||
-          (a.side === 'middle' ? -1 : 1),
-      )[0]
-    // A partial step toward the Architect is one card a round: the panel re-plans after every placement, and a card laid this
-    // round off the outer ring means the step was already taken (14:37 log: five went down).
-    const before0 = new Set(before.rooms.map((r) => r.id))
-    const laidOff = board.rooms.some(
-      (r) => !before0.has(r.id) && !reserved.includes(r.id),
-    )
-    const pick =
-      done ??
-      full ??
-      (laidOff ? undefined : routes.find((r) => r.route.steps.length))
-    for (const [i, m] of (done ? [] : (pick?.route.steps ?? [])).entries()) {
+      if (landing.has(id) || board.reservedCells?.includes(id)) break
+      const prevKind = after.get(prevLeft)!
+      const want = roomKind(layout.rooms[id] ?? '')
+      const options = cards.filter((c) => {
+        const k = roomKind(c)
+        return (
+          soldiers.includes(k) &&
+          (prevKind === 'path' || (k !== prevKind && links(k, prevKind)))
+        )
+      })
+      const card =
+        options.find((c) => roomKind(c) === want) ??
+        options.find((c) => roomKind(c) === 'garrison') ??
+        options[0]
+      if (!card) break
       steps.push({
-        cell: m.cell,
-        anchor: m.anchor,
-        card: m.card,
+        cell: id,
+        anchor: prevLeft,
+        card,
         reason:
-          i === 0
-            ? {
-                architect: `女王链：从中路往建築師 ${goal} 接，接上后打它，打完在希波卡多的控制台选皇家通道室。`,
-                access: `女王链：从中路往皇家通道室 ${goal} 接。`,
-                gate: '女王链：从中路往女王门 0,4 接，这一格要朝上开口通向阿茲里的密室。',
-              }[queenStage]
-            : '确认上一步后重新核对。',
-        ruleId: `snake-queen-${queenStage}` + (m.bonus ? '-medallion' : ''),
+          '左边外链：从门厅沿左下边往外铺士兵房（卫兵和指挥官或军械库交替），不碰中路。',
+        ruleId: 'snake-left-room',
         tier: 1,
         score: 0,
         gain: 0,
@@ -1233,19 +1224,19 @@ export function snakeTemplatePlan(
         stage: 'plan',
         evidence: 'candidate',
         source: pack.snake!.source,
-        timestamp: 'P.08',
+        timestamp: '11:10',
       })
-      rooms = [...rooms, { id: m.cell, type: m.card, tier: 1, locked: false }]
-      if (!m.bonus) cards = withoutCard(cards, m.card)
+      rooms = [...rooms, { id, type: card, tier: 1, locked: false }]
+      cards = withoutCard(cards, card)
+      after = cellsOf({ ...board, rooms }, layout)
+      prevLeft = id
     }
+    // The Architect can be killed only if a chain already reaches it; that kill's big collapse
+    // eats the road's far end first, which is what this phase waits for.
+    const reach = linkedFrom(after, foyer)
+    const done = reach.has(architect.id)
 
-    // Cards left over vanish when the temple opens: hang them past the outer chain's head as
-    // blockers (SnooBAE85 18:10), never on the road, never on a target cell or the target's
-    // neighbours, each linking only to the head.
-    const after = cellsOf({ ...board, rooms }, layout)
     const outerChain = chainFrom(after, foyer, layout, targetLinks)
-    // The head: the farthest outer-ring cell built in a row from the Foyer.
-    const ring = reserved.filter((id) => !layout.spine.includes(id))
     const built: string[] = []
     for (const id of ring)
       if (
@@ -1255,20 +1246,49 @@ export function snakeTemplatePlan(
         built.push(id)
       else break
     const head = built.at(-1)
-    // Blockers hang off the chain as near its head as they fit, each linking only to its anchor.
-    for (const card of head ? [...cards] : []) {
+    // The game wants at least one card down a round: with no chain step, one card hangs beside a
+    // chain near the Foyer, never on the road, the target's 3×3, or a chain cell still to come.
+    const chainSteps = steps.filter(
+      (m) => m.ruleId === 'snake-layout-room' || m.ruleId === 'snake-left-room',
+    )
+    const anchors = [...built, ...left.filter((id) => after.has(id))].reverse()
+    const fillerStep = (
+      card: string,
+      spot: { cell: string; anchor: string },
+    ): Move => ({
+      card,
+      cell: spot.cell,
+      anchor: spot.anchor,
+      reason:
+        '游戏每轮至少要摆一张：外链这轮接不上，挂在 ' +
+        spot.anchor +
+        ' 旁边，离门厅近，不碰中路上半截，也不碰 3,3 那一圈。',
+      ruleId: 'snake-outer-blocker',
+      tier: 1,
+      score: 0,
+      gain: 0,
+      changes: [],
+      possible: [],
+      stage: 'plan',
+      evidence: 'candidate',
+      source: pack.snake!.source,
+      timestamp: '18:10',
+    })
+    for (const card of chainSteps.length ? [] : [...cards]) {
       const kind = roomKind(card)
-      if (notFodder.has(kind) || gamePlaced.has(kind)) continue
+      if (notFodder.has(kind) || gamePlaced.has(kind) || kind === 'path')
+        continue
       let spot: { cell: string; anchor: string } | undefined
-      for (const anchor of [...built].reverse()) {
+      for (const anchor of anchors) {
         const cell = neighbours(anchor).find(
           (id) =>
             isCellInBounds(id, board.size) &&
             !after.has(id) &&
             !board.reservedCells?.includes(id) &&
             !keep.includes(id) &&
-            id !== layout.architect &&
-            !adjacent(id, layout.architect) &&
+            !left.includes(id) &&
+            !landing.has(id) &&
+            !split.some((r) => adjacent(r, id)) &&
             links(kind, after.get(anchor)!) &&
             neighbours(id).every(
               (n) =>
@@ -1280,56 +1300,74 @@ export function snakeTemplatePlan(
           break
         }
       }
-      if (spot) {
-        const { cell, anchor } = spot
-        steps.push({
-          card,
-          cell,
-          anchor,
-          reason:
-            '这张牌外圈和接建築師都用不上，开庙时会消失。挂在外圈 ' +
-            anchor +
-            ' 旁当挡刀房（SnooBAE85 18:10），塌的时候先吃它，外圈保住。',
-          ruleId: 'snake-outer-blocker',
-          tier: 1,
-          score: 0,
-          gain: 0,
-          changes: [],
-          possible: [],
-          stage: 'plan',
-          evidence: 'candidate',
-          source: pack.snake!.source,
-          timestamp: '18:10',
-        })
-        rooms = [...rooms, { id: cell, type: card, tier: 1, locked: false }]
-        after.set(cell, kind)
-        cards = withoutCard(cards, card)
+      if (!spot) continue
+      steps.push(fillerStep(card, spot))
+      rooms = [...rooms, { id: spot.cell, type: card, tier: 1, locked: false }]
+      cards = withoutCard(cards, card)
+      break
+    }
+    // Still nothing down: the game wants a card a round. A room may follow a Path, so one room
+    // goes on the lower half (rows 5–8) after a reached Path or a room it links with, off every
+    // chain cell, away from the road's upper half and the target's square. Never a Path: that
+    // would only lengthen the road.
+    if (!steps.length) {
+      const fodder = layout.fodder ?? []
+      const row = (id: string) => Number(id.split(',')[0])
+      const upper = split.filter((id) => row(id) <= 5)
+      const typeAt = new Map(rooms.map((r) => [r.id, r.type]))
+      let best:
+        | { card: string; cell: string; anchor: string; score: number }
+        | undefined
+      for (const card of new Set(cards)) {
+        const kind = roomKind(card)
+        if (
+          kind === 'path' ||
+          kind === 'sacrificial chamber' ||
+          kind === 'spymaster' ||
+          gamePlaced.has(kind)
+        )
+          continue
+        for (const anchor of reach) {
+          const ak = after.get(anchor)
+          if (
+            !ak ||
+            ak === 'architect' ||
+            (gamePlaced.has(ak) && ak !== 'entrance')
+          )
+            continue
+          if (ak !== 'path' && ak !== 'entrance' && !interacts(kind, ak))
+            continue
+          for (const cell of neighbours(anchor)) {
+            if (
+              !isCellInBounds(cell, board.size) ||
+              row(cell) < 5 ||
+              after.has(cell) ||
+              board.reservedCells?.includes(cell) ||
+              ring.includes(cell) ||
+              left.includes(cell) ||
+              landing.has(cell) ||
+              upper.some((r) => adjacent(r, cell))
+            )
+              continue
+            const exits = cardExits(typeAt.get(anchor) ?? '')
+            if (exits && !exits.some((e) => exitTarget(anchor, e) === cell))
+              continue
+            const score = row(cell) * 2 + (fodder.includes(cell) ? 3 : 0)
+            if (!best || score > best.score)
+              best = { card, cell, anchor, score }
+          }
+        }
+      }
+      if (best) {
+        steps.push(fillerStep(best.card, best))
+        rooms = [
+          ...rooms,
+          { id: best.cell, type: best.card, tier: 1, locked: false },
+        ]
+        cards = withoutCard(cards, best.card)
       }
     }
 
-    // Paths count here: the logs show road tips eaten like rooms (8,3 at 10:55).
-    const shields = [...after]
-      .filter(
-        ([id, kind]) =>
-          !gamePlaced.has(kind) &&
-          id !== foyer &&
-          id !== goal &&
-          !outerChain.has(id) &&
-          neighbours(id).filter((next) => {
-            const other = after.get(next)
-            return other && !gamePlaced.has(other) && links(kind, other)
-          }).length <= 1,
-      )
-      .map(([id]) => id)
-    // A kill round removes about 3–4 rooms in the player's logs (1 without a kill).
-    const guard =
-      `外圈以外能挡刀的死胡同 ${shields.length} 间（${shields.join('、') || '无'}）` +
-      (shields.length < 3
-        ? head
-          ? `，打建築師那轮约塌 3~4 间（玩家日志），外圈链头 ${head} 可能被吃。`
-          : '，打建築師那轮约塌 3~4 间（玩家日志），不够的会吃到这串新房。'
-        : '，打建築師那轮约塌 3~4 间（玩家日志），够挡。')
-    // The outer chain's next cell, when this hand has no card for it.
     const nextRing = ring.find((id) => !after.has(id))
     const stuck =
       nextRing &&
@@ -1339,72 +1377,45 @@ export function snakeTemplatePlan(
       )
         ? nextRing
         : undefined
-    const later = stuck
-      ? [
-          ...new Set(
-            cards.filter((c) =>
-              ring
-                .slice(ring.indexOf(stuck) + 1, ring.indexOf(stuck) + 5)
-                .some(
-                  (id) =>
-                    cardFor(roomKind(layout.rooms[id])) ===
-                    cardFor(roomKind(c)),
-                ),
-            ),
-          ),
-        ]
-      : []
     const waitNote = stuck
-      ? `外链卡在 ${stuck}，等${displayName(layout.rooms[stuck])}（只有它能接上，模板格不放别的房，放错拆不掉）。` +
-        (later.length
-          ? `手里的${later.map(displayName).join('、')}是后面几格要的，它一来能连着放。`
-          : '')
+      ? `右边外链卡在 ${stuck}，等${displayName(layout.rooms[stuck])}（只有它能接上，模板格不放别的房）。`
       : ''
-    const target = {
-      architect: `建築師 ${goal}`,
-      access: `皇家通道室 ${goal}`,
-      gate: '女王门 0,4',
-    }[queenStage]
-    const fight = {
-      architect:
-        '开庙去打建築師，打完在希波卡多的控制台选皇家通道室，按游戏高亮放（靠近 0,4 的优先），放好在棋盘上记下',
-      access: '本轮不打',
-      gate: '开庙去打女王',
-    }[queenStage]
     status.push(
       done
-        ? `已经接上${target}，${fight}。${queenStage === 'architect' ? guard : ''}`
-        : full
-          ? `本轮接上${target}，摆完${fight}。${queenStage === 'architect' ? guard : ''}`
-          : pick
-            ? `这手牌接不到${target}，先往那边铺一步；本轮不打。`
-            : `这手牌接不到${target}；本轮不打。`,
+        ? '建築師已经接上：可以开庙打它。打建築師那轮塌得最多，先塌中路最远的那截；打完皇家通道室按高亮放，先别进去点。'
+        : '建築師没接上：本轮不打，也不往它那边接路（接路只会让中路更长、更难塌）。',
     )
     if (waitNote) status.push(waitNote)
-    // The headline says what to do this round; the progress line moves down.
-    const outerSteps = steps.filter((m) => m.ruleId === 'snake-layout-room')
-    const head1 = outerSteps.length
-      ? `外链：${outerSteps.map((m) => `${displayName(m.card)} → ${m.cell}`).join('，')}` +
-        (stuck
-          ? `，然后卡在 ${stuck} 等${displayName(layout.rooms[stuck])}`
-          : '')
-      : stuck
-        ? `外链卡在 ${stuck}，等${displayName(layout.rooms[stuck])}`
-        : ''
+    const shown = (ids: string[]) =>
+      steps
+        .filter((m) => ids.includes(m.ruleId ?? ''))
+        .map((m) => `${displayName(m.card)} → ${m.cell}`)
+        .join('，')
+    const right = shown(['snake-layout-room'])
+    const leftText = shown(['snake-left-room'])
+    const filler = shown(['snake-outer-blocker'])
+    const head1 = [
+      right
+        ? `右边外链：${right}`
+        : stuck
+          ? `右边外链卡在 ${stuck}，等${displayName(layout.rooms[stuck])}`
+          : '',
+      leftText ? `左边外链：${leftText}` : '',
+      filler ? `至少摆一张：${filler}` : '',
+    ]
+      .filter(Boolean)
+      .join('；')
     const head2 = done
-      ? `已接上${target}，${fight}`
-      : full
-        ? `接${target}（${full.route.steps.length} 张），摆完${fight}`
-        : pick
-          ? `接不到${target}，先往那边铺一步，本轮不打`
-          : `接不到${target}，本轮不打`
+      ? '建築師已接上，开庙打它（塌中路）'
+      : '中路什么都不放，本轮不打建築師'
+    void head
     headline = [head1, head2].filter(Boolean).join('；') + '。'
   }
 
   if (waitingMerge) status.push(waitingMerge)
   if (split.length)
     status.push(
-      `先走女王链（玩家方案）：中路往建築師接，打它拿皇家通道室，再接皇家通道室和女王门 0,4，打女王。手里其余房间牌按模板铺外链，外链里不放路徑。打完女王、中路塌掉后再搭蛇链（目标格 ${layout.architect}）。`,
+      `中路还挨着 ${layout.architect}：先让中路塌掉，两边铺外链（外链里不放路徑），${layout.architect} 和周围 8 格不放东西。中路塌到不挨 ${layout.architect} 后，再按落点规则挪建築師。`,
     )
   if (
     layout.innerAfter &&
