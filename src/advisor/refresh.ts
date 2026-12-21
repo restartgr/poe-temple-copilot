@@ -100,6 +100,8 @@ export function refreshRoute(
     isCellInBounds(id, board.size) &&
     !rooms.has(id) &&
     id !== layout.architect &&
+    // SnooBAE85 01:10/11:40: the target's neighbours stay empty so it can respawn there.
+    !around(layout.architect).includes(id) &&
     !board.reservedCells?.includes(id)
   const distance = new Map<string, number>()
   for (const id of around(goal)) if (free(id)) distance.set(id, 1)
