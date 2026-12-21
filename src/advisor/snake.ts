@@ -1,5 +1,6 @@
 import { refreshRoute } from './refresh'
 import { queenGate } from './queen'
+import { holeState, holeStep } from './hole'
 import type {
   Board,
   Playbook,
@@ -684,6 +685,88 @@ export function snakeTemplatePlan(
     )
   }
 
+  // Hole plan (player's rule, checked in game): a killed Architect lands only on the centre of a
+  // fully empty 3×3. With the target's 3×3 clear, fill every other hole, then kill.
+  const hole =
+    architect && architect.id !== layout.architect && !split.length
+      ? holeState(board, layout)
+      : undefined
+  if (architect && hole?.clear) {
+    const steps: Move[] = []
+    let sim: Board = { ...board, cards }
+    for (let i = 0; i < 6; i++) {
+      const step = holeStep(sim, layout, sim.cards)
+      if (!step) break
+      steps.push({
+        cell: step.cell,
+        anchor: step.anchor,
+        card: step.card,
+        reason: step.fills.length
+          ? '堵掉空洞 ' +
+            step.fills.join('、') +
+            '（3×3 全空的中心，建築師可能落在这里）。'
+          : '往没堵的空洞或建築師方向接。',
+        ruleId: 'snake-hole',
+        tier: 1,
+        score: 0,
+        gain: 0,
+        changes: [],
+        possible: [],
+        stage: 'plan',
+        evidence: 'candidate',
+        source: pack.snake!.source,
+        timestamp: 'P.08',
+      })
+      sim = {
+        ...sim,
+        rooms: [
+          ...sim.rooms,
+          { id: step.cell, type: step.card, tier: 1, locked: false },
+        ],
+        edges:
+          step.anchor === 'foyer'
+            ? sim.edges
+            : [...sim.edges, [step.anchor, step.cell] as [string, string]],
+        cards: withoutCard(sim.cards, step.card),
+      }
+    }
+    const after = holeState(sim, layout)
+    const headline = hole.ready
+      ? '只剩 ' +
+        layout.architect +
+        ' 一个空洞，建築師已接上：开庙去打建築師，他会落到 ' +
+        layout.architect +
+        '。'
+      : steps.length
+        ? '本轮堵空洞：' +
+          steps.map((s) => displayName(s.card) + ' ' + s.cell).join('，') +
+          (after.ready
+            ? '。放完就只剩 ' + layout.architect + '，开庙去打建築師。'
+            : '。')
+        : '手里没有能堵空洞的牌，本轮别打建築師，开庙只刷牌。'
+    return {
+      steps,
+      kept: steps.reduce((hand, m) => withoutCard(hand, m.card), cards),
+      gain: 0,
+      stage,
+      fodder,
+      status: [
+        headline,
+        '规则：建築師被打后只会落在 3×3 全空区域的中心。' +
+          layout.architect +
+          ' 周围 3×3 一格都不放，其他空洞全部堵上再打。',
+        (after.others.length
+          ? '还剩空洞 ' +
+            after.others.length +
+            ' 个：' +
+            after.others.join('、') +
+            '。'
+          : '其他空洞已堵完。') +
+          (after.connected ? '' : '建築師还没接上入口，先别打。'),
+      ],
+      problems: [],
+    }
+  }
   if (architect && architect.id !== layout.architect && !split.length) {
     const route = refreshRoute(board, layout, architect.id)
     const steps: Move[] = route.steps.map((m, i) => ({

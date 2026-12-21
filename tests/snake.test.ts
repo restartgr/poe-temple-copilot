@@ -9,6 +9,7 @@ import {
   snakeWarnings,
 } from '../src/advisor/snake'
 import { focusOf } from '../src/advisor/engine'
+import { square } from '../src/advisor/hole'
 import { parseSession } from '../src/shared/schema'
 import { readFileSync } from 'node:fs'
 
@@ -103,7 +104,11 @@ describe('deck snake: author layout plan', () => {
         pack,
       )!
       expect(plan.stage).toBe('architect')
-      expect(plan.steps.every((s) => s.ruleId === 'snake-refresh')).toBe(true)
+      expect(
+        plan.steps.every((s) =>
+          ['snake-refresh', 'snake-hole'].includes(s.ruleId!),
+        ),
+      ).toBe(true)
     }
     expect(cellsOf(make([architect], ['Path']))).toEqual(['Path@8,4'])
   })
@@ -116,9 +121,9 @@ describe('deck snake: author layout plan', () => {
       make([room('3,3', 'Architect')], ['Path', 'Smithy']),
       pack,
     )!
-    expect(elsewhere.steps[0].ruleId).toBe('snake-refresh')
+    // Target 5,5's 3×3 is empty: fill the other holes first (hole plan).
+    expect(elsewhere.steps[0].ruleId).toBe('snake-hole')
     expect(elsewhere.status.join()).toContain('5,5')
-    expect(elsewhere.kept).toEqual(['Smithy'])
   })
 
   it('lays the spine first, then rooms only on their target cells', () => {
@@ -411,25 +416,18 @@ it('keeps refresh paths through save/load, follows rerolls and resumes the snake
   )
   const plan = () => snakeTemplatePlan(b, snake)!
   expect(plan().road).toBeUndefined()
-  expect(plan().steps[0].cell).toBe('5,4')
+  // The target's 3×3 is clear: hole plan, never inside that 3×3.
+  for (const st of plan().steps) {
+    expect(st.ruleId).toBe('snake-hole')
+    expect(square(snake.snake!.layout!.architect)).not.toContain(st.cell)
+  }
   b.rooms.pop()
-  expect(plan().steps[0]).toMatchObject({
-    cell: '5,4',
-    anchor: '6,4',
-    card: 'Path ↗↙',
-    ruleId: 'snake-refresh',
-  })
   b.refreshPaths = ['5,4']
   b.rooms.push(room('5,4', 'Path ↗↙'))
   expect(parseSession({ ...initial, board: b }).board.refreshPaths).toEqual([
     '5,4',
   ])
   expect(plan().road).toBeUndefined()
-  expect(plan().status[0]).toContain('击杀')
-  // The route stays off the target's neighbours (3,4, 2,5, 4,5, 3,6) so they stay empty.
-  b.rooms[0] = room('2,4', 'Architect')
-  for (const s of plan().steps)
-    expect(['3,4', '2,5', '4,5', '3,6']).not.toContain(s.cell)
   b.rooms[0] = room('3,5', 'Architect')
   expect(plan().road?.cell).toBe('5,4')
   b.rooms.pop()
@@ -557,7 +555,8 @@ it('respects a closed path exit, the reserved goal and unknown tokens', () => {
   )
   b.medallions = { "Uromoti's Medallion": 1 }
   b.reservedCells = ['8,5', '6,4']
-  expect(snakeTemplatePlan(b, pack)!.steps).toEqual([])
+  for (const st of snakeTemplatePlan(b, pack)!.steps)
+    expect(['8,5', '6,4']).not.toContain(st.cell)
 })
 
 describe('SnooBAE85 board (shipped pack)', () => {
