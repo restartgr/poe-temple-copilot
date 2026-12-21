@@ -290,14 +290,18 @@ function splitRoad(board: Board, layout: SnakeLayout, cells: Cells) {
   return [...found]
 }
 
-/** The next cell of the split road to clear: the one farthest from the Foyer, a dead end. */
-function splitStep(
+/**
+ * Background note on the split road: nothing the player does by hand. It goes through
+ * destabilisation from its far dead end, or the Sacrifice tool; the round itself places the
+ * outer chain with the hand.
+ */
+function splitNote(
   board: Board,
   layout: SnakeLayout,
   cells: Cells,
   split: string[],
   architect: string,
-): RoadStep {
+): string {
   const foyer = foyerCell(board.size)
   const distance = new Map<string, number>()
   if (cells.has(foyer)) distance.set(foyer, 0)
@@ -308,57 +312,20 @@ function splitStep(
         distance.set(next, d + 1)
     }
   const far = (id: string) => distance.get(id) ?? Infinity
-  const cell = [...split].sort(
+  const end = [...split].sort(
     (a, b) => far(b) - far(a) || a.localeCompare(b),
   )[0]
-  const kind = cells.get(cell)!
-  // Clearing must not cut off a room the snake keeps.
-  const kept = neighbours(cell).filter((next) => {
-    const other = cells.get(next)
-    return (
-      other &&
-      !split.includes(next) &&
-      other !== 'architect' &&
-      !gamePlaced.has(other) &&
-      links(kind, other) &&
-      far(next) > far(cell)
-    )
-  })
-  const locked = board.rooms.some((r) => r.id === cell && r.locked)
-  const blocked = locked || kept.length > 0
-  return {
-    cell,
-    blocked,
-    title: blocked
-      ? '先检查中路 ' + cell + '，暂不让它被删'
-      : '建築師不在 ' +
-        layout.architect +
-        '：先让中路消失，从 ' +
-        cell +
-        ' 开始',
-    detail:
-      (locked ? '此格已锁定。' : '') +
-      (kept.length
-        ? '它消失会断开 ' + kept.join('、') + '，先核对连线。'
-        : '') +
-      '建築師在 ' +
-      architect +
-      '。中路把棋盘隔成两半，建築師只在两边来回刷，到不了 ' +
-      layout.architect +
-      '（玩家记录：连打 7 轮在 3,6 和 1,2 之间来回，候选，非游戏规则）。中路和挂在上面的房剩 ' +
-      split.length +
-      ' 格，离入口最远的死胡同 ' +
-      cell +
-      ' 先没。保留入口主干 ' +
-      layout.spine.join('、') +
-      '。' +
-      howToClear +
-      '手上有獻祭之室就先献掉 ' +
-      cell +
-      '。中路不再挨着 ' +
-      layout.architect +
-      ' 后再去打建築師；这期间每轮照常从入口按模板搭外圈。游戏内消失后再记录。',
-  }
+  return (
+    '背景：建築師在 ' +
+    architect +
+    '，旧中路（' +
+    split.length +
+    ' 格）还挨着目标格 ' +
+    layout.architect +
+    '，它刷不过去（玩家记录：中路在时连打 7 轮只在两边来回，候选）。中路不用你处理，也没法手动拆：不在它上面接任何东西，它会被不穩定从最远的死胡同 ' +
+    end +
+    ' 开始吃掉；有獻祭之室时也可用獻祭工具献掉一格死胡同（Sulozor 说明，未实测）。游戏里消失了再在棋盘上删掉。'
+  )
 }
 
 /**
@@ -397,7 +364,7 @@ function openNote(board: Board, layout: SnakeLayout, architect: string) {
   const list = (ids: string[]) =>
     ids.slice(0, 8).join('、') + (ids.length > 8 ? ' 等' : '')
   return blockers.length
-    ? `目标格 ${layout.architect} 旁边 ${blockers.join('、')} 有东西，四面不空，建築師刷不过去。先腾空这几格（SnooBAE85 11:40：只留一个四面全空的格子，建築師被打后大概率刷到那里，候选）。`
+    ? `目标格 ${layout.architect} 旁边 ${blockers.join('、')} 有东西，四面不空，建築師刷不过去，这几格没了它才可能刷过去（SnooBAE85 11:40：只留一个四面全空的格子，建築師被打后大概率刷到那里，候选）。`
     : others.length
       ? `目标格 ${layout.architect} 四面已空，但还有 ${others.length} 个四面全空的格子：${list(others)}。用外圈、消耗房把它们挡上，只剩 ${layout.architect} 再打建築師（SnooBAE85 11:40 与挡房视频，候选）。`
       : `目标格 ${layout.architect} 是唯一四面全空的格子，可以去打建築師（SnooBAE85 11:40，候选）。`
@@ -740,8 +707,16 @@ export function snakeTemplatePlan(
       ? splitRoad(board, layout, current)
       : []
   const split = loose.some((id) => adjacent(id, layout.architect)) ? loose : []
-  if (split.length)
-    road = splitStep(board, layout, current, split, architect!.id)
+  // The old road is background here, never a step: the round's step is the outer chain.
+  if (split.length) {
+    road = undefined
+    status.splice(
+      0,
+      status.length,
+      ...status.filter((line) => !line.startsWith('第 1 步')),
+    )
+  }
+
   if (architect && architect.id !== layout.architect && !split.length) {
     const route = refreshRoute(board, layout, architect.id)
     const steps: Move[] = route.steps.map((m, i) => ({
@@ -919,11 +894,15 @@ export function snakeTemplatePlan(
     // A new room links to these neighbours; every link must be one the target has.
     // Cells still waiting to be cleared take no new links: a link there could close a loop
     // through the old road.
-    const clean = (cell: string, kind: string) =>
+    // While the Architect waits for the old road to go, the spine may touch it: that is the
+    // only way the outer chain can start (7,3 sits beside the road's 7,4). The road's far end
+    // stays a dead end, so it can still go; the author's board keeps a Path lane at 7,4 too.
+    const clean = (cell: string, kind: string, lane = false) =>
       !clearing.has(cell) &&
       neighbours(cell).every((next) => {
         const other = cells.get(next)
-        if (other && clearing.has(next)) return !links(kind, other)
+        if (other && clearing.has(next))
+          return (lane && split.includes(next)) || !links(kind, other)
         return (
           !other ||
           gamePlaced.has(other) ||
@@ -967,7 +946,7 @@ export function snakeTemplatePlan(
       else if (
         card &&
         (index === 0 ? cell === foyer : cells.get(anchor) === 'path') &&
-        clean(cell, 'path')
+        clean(cell, 'path', true)
       ) {
         step(
           card,
@@ -1080,7 +1059,8 @@ export function snakeTemplatePlan(
   if (waitingMerge) status.push(waitingMerge)
   if (split.length)
     status.push(
-      `建築師未到位：只搭入口一侧的外圈，不接建築師（它不在目标格 ${layout.architect}）。`,
+      `建築師未到位：本轮用手牌从入口按模板摆外圈，不接建築師（它不在目标格 ${layout.architect}）。`,
+      splitNote(board, layout, current, split, architect!.id),
       openNote(board, layout, architect!.id),
     )
   if (

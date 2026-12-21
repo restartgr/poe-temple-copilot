@@ -463,10 +463,10 @@ it('restores a broken merge and distinguishes a converted path from a missing ro
   expect(plan().steps).toEqual([])
 })
 
-it('clears a queen road beside the target before chasing the Architect', () => {
+it('keeps the old road beside the target as background, never a step', () => {
   const snake = deckPack()
   // Synthetic: the old queen road runs 8,4 → 1,4 with an Armoury at 0,4; Architect at 3,6.
-  // The road's 3,4 sits beside the target 3,5, so no refresh branch: clear it from the far end.
+  // The road's 3,4 sits beside the target 3,5: no refresh branch and no removal step.
   const board = make(
     [
       room('3,6', 'Architect'),
@@ -478,39 +478,46 @@ it('clears a queen road beside the target before chasing the Architect', () => {
   const plan = () => snakeTemplatePlan(board, snake)!
   for (const cell of ['0,4', '1,4', '2,4', '3,4']) {
     const p = plan()
-    expect(p.road).toMatchObject({ cell, blocked: false })
+    expect(p.road).toBeUndefined()
     expect(p.steps.every((s) => !s.ruleId?.startsWith('snake-refresh'))).toBe(
       true,
     )
-    expect(p.status.join()).toContain('四面')
+    expect(p.status.join()).toContain('背景')
+    expect(p.status.join()).toContain('从最远的死胡同 ' + cell)
+    expect(p.status.join()).not.toContain('第 1 步')
+    // The game took the far end this round.
     board.rooms = board.rooms.filter((r) => r.id !== cell)
   }
   // 3,4 gone: the rest of the road no longer touches the target, so the Architect is chased again.
   const after = plan()
-  expect(after.road).toBeUndefined()
   expect(after.status.join()).toContain('3,5')
+  expect(after.status.join()).not.toContain('背景')
 })
 
-it('keeps rooms hung on the road in the clearing and grows the outer chain meanwhile', () => {
-  const snake = deckPack()
-  // Synthetic: road 8,4 → 3,4 with refresh rooms 2,4 → 2,3 → 2,2 hung on it; Architect at 2,6.
+it('lays the outer spine beside the old road with the hand while the Architect waits', async () => {
+  const { loadPlaybooks } = await import('../src/main/storage')
+  const shipped = (await loadPlaybooks('strategies')).packs.find(
+    (p) => p.id === 'monster-snake',
+  )!
+  // Synthetic: road 8,4 → 3,4, rooms 2,4 → 2,3 → 2,2 hung on it, 8,3 laid; Architect at 3,7.
+  // The spine's 7,3 sits beside the road's 7,4: before the fix nothing could be placed at all.
   const board = make(
     [
-      room('2,6', 'Architect'),
+      room('3,7', 'Architect'),
       ...Array.from({ length: 6 }, (_, i) => room(i + 3 + ',4', 'Path')),
+      path('8,3'),
       room('2,4', 'Commander'),
       room('2,3', 'Garrison'),
       room('2,2', 'Armoury'),
     ],
-    ['Path'],
+    ['Path ↗↘↙↖', 'Path ↗↘↙↖'],
   )
-  const p = snakeTemplatePlan(board, snake)!
-  expect(p.road?.cell).toBe('2,2')
-  expect(p.road?.detail).toContain('剩 6 格')
-  // No hand removal exists in the game: only destabilisation or the Sacrifice tool.
-  expect(p.road?.detail).toContain('獻祭工具')
-  expect(p.road?.title + p.road!.detail).not.toMatch(/先拆|拆起|拆路不用牌/)
-  expect(p.status.join()).toContain('3,4')
+  board.strategy = shipped.id
+  const p = snakeTemplatePlan(board, shipped)!
+  expect(p.road).toBeUndefined()
+  expect(p.steps.map((s) => s.cell)).toEqual(['7,3', '7,2'])
+  expect(p.status.join()).toContain('从最远的死胡同 2,2')
+  expect(p.status.join()).toContain('没法手动拆')
 })
 
 it('never hangs a new Path on a room in the refresh route', () => {
