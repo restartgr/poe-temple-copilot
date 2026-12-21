@@ -41,7 +41,11 @@ export function inZone(id: string, size: number): boolean {
 }
 
 /** Taken neighbours of each empty zone cell (the Architect's own cell is skipped: it moves). */
-export function landingScores(board: Board): Map<string, number> {
+export function landingScores(
+  board: Board,
+  // NGA: he stays put when his own cell wins ("二链不够长会移位").
+  stay = false,
+): Map<string, number> {
   const architect = board.rooms.find((r) => roomKind(r.type) === 'architect')
   const taken = new Set(
     board.rooms.filter((r) => r !== architect).map((r) => r.id),
@@ -50,7 +54,7 @@ export function landingScores(board: Board): Map<string, number> {
   for (let r = 1; r <= 3; r++)
     for (let c = 1; c <= board.size - 2; c++) {
       const id = `${r},${c}`
-      if (taken.has(id) || id === architect?.id) continue
+      if (taken.has(id) || (!stay && id === architect?.id)) continue
       out.set(id, square(id).filter((n) => n !== id && taken.has(n)).length)
     }
   return out
@@ -58,7 +62,7 @@ export function landingScores(board: Board): Map<string, number> {
 
 /** Cells the Architect could land on now: the lowest landing score. */
 export function emptyHoles(board: Board): string[] {
-  const scores = landingScores(board)
+  const scores = landingScores(board, true)
   const low = Math.min(...scores.values())
   return [...scores].filter(([, v]) => v === low).map(([id]) => id)
 }
@@ -113,7 +117,7 @@ export type HoleState = {
 
 export function holeState(board: Board, layout: SnakeLayout): HoleState {
   const target = layout.architect
-  const scores = landingScores(board)
+  const scores = landingScores(board, true)
   const architect = board.rooms.find((r) => roomKind(r.type) === 'architect')
   const mine = scores.get(target)
   // Rivals: empty zone cells that tie with or beat the target.
@@ -144,7 +148,7 @@ export function holeStep(
     ...square(layout.architect),
     ...(board.reservedCells ?? []),
   ])
-  const scores = landingScores(board)
+  const scores = landingScores(board, true)
   const taken = new Set(board.rooms.map((r) => r.id))
   const free = (id: string) =>
     isCellInBounds(id, board.size) && !taken.has(id) && !keep.has(id)
