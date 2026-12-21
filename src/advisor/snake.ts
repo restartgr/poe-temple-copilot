@@ -962,7 +962,8 @@ export function snakeTemplatePlan(
     }
 
     // 2. Short of dead ends for a round: fodder before anything else grows the chain.
-    if (ends < removals) {
+    // While the old road waits to be eaten, no fodder: a dead end there would shield the road.
+    if (ends < removals && !split.length) {
       const found = fodderRoom()
       if (found) {
         hangFodder(found)
@@ -1046,7 +1047,10 @@ export function snakeTemplatePlan(
 
     // Experimental fallback: use spare cards only after both ends have grown and no target fits.
     const bothGrowing = fromFoyer.size > spine.length && fromArchitect.size > 1
-    if (merged || waitingMerge || stage === 'fodder' || bothGrowing) {
+    if (
+      !split.length &&
+      (merged || waitingMerge || stage === 'fodder' || bothGrowing)
+    ) {
       const found = fodderRoom()
       if (found) {
         hangFodder(found)
@@ -1056,10 +1060,56 @@ export function snakeTemplatePlan(
     break
   }
 
+  // Player's idea, weighed against the logs (candidate): rounds eat the dead end farthest from the
+  // Foyer first. The outer chain's head is a dead end too and would compete with the old road;
+  // tied to the Architect it is not, so the round's removals fall on the road's tip instead.
+  // Leftover cards therefore go from the outer chain to the Architect, never through the road.
+  if (split.length && architect) {
+    const route = refreshRoute(
+      { ...board, rooms, cards },
+      layout,
+      architect.id,
+      new Set(split),
+    )
+    const linked = !route.steps.length && route.message.startsWith('停手')
+    for (const [i, m] of route.steps.entries()) {
+      steps.push({
+        cell: m.cell,
+        anchor: m.anchor,
+        card: m.card,
+        reason:
+          i === 0
+            ? '外圈摆完后，用剩下的牌从外圈往建築師 ' +
+              architect.id +
+              ' 接，不走中路、不挂在中路上。外圈接上建築師后链头不再是死胡同，不穩定只能去吃中路的尖（玩家思路，依据是删房先吃最远死胡同的记录，候选）。'
+            : '确认上一步后重新核对。',
+        ruleId: m.bonus
+          ? 'snake-outer-architect-medallion'
+          : 'snake-outer-architect',
+        tier: 1,
+        score: 0,
+        gain: 0,
+        changes: [],
+        possible: [],
+        stage: 'plan',
+        evidence: 'candidate',
+        source: pack.snake!.source,
+        timestamp: 'P.08',
+      })
+      if (!m.bonus) cards = withoutCard(cards, m.card)
+    }
+    status.push(
+      linked
+        ? `外圈已经接上建築師 ${architect.id}：可以开庙去打建築師。打完后中路的尖会先被不穩定吃掉，消失后在棋盘上删掉即可。`
+        : route.steps.length
+          ? `本轮先摆外圈，剩下的牌从外圈往建築師 ${architect.id} 接。`
+          : `外圈还接不到建築師 ${architect.id}，本轮只摆外圈，剩下的牌留着。`,
+    )
+  }
   if (waitingMerge) status.push(waitingMerge)
   if (split.length)
     status.push(
-      `建築師未到位：本轮用手牌从入口按模板摆外圈，不接建築師（它不在目标格 ${layout.architect}）。`,
+      `建築師未到位（不在目标格 ${layout.architect}）：先用手牌从入口按模板摆外圈，再用剩下的牌从外圈接建築師，中路不碰。`,
       splitNote(board, layout, current, split, architect!.id),
       openNote(board, layout, architect!.id),
     )
