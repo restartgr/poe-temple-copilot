@@ -1079,6 +1079,7 @@ export function snakeTemplatePlan(
   // Foyer first. The outer chain's head is a dead end too and would compete with the old road;
   // tied to the Architect it is not, so the round's removals fall on the road's tip instead.
   // Leftover cards therefore go from the outer chain to the Architect, never through the road.
+  let headline = ''
   if (split.length && architect) {
     // Two ways to the Architect each round; take the shorter. From the outer chain's head,
     // around the road; or a branch off the road low near the Foyer (refreshRoute already prices
@@ -1107,13 +1108,25 @@ export function snakeTemplatePlan(
         goal,
         new Set([...avoid, ...keep]),
       )
-    // The middle may only be branched low, beside the Foyer: rows 6 and below of column 4.
-    const hung = split.filter(
-      (id) =>
-        !id.endsWith(',4') ||
-        current.get(id) !== 'path' ||
-        Number(id.split(',')[0]) < 6,
+    // The middle may only be branched low, beside the Foyer: rows 6 and below of column 4, and
+    // the branch already grown from there in earlier rounds (it hangs on the low part, not the
+    // tip). Everything else on the old road is off limits.
+    const upper = (id: string) =>
+      id.endsWith(',4') && Number(id.split(',')[0]) < 6
+    const low = split.filter(
+      (id) => id.endsWith(',4') && !upper(id) && current.get(id) === 'path',
     )
+    for (const id of low)
+      for (const next of neighbours(id))
+        if (
+          current.has(next) &&
+          !upper(next) &&
+          !layout.spine.includes(next) &&
+          !low.includes(next) &&
+          board.edges.some((e) => e.includes(id) && e.includes(next))
+        )
+          low.push(next)
+    const hung = split.filter((id) => !low.includes(id))
     const routes = [
       { side: 'outer' as 'outer' | 'middle', route: via(split) },
       { side: 'middle' as 'outer' | 'middle', route: via(hung) },
@@ -1170,6 +1183,96 @@ export function snakeTemplatePlan(
       })
       rooms = [...rooms, { id: m.cell, type: m.card, tier: 1, locked: false }]
       if (!m.bonus) cards = withoutCard(cards, m.card)
+    }
+
+    // No route this round: one card a step toward the Architect, so a later hand can finish it
+    // (player-confirmed rule sheet, 2026-12-21). It hangs only on the road's low part, the branch
+    // grown from there, or the outer chain, and links to nothing but its anchor.
+    let toward: Move | undefined
+    if (!done && !pick?.route.steps.length) {
+      const now = cellsOf({ ...board, rooms }, layout)
+      const typeAt = new Map(rooms.map((r) => [r.id, r.type]))
+      const opens = (type: string, id: string, next: string) =>
+        cardExits(type)?.includes(exitTo(id, next)!) ?? true
+      const joins = (a: string, id: string, b: string, next: string) =>
+        opens(a, id, next) &&
+        opens(b, next, id) &&
+        links(roomKind(a), roomKind(b))
+      const open = (id: string) =>
+        isCellInBounds(id, board.size) &&
+        !now.has(id) &&
+        !keep.includes(id) &&
+        !board.reservedCells?.includes(id) &&
+        id !== layout.architect &&
+        !adjacent(id, layout.architect)
+      const distance = new Map<string, number>()
+      for (const id of neighbours(goal)) if (open(id)) distance.set(id, 1)
+      for (const [id, d] of distance)
+        for (const next of neighbours(id))
+          if (open(next) && !distance.has(next)) distance.set(next, d + 1)
+      const anchors = [
+        ...low,
+        ...[...chainFrom(now, foyer, layout, targetLinks)].filter(
+          (id) => !split.includes(id),
+        ),
+      ]
+      let best: { d: number; move: Move } | undefined
+      for (const card of new Set(cards)) {
+        const kind = roomKind(card)
+        if (gamePlaced.has(kind) || kind === 'treasure vault') continue
+        for (const anchor of anchors) {
+          const anchorType = typeAt.get(anchor)
+          if (!anchorType) continue
+          if (kind === 'path' && roomKind(anchorType) !== 'path') continue
+          for (const cell of neighbours(anchor)) {
+            const d = distance.get(cell)
+            if (d === undefined || (best && d >= best.d)) continue
+            if (!joins(anchorType, anchor, card, cell)) continue
+            if (
+              neighbours(cell).some(
+                (n) =>
+                  n !== anchor &&
+                  typeAt.has(n) &&
+                  joins(typeAt.get(n)!, n, card, cell),
+              )
+            )
+              continue
+            best = {
+              d,
+              move: {
+                card,
+                cell,
+                anchor,
+                reason:
+                  '这手牌接不到建築師 ' +
+                  goal +
+                  '，往它那边多铺一格（离它还差 ' +
+                  d +
+                  ' 格），下轮更容易接上。它是死胡同，不碰外链和中路上半段。',
+                ruleId: 'snake-toward-architect',
+                tier: 1,
+                score: 0,
+                gain: 0,
+                changes: [],
+                possible: [],
+                stage: 'plan',
+                evidence: 'candidate',
+                source: pack.snake!.source,
+                timestamp: 'P.08',
+              },
+            }
+          }
+        }
+      }
+      if (best) {
+        toward = best.move
+        steps.push(toward)
+        rooms = [
+          ...rooms,
+          { id: toward.cell, type: toward.card, tier: 1, locked: false },
+        ]
+        cards = withoutCard(cards, toward.card)
+      }
     }
 
     // Cards left over vanish when the temple opens: hang them past the outer chain's head as
@@ -1262,15 +1365,67 @@ export function snakeTemplatePlan(
           ? `，打建築師那轮约塌 3~4 间（玩家日志），外圈链头 ${head} 可能被吃。`
           : '，打建築師那轮约塌 3~4 间（玩家日志），不够的会吃到这串新房。'
         : '，打建築師那轮约塌 3~4 间（玩家日志），够挡。')
+    // The outer chain's next cell, when this hand has no card for it.
+    const nextRing = ring.find((id) => !after.has(id))
+    const stuck =
+      nextRing &&
+      !cards.some(
+        (c) =>
+          cardFor(roomKind(c)) === cardFor(roomKind(layout.rooms[nextRing])),
+      )
+        ? nextRing
+        : undefined
+    const later = stuck
+      ? [
+          ...new Set(
+            cards.filter((c) =>
+              ring
+                .slice(ring.indexOf(stuck) + 1, ring.indexOf(stuck) + 5)
+                .some(
+                  (id) =>
+                    cardFor(roomKind(layout.rooms[id])) ===
+                    cardFor(roomKind(c)),
+                ),
+            ),
+          ),
+        ]
+      : []
+    const waitNote = stuck
+      ? `外链卡在 ${stuck}，等${displayName(layout.rooms[stuck])}（只有它能接上，模板格不放别的房，放错拆不掉）。` +
+        (later.length
+          ? `手里的${later.map(displayName).join('、')}是后面几格要的，它一来能连着放。`
+          : '')
+      : ''
     status.push(
       done
         ? `已经接上建築師 ${goal}，可以开庙去打。${guard}`
         : full
           ? `本轮${pick!.side === 'outer' ? '从外圈链头' : '从中路低处'}接上建築師 ${goal}，摆完开庙去打。${guard}`
-          : pick
-            ? `这手牌还接不到建築師 ${goal}，先往它那边铺一步；本轮不打，只关庙（约塌 1 间）。`
+          : pick || toward
+            ? `这手牌接不到建築師 ${goal}，先往它那边铺一步；本轮不打，只关庙（约塌 1 间）。`
             : `这手牌接不到建築師 ${goal}；本轮不打，只关庙（约塌 1 间）。`,
     )
+    if (waitNote) status.push(waitNote)
+    // The headline says what to do this round; the progress line moves down.
+    const outerSteps = steps.filter((m) => m.ruleId === 'snake-layout-room')
+    const head1 = outerSteps.length
+      ? `外链：${outerSteps.map((m) => `${displayName(m.card)} → ${m.cell}`).join('，')}` +
+        (stuck
+          ? `，然后卡在 ${stuck} 等${displayName(layout.rooms[stuck])}`
+          : '')
+      : stuck
+        ? `外链卡在 ${stuck}，等${displayName(layout.rooms[stuck])}`
+        : ''
+    const head2 = done
+      ? `已接上建築師 ${goal}，开庙去打`
+      : full
+        ? `接建築師 ${goal}（${full.route.steps.length} 张），摆完开庙去打`
+        : toward
+          ? `接不到建築師，${displayName(toward.card)} → ${toward.cell} 往它那边多铺一格，本轮不打`
+          : pick
+            ? `接不到建築師，往它那边铺一步，本轮不打`
+            : '接不到建築師，本轮不打'
+    headline = [head1, head2].filter(Boolean).join('；') + '。'
   }
 
   if (waitingMerge) status.push(waitingMerge)
@@ -1295,6 +1450,7 @@ export function snakeTemplatePlan(
     )
   if (blocked.length)
     status.push('已有 3 階情報師：情報師牌不放（P.07 地雷二）。')
+  if (headline) status.unshift(headline)
   return {
     road,
     steps,
