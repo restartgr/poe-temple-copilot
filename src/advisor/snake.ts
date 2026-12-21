@@ -178,6 +178,16 @@ function chainFrom(
   return seen
 }
 
+/**
+ * The game has no tool to remove a room or Path by hand. One goes only when a round's
+ * destabilisation takes it, or through the Sacrifice tool of a Sacrificial Chamber, which
+ * sacrifices one dead-end room or Path (Sulozor's room note: "Upgrades by sacrificing a dead-end
+ * room or path. Use the Sacrifice tool when it appears."). So clearing is waiting: hang nothing on
+ * the cell, keep it a dead end, and record it once the game removed it.
+ */
+const howToClear =
+  '游戏里不能手动拆房间或路徑：只能等关闭神廟时的不穩定把它删掉，或者用獻祭之室给的獻祭工具献掉一格死胡同房间或路徑（Sulozor 獻祭之室说明）。所以不要在它上面再接任何东西，让它保持死胡同；'
+
 export type RoadStep = {
   cell: string
   title: string
@@ -218,12 +228,12 @@ function queenRoad(
     cell,
     blocked,
     title: blocked
-      ? '先检查中路 ' + cell + '，暂缓拆除'
-      : '从女王端拆掉中路 ' + cell,
+      ? '先检查中路 ' + cell + '，暂不让它被删'
+      : '等中路 ' + cell + ' 从女王端被删掉',
     detail:
       (locked ? '此格已锁定。' : '') +
       (side.length && !blocked
-        ? '此处邻接建築師，只拆道路，保留建築師。'
+        ? '此处邻接建築師，只等道路消失。'
         : side.length
           ? '相邻 ' + side.join('、') + '，先核对分支，避免断开要保留的房间。'
           : '') +
@@ -234,7 +244,9 @@ function queenRoad(
       road.length +
       ' 格，保留蛇链主干 ' +
       layout.spine.join('、') +
-      '。拆路不用牌，本轮计划同时铺不挨着旧中路的目标格。仅在游戏内已移除后记录。',
+      '。' +
+      howToClear +
+      '本轮计划同时铺不挨着旧中路的目标格。游戏内消失后再记录。',
   }
 }
 
@@ -318,20 +330,34 @@ function splitStep(
     cell,
     blocked,
     title: blocked
-      ? '先检查中路 ' + cell + '，暂缓拆除'
-      : '建築師不在 ' + layout.architect + '：先拆中路 ' + cell,
+      ? '先检查中路 ' + cell + '，暂不让它被删'
+      : '建築師不在 ' +
+        layout.architect +
+        '：先让中路消失，从 ' +
+        cell +
+        ' 开始',
     detail:
       (locked ? '此格已锁定。' : '') +
-      (kept.length ? '拆掉会断开 ' + kept.join('、') + '，先核对连线。' : '') +
+      (kept.length
+        ? '它消失会断开 ' + kept.join('、') + '，先核对连线。'
+        : '') +
       '建築師在 ' +
       architect +
       '。中路把棋盘隔成两半，建築師只在两边来回刷，到不了 ' +
       layout.architect +
       '（玩家记录：连打 7 轮在 3,6 和 1,2 之间来回，候选，非游戏规则）。中路和挂在上面的房剩 ' +
       split.length +
-      ' 格，从离入口最远的一格拆起，保留入口主干 ' +
+      ' 格，离入口最远的死胡同 ' +
+      cell +
+      ' 先没。保留入口主干 ' +
       layout.spine.join('、') +
-      '。拆完再去打建築師。拆路不用牌，本轮同时从入口按模板搭外圈。仅在游戏内已移除后记录。',
+      '。' +
+      howToClear +
+      '手上有獻祭之室就先献掉 ' +
+      cell +
+      '。中路不再挨着 ' +
+      layout.architect +
+      ' 后再去打建築師；这期间每轮照常从入口按模板搭外圈。游戏内消失后再记录。',
   }
 }
 
@@ -672,11 +698,13 @@ export function snakeTemplatePlan(
       blocked,
       title: blocked
         ? '核对临时路 ' + cell + ' 的锁定和分支'
-        : '建築師已到位，清理临时接路格 ' + cell,
+        : '建築師已到位，等临时接路格 ' + cell + ' 被删掉',
       detail:
         '停止击杀，保留建築師和入口主干。临时接路格剩 ' +
         temporary.length +
-        ' 格。拆路不用牌，本轮计划同时在其他目标格铺双链。',
+        ' 格。' +
+        howToClear +
+        '本轮计划同时在其他目标格铺双链。',
     }
   }
   if (!road && architect?.id === layout.architect) {
@@ -693,14 +721,14 @@ export function snakeTemplatePlan(
         blocked,
         title: blocked
           ? '蛇身 ' + damaged + ' 变成道路，先核对连线'
-          : '先清理蛇身上的道路 ' + damaged,
+          : '蛇身 ' + damaged + ' 变成了道路，等它被删后补回',
         detail:
           '目标房为' +
           displayName(layout.rooms[damaged]) +
           '。' +
           (blocked
-            ? '仍有分支或锁定，避免直接拆断蛇身。'
-            : '清空后按手牌重算补链顺序。'),
+            ? '仍有分支或锁定，它被删会断开蛇身。'
+            : howToClear + '空出来后按手牌重算补链顺序。'),
       }
     }
   }

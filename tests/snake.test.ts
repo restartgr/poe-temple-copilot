@@ -388,7 +388,7 @@ describe('queen road conversion', () => {
           ).toBeGreaterThan(1)
       expect(p.road?.cell).toBe(i + ',4')
       expect(p.road?.blocked).toBe(false)
-      if (i === 3) expect(p.road?.detail).toContain('保留建築師')
+      if (i === 3) expect(p.road?.detail).toContain('只等道路消失')
       board.rooms = board.rooms.filter((r) => r.id !== p.road?.cell)
     }
     const resumed = snakeTemplatePlan(board, snake)!
@@ -507,6 +507,9 @@ it('keeps rooms hung on the road in the clearing and grows the outer chain meanw
   const p = snakeTemplatePlan(board, snake)!
   expect(p.road?.cell).toBe('2,2')
   expect(p.road?.detail).toContain('剩 6 格')
+  // No hand removal exists in the game: only destabilisation or the Sacrifice tool.
+  expect(p.road?.detail).toContain('獻祭工具')
+  expect(p.road?.title + p.road!.detail).not.toMatch(/先拆|拆起|拆路不用牌/)
   expect(p.status.join()).toContain('3,4')
 })
 

@@ -500,7 +500,10 @@ function App({
     if (!road) return roundStep()
     const roadAction = road.blocked
       ? { label: '查看冲突格', run: () => selectCell(road.cell) }
-      : { label: '已在游戏中拆掉 ' + road.cell, run: () => removeAt(road.cell) }
+      : {
+          label: road.cell + ' 已在游戏中消失',
+          run: () => removeAt(road.cell),
+        }
     // Removing an old road cell uses no card: while the round still has cards to start with or
     // placements to make, that step leads and the removal rides along on the same card.
     const busy = active
@@ -510,10 +513,10 @@ function App({
       return { ...roundStep(), also: { text: road.title, action: roadAction } }
     return {
       stage: board.refreshPaths?.includes(road.cell)
-        ? '蛇链 · 收回临时路'
+        ? '蛇链 · 等临时路被删'
         : pack?.snake?.layout?.rooms[road.cell] && !road.cell.endsWith(',4')
           ? '蛇链 · 修复蛇身'
-          : '蛇链 · 清理旧中路',
+          : '蛇链 · 等旧中路被删',
       title: road.title,
       detail: road.detail,
       action: roadAction,
