@@ -600,6 +600,39 @@ it('ties the Architect from the outer chain when that is shorter, and hangs spar
   expect(p.status.join()).toContain('打建築師那轮约塌 3~4 间')
 })
 
+it('still lays one card toward the Architect when nothing connects, and says where the outer chain waits', async () => {
+  const { loadPlaybooks } = await import('../src/main/storage')
+  const shipped = (await loadPlaybooks('strategies')).packs.find(
+    (p) => p.id === 'monster-snake',
+  )!
+  // Synthetic: road 8,4 → 3,5, outer chain at 8,5, a branch 6,4 → 6,3 opening up; Architect 3,1.
+  // No Thaumaturge for 8,6, no Path turning left at 5,3, no rooms that link to each other.
+  const board = make(
+    [
+      room('3,1', 'Architect'),
+      ...['8,4', '7,4', '6,4', '4,4', '3,4'].map(path),
+      room('5,4', 'Path ↗↘↙'),
+      room('3,5', 'Path ↗↙↖'),
+      room('8,5', 'Generator'),
+      room('6,3', 'Path ↗↘'),
+    ],
+    ['Path ↗↘', 'Path ↗↘↙', 'Flesh Surgeon', 'Alchemy Lab'],
+  )
+  board.edges = [
+    ['8,4', '8,5'],
+    ['6,4', '6,3'],
+  ]
+  board.strategy = shipped.id
+  const p = snakeTemplatePlan(board, shipped)!
+  expect(p.steps.map((s) => [s.card, s.cell, s.anchor, s.ruleId])).toEqual([
+    ['Path ↗↘↙', '5,3', '6,3', 'snake-toward-architect'],
+  ])
+  expect(p.status[0]).toBe(
+    '外链卡在 8,6，等奇術師；接不到建築師，路徑 ↗↘↙ → 5,3 往它那边多铺一格，本轮不打。',
+  )
+  expect(p.status.join()).toContain('手里的鍊金實驗室是后面几格要的')
+})
+
 it('never hangs a new Path on a room in the refresh route', () => {
   const snake = deckPack()
   // Synthetic: the road ends at 4,4 (clear of the target 3,5), the Architect sits at 1,2. Before the fix the route went
