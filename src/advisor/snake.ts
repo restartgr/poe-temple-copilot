@@ -1,5 +1,6 @@
 import { refreshRoute } from './refresh'
 import { queenGate } from './queen'
+import { holeState, holeStep } from './hole'
 import type {
   Board,
   Playbook,
@@ -684,6 +685,89 @@ export function snakeTemplatePlan(
     )
   }
 
+  // Landing plan (see hole.ts): with the target's eight neighbours empty, give every other empty
+  // cell of the 3×7 zone a taken neighbour, then kill.
+  const hole =
+    architect && architect.id !== layout.architect && !split.length
+      ? holeState(board, layout)
+      : undefined
+  if (architect && hole?.clear) {
+    const steps: Move[] = []
+    let sim: Board = { ...board, cards }
+    for (let i = 0; i < 6; i++) {
+      const step = holeStep(sim, layout, sim.cards)
+      if (!step) break
+      steps.push({
+        cell: step.cell,
+        anchor: step.anchor,
+        card: step.card,
+        reason: step.fills.length
+          ? '压住 ' +
+            step.fills.join('、') +
+            '（周围和目标一样空，建築師可能落在这里）。'
+          : '加固上半区的空格，或往建築師方向接。',
+        ruleId: 'snake-hole',
+        tier: 1,
+        score: 0,
+        gain: 0,
+        changes: [],
+        possible: [],
+        stage: 'plan',
+        evidence: 'candidate',
+        source: pack.snake!.source,
+        timestamp: 'P.08',
+      })
+      sim = {
+        ...sim,
+        rooms: [
+          ...sim.rooms,
+          { id: step.cell, type: step.card, tier: 1, locked: false },
+        ],
+        edges:
+          step.anchor === 'foyer'
+            ? sim.edges
+            : [...sim.edges, [step.anchor, step.cell] as [string, string]],
+        cards: withoutCard(sim.cards, step.card),
+      }
+    }
+    const after = holeState(sim, layout)
+    const landing = (state: typeof after) =>
+      '他会落到 ' +
+      [layout.architect, ...state.others].join('、') +
+      (state.others.length ? ' 之一（并列的格随机选一个）' : '') +
+      '。'
+    const headline = steps.length
+      ? '本轮放：' +
+        steps.map((s) => displayName(s.card) + ' ' + s.cell).join('，') +
+        (after.ready ? '。放完开庙去打建築師，' + landing(after) : '。')
+      : hole.ready
+        ? '建築師已接上：开庙去打建築師，' + landing(hole)
+        : '手里没有能用的牌，本轮别打建築師，开庙只刷牌。'
+    return {
+      steps,
+      kept: steps.reduce((hand, m) => withoutCard(hand, m.card), cards),
+      gain: 0,
+      stage,
+      fodder,
+      status: [
+        headline,
+        '规则（NGA 帖，已用你的 6 次记录核对）：打建築師那轮先塌房，然后他移到上半区（第 1–3 行、第 1–7 列）周围被占格最少的空格。' +
+          layout.architect +
+          ' 周围 8 格一格都不放，上半区其他空格都要挨着房间再打。',
+        (after.others.length
+          ? '还有 ' +
+            after.others.length +
+            ' 个空格和 ' +
+            layout.architect +
+            ' 一样空：' +
+            after.others.join('、') +
+            '。'
+          : '上半区其他空格都已挨着房间。') +
+          (after.connected ? '' : '建築師还没接上入口，先别打。'),
+      ],
+      problems: [],
+    }
+  }
   if (architect && architect.id !== layout.architect && !split.length) {
     const route = refreshRoute(board, layout, architect.id)
     const steps: Move[] = route.steps.map((m, i) => ({
