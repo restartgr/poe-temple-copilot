@@ -1150,8 +1150,16 @@ export function snakeTemplatePlan(
           a.route.steps.length - b.route.steps.length ||
           (a.side === 'middle' ? -1 : 1),
       )[0]
+    // A partial step toward the Architect is one card a round: the panel re-plans after every placement, and a card laid this
+    // round off the outer ring means the step was already taken (14:37 log: five went down).
+    const before0 = new Set(before.rooms.map((r) => r.id))
+    const laidOff = board.rooms.some(
+      (r) => !before0.has(r.id) && !reserved.includes(r.id),
+    )
     const pick =
-      done ?? full ?? routes.find((r) => r.route.steps.length) ?? undefined
+      done ??
+      full ??
+      (laidOff ? undefined : routes.find((r) => r.route.steps.length))
     for (const [i, m] of (done ? [] : (pick?.route.steps ?? [])).entries()) {
       steps.push({
         cell: m.cell,
@@ -1189,7 +1197,7 @@ export function snakeTemplatePlan(
     // (player-confirmed rule sheet, 2026-12-21). It hangs only on the road's low part, the branch
     // grown from there, or the outer chain, and links to nothing but its anchor.
     let toward: Move | undefined
-    if (!done && !pick?.route.steps.length) {
+    if (!done && !pick?.route.steps.length && !laidOff) {
       const now = cellsOf({ ...board, rooms }, layout)
       const typeAt = new Map(rooms.map((r) => [r.id, r.type]))
       const opens = (type: string, id: string, next: string) =>
