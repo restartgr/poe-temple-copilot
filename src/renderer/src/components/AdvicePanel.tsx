@@ -1,6 +1,7 @@
 import type { Recommendation } from '../../../advisor'
 import type { Candidate } from '../../../advisor/placements'
 import { beneficial, ruleSources, type HandPlan } from '../../../advisor/engine'
+import { medallionLabel, type MedallionNote } from '../../../advisor/medallions'
 import { displayName } from '../../../shared/rooms'
 import type {
   Playbook,
@@ -19,6 +20,7 @@ export function AdvicePanel({
   candidates,
   handPlan,
   quipolatl,
+  medallions = [],
   onPick,
   canPlace,
   guide,
@@ -34,6 +36,7 @@ export function AdvicePanel({
   candidates: Candidate[]
   handPlan?: HandPlan
   quipolatl?: { id: string; gain: number }
+  medallions?: MedallionNote[]
   onPick: (placement: RecordedPlacement) => void
   canPlace: boolean
   guide?: Playbook['hydra'] | Playbook['snake']
@@ -84,6 +87,19 @@ export function AdvicePanel({
                 .join('、')}
               。没用上的牌在开启神廟时会消失；游戏要求至少摆一张时以游戏为准。
             </p>
+          )}
+          {!!medallions.length && (
+            <>
+              <h4>其余聖徽</h4>
+              <ul aria-label="聖徽用法">
+                {medallions.map((note, index) => (
+                  <li key={index}>
+                    {note.use ? '本轮用：' : '先留着：'}
+                    {medallionLabel(note)}。{note.text}。
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
           {quipolatl && (
             <p>

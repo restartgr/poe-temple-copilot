@@ -232,6 +232,8 @@ export const legacyMedallions = new Set([
   "Xopec's Medallion",
   "Azcapa's Medallion",
 ])
+/** The game's medallion tray (also the cap in the editor). */
+export const maxMedallions = 6
 export function heldMedallions(board: Board) {
   return Object.entries(board.medallions ?? {}).reduce(
     (sum, [name, n]) => (legacyMedallions.has(name) ? sum : sum + n),

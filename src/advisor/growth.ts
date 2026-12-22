@@ -1,5 +1,11 @@
 import type { Board, Edge } from '../shared/model'
-import { cardExits, roomKind, withoutCard } from '../shared/rooms'
+import {
+  cardExits,
+  heldMedallions,
+  maxMedallions,
+  roomKind,
+  withoutCard,
+} from '../shared/rooms'
 import { anchorFor, interacts, upgrades } from './engine'
 
 /**
@@ -29,6 +35,12 @@ export type GrowthPlan = {
   reasons: string[]
   /** Rooms in a row on each outer chain once the steps are placed. */
   chains: { left: number; right: number }
+  /** The last room of each outer chain once the steps are placed. */
+  ends: { left?: string; right?: string }
+}
+export type GrowthRound = GrowthPlan & {
+  /** Uromoti's Medallions not used this round, and why. */
+  held: { card: string; reason: string }[]
 }
 export type GrowthWeights = {
   placed: number
@@ -311,6 +323,7 @@ export function growthPlan(
       kept: board.cards,
       reasons: [],
       chains: { left: 0, right: 0 },
+      ends: {},
     }
   const chainOf = (chain: number[], cell: number, anchor: number) =>
     anchor === foyer
@@ -447,6 +460,10 @@ export function growthPlan(
     kept: best.hand,
     reasons: best.hand.map((card) => keptReason(placed, best, card)),
     chains: { left, right },
+    ends: {
+      left: left ? id(best.chain.indexOf(-left)) : undefined,
+      right: right ? id(best.chain.indexOf(right)) : undefined,
+    },
   }
 
   function keptReason(after: Board, state: State, card: string): string {
@@ -470,33 +487,63 @@ export function growthPlan(
   }
 }
 
+/** How many other kinds can follow this one in a chain. A Generator needs a Path beside it. */
+const partners = (kind: string) =>
+  kind === 'generator'
+    ? 0
+    : growable.filter((other) => pair(kind, other)).length
+
 /**
- * The hand first, then Uromoti's Medallions, but only those whose room makes an outer chain
- * longer: a medallion keeps, a card does not.
+ * The hand first, then Uromoti's Medallions. One that makes an outer chain longer is used at
+ * once. The others wait for a chain, but a full tray takes no new medallion, so then the ones
+ * least useful to a chain are hung as bait until one slot is free.
  */
 export function growthRound(
   board: Board,
   weights: GrowthWeights = growthWeights,
-): GrowthPlan {
+): GrowthRound {
   const plan = growthPlan(board, weights)
   const steps = [...plan.steps]
-  let chains = plan.chains
+  let { chains, ends } = plan
   let grown = placeAll(board, steps)
   let left = (board.uromotiRooms ?? []).filter(Boolean)
+  const tray = heldMedallions(board)
+  let used = 0
+  const spend = (card: string, onlyChain: boolean) => {
+    const more = growthPlan({ ...grown, cards: [card] }, weights)
+    const step = more.steps[0]
+    if (!step || (onlyChain && step.role !== 'left' && step.role !== 'right'))
+      return false
+    steps.push({ ...step, bonus: true })
+    grown = placeAll(grown, [step])
+    chains = more.chains
+    ends = more.ends
+    left = withoutCard(left, card)
+    used++
+    return true
+  }
   for (let again = true; again;) {
     again = false
-    for (const card of new Set(left)) {
-      const more = growthPlan({ ...grown, cards: [card] }, weights)
-      const step = more.steps[0]
-      if (!step || (step.role !== 'left' && step.role !== 'right')) continue
-      steps.push({ ...step, bonus: true })
-      grown = placeAll(grown, [step])
-      chains = more.chains
-      left = withoutCard(left, card)
-      again = true
-    }
+    for (const card of new Set(left)) if (spend(card, true)) again = true
   }
-  return { steps, kept: plan.kept, reasons: plan.reasons, chains }
+  const byUse = [...left].sort(
+    (a, b) => partners(roomKind(a)) - partners(roomKind(b)),
+  )
+  for (const card of byUse) if (tray - used >= maxMedallions) spend(card, false)
+  const held = left.map((card) => ({
+    card,
+    reason: growthPlan({ ...grown, cards: [card] }, weights).steps.length
+      ? '这轮接不长链，留到能接的时候用'
+      : '盘面上没有能接它的位置',
+  }))
+  return {
+    steps,
+    kept: plan.kept,
+    reasons: plan.reasons,
+    chains,
+    ends,
+    held,
+  }
 }
 
 function placeAll(board: Board, steps: readonly GrowthStep[]): Board {

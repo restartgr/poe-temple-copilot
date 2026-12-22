@@ -7,6 +7,7 @@ import {
   uromoti,
   legacyMedallions,
   heldMedallions,
+  maxMedallions,
   cardExits,
   cardKinds,
   displayName,
@@ -198,7 +199,9 @@ export function CardsPanel({
           )}
         </div>
       )}
-      <h3 className="subhead">持有的聖徽（{held}/6）</h3>
+      <h3 className="subhead">
+        持有的聖徽（{held}/{maxMedallions}）
+      </h3>
       <div className="medallions">
         {medallionCatalog.map(({ names: [english, zhTW], effect, icon }) => {
           const count = board.medallions?.[english] ?? 0
@@ -232,7 +235,7 @@ export function CardsPanel({
                   <output>{count}</output>
                   <button
                     aria-label="添加一枚烏爾摩堤聖徽"
-                    disabled={held >= 6}
+                    disabled={held >= maxMedallions}
                     onClick={() => {
                       save([...extras, ''])
                       setEditing(extras.length)
@@ -316,7 +319,7 @@ export function CardsPanel({
               <output aria-label={`${zhTW} 数量`}>{count}</output>
               <button
                 aria-label={`${zhTW} 加一`}
-                disabled={legacy || held >= 6}
+                disabled={legacy || held >= maxMedallions}
                 onClick={() => set(count + 1)}
               >
                 +

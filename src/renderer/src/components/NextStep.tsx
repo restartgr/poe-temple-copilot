@@ -4,6 +4,8 @@ export type Step = {
   title: string
   detail?: string
   action?: { label: string; run: () => void }
+  /** Go on without doing it, for a step the game does not allow. */
+  skip?: { label: string; run: () => void }
   /** A second task done in the same round, e.g. removing an old road cell. */
   also?: { text: string; action?: { label: string; run: () => void } }
 }
@@ -20,6 +22,7 @@ export function NextStep({ step }: { step: Step }) {
           {step.action.label}
         </button>
       )}
+      {step.skip && <button onClick={step.skip.run}>{step.skip.label}</button>}
       {step.also && (
         <p className="hint">
           同时：{step.also.text}{' '}

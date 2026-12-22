@@ -1,5 +1,6 @@
 import { refreshRoute } from './refresh'
 import { growthRound } from './growth'
+import { medallionNotes, type MedallionNote } from './medallions'
 import { holeState, holeStep, square as squareOf } from './hole'
 import type {
   Board,
@@ -354,7 +355,11 @@ export type SnakeReport = {
   problems: string[]
 }
 
-export type SnakeTemplatePlan = HandPlan & SnakeReport
+export type SnakeTemplatePlan = HandPlan &
+  SnakeReport & {
+    /** Every held medallion the steps do not use: what to do with it. */
+    medallions?: MedallionNote[]
+  }
 
 function targetKind(layout: SnakeLayout, id: string): string | undefined {
   const type = layout.rooms[id]
@@ -1455,6 +1460,8 @@ export function snakeTemplatePlan(
   }
 }
 
+const spymasterStands = '已有 3 階情報師，再放会刺杀别的房间'
+
 const roleReason = {
   left: '接长左链',
   right: '接长右链',
@@ -1486,14 +1493,53 @@ export function snakeGrowthPlan(
   const { source } = pack.snake
   const blocked = blockedSnakeCards(board)
   const cards = blocked.reduce(withoutCard, board.cards)
-  const { steps, kept, reasons, chains } = growthRound({ ...board, cards })
+  // A new Spymaster kills others, so a medallion for one waits while a tier 3 one stands.
+  const noSpymaster = blockedSnakeCards({ ...board, cards: ['Spymaster'] })
+  const usable = (kind: string) =>
+    !noSpymaster.length || roomKind(kind) !== 'spymaster'
+  const extras = (board.uromotiRooms ?? []).filter(Boolean)
+  const grown = growthRound({
+    ...board,
+    cards,
+    uromotiRooms: extras.filter(usable),
+  })
+  const spies = extras.filter((kind) => !usable(kind))
+  const round = {
+    ...grown,
+    held: [
+      ...grown.held,
+      ...spies.map((card) => ({ card, reason: spymasterStands })),
+    ],
+  }
+  const { steps, kept, reasons, chains } = round
+  const after: Board = {
+    ...board,
+    rooms: [
+      ...board.rooms,
+      ...steps.map(({ card, cell }) => ({
+        id: cell,
+        type: card,
+        tier: 1,
+        locked: false,
+      })),
+    ],
+    edges: [
+      ...board.edges,
+      ...steps.flatMap(({ cell, anchor }): Board['edges'] =>
+        anchor === foyer ? [] : [[anchor, cell]],
+      ),
+    ],
+  }
   const uses = steps.filter(({ bonus }) => bonus).length
   return {
     steps: steps.map(({ card, cell, anchor, role, bonus }) => ({
       card,
       cell,
       anchor,
-      reason: roleReason[role],
+      reason:
+        bonus && role === 'bait'
+          ? '聖徽满了拿不到新的，先用掉最难接链的这个，挂在旁边当诱饵'
+          : roleReason[role],
       ruleId: bonus ? 'snake-refresh-medallion' : 'snake-growth',
       tier: 1,
       score: 0,
@@ -1506,10 +1552,7 @@ export function snakeGrowthPlan(
       timestamp: '15:10',
     })),
     kept: [...kept, ...blocked],
-    reasons: [
-      ...reasons,
-      ...blocked.map(() => '已有 3 階情報師，再放会刺杀别的房间'),
-    ],
+    reasons: [...reasons, ...blocked.map(() => spymasterStands)],
     gain: 0,
     stage: 'chains',
     fodder: fodderLeaves(board).length,
@@ -1519,6 +1562,7 @@ export function snakeGrowthPlan(
       `建築師四边的空格不摆。每间新房只和一间相连，避免接出闭环。`,
     ],
     problems: [],
+    medallions: medallionNotes(board, after, round, pack),
   }
 }
 
