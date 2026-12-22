@@ -4,6 +4,7 @@ import { interacts } from '../src/advisor/engine'
 import { placementIsAvailable } from '../src/advisor/placements'
 import { snakePlan } from '../src/advisor/snake'
 import { loadPlaybooks } from '../src/main/storage'
+import { sessionReducer } from '../src/renderer/src/session'
 import { initial, type Board, type Room } from '../src/shared/model'
 import { cardExits, exitTarget, roomKind } from '../src/shared/rooms'
 
@@ -200,4 +201,62 @@ it('places every room that still fits and explains each kept card', () => {
     kept += plan.kept.length
   }
   expect(kept).toBeGreaterThan(0)
+})
+
+it('records every step of a round when the player confirms it', async () => {
+  const pack = (await loadPlaybooks('strategies')).packs.find(
+    ({ id }) => id === 'monster-snake',
+  )!
+  let seed = 23
+  const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647
+  const beside = new Set<string>()
+  for (let game = 0; game < 5; game++) {
+    const board = {
+      ...make(
+        [
+          room('8,4', open),
+          room('7,4', open),
+          room('1,6', "Architect's Chamber"),
+        ],
+        Array.from({ length: 6 }, () => deck[Math.floor(next() * deck.length)]),
+      ),
+      medallions: { "Uromoti's Medallion": 2 },
+      uromotiRooms: ['garrison', 'commander'],
+    }
+    let session = sessionReducer(
+      { ...initial, board },
+      {
+        type: 'start',
+        round: {
+          id: `r${game}`,
+          schemaVersion: initial.schemaVersion,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          gameVersion: '1.0',
+          before: board,
+          availableCards: board.cards,
+          recommendations: [],
+          actualActions: [],
+          actionDraft: '',
+          placements: [],
+          roomRemovals: [],
+          strategyVersion: 'test',
+          userFeedback: '',
+        },
+      },
+    )
+    for (;;) {
+      const step = snakePlan(session.board, pack).steps[0]
+      if (!step) break
+      if (step.anchor === '8,4') beside.add(step.cell)
+      const before = session.board.rooms.length
+      session = sessionReducer(session, {
+        type: 'place',
+        placement: step,
+        room: room(step.cell, step.card),
+      })
+      expect(session.board.rooms, step.cell).toHaveLength(before + 1)
+      expect(session.board.edges).toContainEqual([step.anchor, step.cell])
+    }
+  }
+  expect([...beside].sort()).toEqual(['8,3', '8,5'])
 })

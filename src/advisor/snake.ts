@@ -1492,7 +1492,7 @@ export function snakeGrowthPlan(
     steps: steps.map(({ card, cell, anchor, role, bonus }) => ({
       card,
       cell,
-      anchor: anchor === foyer ? 'foyer' : anchor,
+      anchor,
       reason: roleReason[role],
       ruleId: bonus ? 'snake-refresh-medallion' : 'snake-growth',
       tier: 1,
