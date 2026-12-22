@@ -1,10 +1,30 @@
 # PoE Temple Copilot
 
+> **项目已搁置，蛇链目标没有做成。** 最后版本是 v0.1.0-beta.27，不再维护。请不要把 App 的摆法建议当成可靠攻略。
+>
+> Shelved and unmaintained. The snake layout goal was not achieved; do not treat the placement advice as a reliable guide.
+
+## 项目结果
+
+**做到了：** 能记录棋盘、手牌和每轮塌房，能回放历史，能按手牌给出摆法建议。
+
+**没做到：** 照着 App 搭不出蛇链。实测 21 轮，后 7 轮改用新打法（不打建築師，从門廳左右各铺一条链），结束时两条链合计仍只有 5 间房。
+
+**原因：**
+
+- 塌房和建築師落点的规则没有找到可靠的完整来源。现有资料版本不一，有些互相矛盾。
+- 模拟用了没有验证的假设。模拟里链会持续变长，实测没有，所以模拟结果不能证明打法有效。
+- 实测样本少，只能看出倾向。例如塌的多半是末端的房间或路徑，但具体塌哪一间、建築師会落在哪里，仍不确定。
+
+以下是搁置前的说明，仅供参考，其中的蛇链打法没有被证明有效。
+
+## 原项目说明
+
 Local-first desktop companion for Path of Exile 2 temple construction. Evidence-based playbooks for 0.5+ only; no game automation or speculative collapse predictor.
 
 本地神庙搭建助手。公开攻略与代码，私人实战记录及优化不公开。
 
-当前有 Windows x64 试用构建，可录入棋盘、回放历史并试用女王短线。Hydra 和蛇链提供部分摆放候选，PoE2 1.0 实机验收待完成。完成项及剩余工作见 [P0 进度与验收](TASKS.md)。项目范围与证据要求见 [DESIGN.md](DESIGN.md) 和 [RESEARCH.md](RESEARCH.md)。
+最后的构建是 Windows x64 试用版，可录入棋盘、回放历史并试用女王短线。Hydra 和蛇链提供部分摆放候选，PoE2 1.0 实机验收没有完成。完成项及剩余工作见 [P0 进度与验收](TASKS.md)。项目范围与证据要求见 [DESIGN.md](DESIGN.md) 和 [RESEARCH.md](RESEARCH.md)。
 
 ## 本地开发
 
@@ -12,7 +32,7 @@ Local-first desktop companion for Path of Exile 2 temple construction. Evidence-
 
 开始新一轮后，依次记录摆放完成和不穩定后。实机验证按 [VALIDATION.md](VALIDATION.md) 记录，每步改动会自动写进本轮步骤。通过「回放轮次」查看当时的地图，或用历史导入和导出在本地迁移记录。
 
-## 1.0 蛇链起步
+## 1.0 蛇链起步（未成功，仅存档）
 
 新存档默认蛇链。已有存档在顶部「攻略」切到「蛇链」，保留原棋盘。无需录入天赋。在可摆放阶段选择「自动跟随盘面」，手动选阶段只切换讲解，不改变落子规则。
 
@@ -31,6 +51,8 @@ Local-first desktop companion for Path of Exile 2 temple construction. Evidence-
 建筑师到位后保留主干，按提示从末端收回多余临时路，再进入双链、消耗房和合链。每次开庙后按实际结果记录房间消失或变成道路。下一轮会重新计算缺口；承担多条连接的道路先核对再处理。当前只覆盖现有模板，未实现任意建筑师位置的动态布局。
 
 ## Windows 便携版更新
+
+项目不再发布新版，beta.27 是最后一版。下面是更新机制的说明。
 
 首次使用支持更新的版本时，关闭旧程序并解压到可写目录。沿用原目录的 data 文件夹。始终打开根目录 TempleCopilot.exe。程序启动后自动查询 GitHub 已发布的 Windows x64 包，在后台下载，下一次启动时试用新版。点击顶部版本按钮可重试。未发布的 PR、草稿和工作流产物不会触发更新。
 
