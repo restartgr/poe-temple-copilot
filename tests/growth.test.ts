@@ -167,3 +167,37 @@ it('keeps the chain starts and the upper road clear', () => {
   for (const cell of ['1,4', '2,3', '2,5', '3,3', '3,5'])
     expect(at.has(cell)).toBe(false)
 })
+
+it('places every room that still fits and explains each kept card', () => {
+  let seed = 11
+  const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647
+  let board = make(
+    [room('8,4', open), room('7,4', open), room('1,6', "Architect's Chamber")],
+    [],
+  )
+  let kept = 0
+  for (let round = 0; round < 12; round++) {
+    board = {
+      ...board,
+      cards: Array.from(
+        { length: 6 },
+        () => deck[Math.floor(next() * deck.length)],
+      ),
+    }
+    const plan = growthPlan(board)
+    expect(plan.steps.length + plan.kept.length).toBe(6)
+    expect(plan.reasons).toHaveLength(plan.kept.length)
+    expect(plan.reasons.every(Boolean)).toBe(true)
+    board = {
+      ...board,
+      rooms: [
+        ...board.rooms,
+        ...plan.steps.map(({ cell, card }) => room(cell, card)),
+      ],
+    }
+    for (const card of plan.kept.filter((c) => roomKind(c) !== 'path'))
+      expect(growthPlan({ ...board, cards: [card] }).steps).toEqual([])
+    kept += plan.kept.length
+  }
+  expect(kept).toBeGreaterThan(0)
+})

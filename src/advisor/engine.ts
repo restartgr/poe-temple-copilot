@@ -606,6 +606,8 @@ function describe(
 export type HandPlan = {
   steps: Move[]
   kept: string[]
+  /** Why each kept card is not placed, in the order of `kept`. */
+  reasons?: string[]
   gain: number
 }
 

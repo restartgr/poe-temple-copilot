@@ -76,7 +76,12 @@ export function AdvicePanel({
           {!!handPlan.kept.length && (
             <p>
               {onSnakeStage ? '当前计划未用：' : '本轮可以不摆：'}
-              {handPlan.kept.map(displayName).join('、')}
+              {handPlan.kept
+                .map((card, index) => {
+                  const reason = handPlan.reasons?.[index]
+                  return displayName(card) + (reason ? `（${reason}）` : '')
+                })
+                .join('、')}
               。没用上的牌在开启神廟时会消失；游戏要求至少摆一张时以游戏为准。
             </p>
           )}
