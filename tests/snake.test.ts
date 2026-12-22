@@ -716,7 +716,8 @@ describe('SnooBAE85 board (shipped pack)', () => {
         board = { ...board, cards: [] }
       }
     }
-  })
+    // 20 seeded games of 60 rounds: about 3-5 s on the Windows runner, over the 5 s default.
+  }, 20_000)
 })
 
 it('lays a Path toward an unconnected Architect and keeps that corridor free of rooms', async () => {
