@@ -16,7 +16,7 @@ import {
   type SnakeTemplatePlan,
 } from '../../advisor/snake'
 import { queenEntrance, queenGate, queenRoute } from '../../advisor/queen'
-import { placementLabel } from '../../advisor/placements'
+import { placementIsAvailable, placementLabel } from '../../advisor/placements'
 import { planHand, quipolatlTarget } from '../../advisor/engine'
 import type { TempleApi } from '../../shared/ipc'
 import {
@@ -471,7 +471,21 @@ function App({
           step.ruleId === 'snake-refresh-medallion'
             ? '已使用聖徽并摆好'
             : '我已在游戏里摆好',
-        run: () =>
+        run: () => {
+          const bonus = step.ruleId === 'snake-refresh-medallion'
+          // Never swallow the click: say so when the step cannot be recorded.
+          if (
+            !placementIsAvailable(
+              bonus ? { ...board, cards: [step.card] } : board,
+              step,
+            )
+          ) {
+            setEditorMessage(
+              `这一步没能记下来。请左键选 ${step.cell}，在房间编辑里手动加上房间，再从手牌删掉这张牌。`,
+            )
+            return
+          }
+          setEditorMessage('')
           dispatch({
             type: 'place',
             placement: {
@@ -490,7 +504,8 @@ function App({
               tier: step.tier,
               locked: false,
             },
-          }),
+          })
+        },
       },
     }
   }
