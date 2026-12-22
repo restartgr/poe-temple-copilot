@@ -1486,7 +1486,7 @@ export function snakeGrowthPlan(
   const { source } = pack.snake
   const blocked = blockedSnakeCards(board)
   const cards = blocked.reduce(withoutCard, board.cards)
-  const { steps, kept, chains } = growthRound({ ...board, cards })
+  const { steps, kept, reasons, chains } = growthRound({ ...board, cards })
   const uses = steps.filter(({ bonus }) => bonus).length
   return {
     steps: steps.map(({ card, cell, anchor, role, bonus }) => ({
@@ -1506,6 +1506,10 @@ export function snakeGrowthPlan(
       timestamp: '15:10',
     })),
     kept: [...kept, ...blocked],
+    reasons: [
+      ...reasons,
+      ...blocked.map(() => '已有 3 階情報師，再放会刺杀别的房间'),
+    ],
     gain: 0,
     stage: 'chains',
     fodder: fodderLeaves(board).length,

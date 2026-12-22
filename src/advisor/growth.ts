@@ -1,6 +1,6 @@
 import type { Board, Edge } from '../shared/model'
 import { cardExits, roomKind, withoutCard } from '../shared/rooms'
-import { interacts, upgrades } from './engine'
+import { anchorFor, interacts, upgrades } from './engine'
 
 /**
  * Grow the temple as a tree of linked rooms from the board the player has. Nothing here names a
@@ -9,7 +9,8 @@ import { interacts, upgrades } from './engine'
  * Dead ends are what destabilisation removes, and a hand is a fixed number of cards, so a temple
  * keeps growing only while nearly every card finds a legal cell. Each room therefore gets
  * exactly one link when it is placed (no loops), and a hand is searched for the order that places
- * the most cards while leaving cells for as many different cards as possible next round.
+ * the most cards while leaving cells for as many different cards as possible next round. Every
+ * card is judged: rooms that fit are placed, and each kept card gets its reason.
  */
 
 export type GrowthStep = {
@@ -24,6 +25,8 @@ export type GrowthStep = {
 export type GrowthPlan = {
   steps: GrowthStep[]
   kept: string[]
+  /** Why each kept card stays in the hand, in the order of `kept`. */
+  reasons: string[]
   /** Rooms in a row on each outer chain once the steps are placed. */
   chains: { left: number; right: number }
 }
@@ -303,7 +306,12 @@ export function growthPlan(
     )
   const foyer = (size - 1) * size + Math.floor(size / 2)
   if (!start.kind[foyer])
-    return { steps: [], kept: board.cards, chains: { left: 0, right: 0 } }
+    return {
+      steps: [],
+      kept: board.cards,
+      reasons: [],
+      chains: { left: 0, right: 0 },
+    }
   const chainOf = (chain: number[], cell: number, anchor: number) =>
     anchor === foyer
       ? Math.sign(cell - foyer)
@@ -355,9 +363,7 @@ export function growthPlan(
     )
   }
   start.score = evaluate(start)
-  let best = start
-  let beam = [start]
-  while (beam.length) {
+  const grow = (beam: State[]) => {
     const found = new Map<string, State>()
     for (const state of beam)
       for (const card of new Set(state.hand)) {
@@ -393,11 +399,22 @@ export function growthPlan(
           found.set(key, next)
         }
       }
-    beam = [...found.values()]
-      .sort((a, b) => b.score - a.score)
-      .slice(0, weights.beam)
+    return [...found.values()].sort((a, b) => b.score - a.score)
+  }
+  let best = start
+  for (let beam = [start]; beam.length;) {
+    beam = grow(beam).slice(0, weights.beam)
     if (beam.length && beam[0].score > best.score) best = beam[0]
   }
+  // A card left over is gone, so a room that still fits goes where it costs the plan least. A Path
+  // does not: it takes a cell for good and gives no tier, so it is laid only when it raises the score.
+  const isRoom = (state: State) => roomKind(state.steps.at(-1)!.card) !== 'path'
+  for (
+    let next = grow([best]).find(isRoom);
+    next;
+    next = grow([best]).find(isRoom)
+  )
+    best = next
   // The longest row of rooms so far decides whether a placed room is chain or bait.
   let left = Math.max(0, -Math.min(...start.chain))
   let right = Math.max(0, ...start.chain)
@@ -413,7 +430,31 @@ export function growthPlan(
     }
     return { card, cell: id(cell), anchor: id(anchor), role }
   })
-  return { steps, kept: best.hand, chains: { left, right } }
+  const placed = placeAll(board, steps)
+  return {
+    steps,
+    kept: best.hand,
+    reasons: best.hand.map((card) => keptReason(placed, best, card)),
+    chains: { left, right },
+  }
+
+  function keptReason(after: Board, state: State, card: string): string {
+    const kind = roomKind(card)
+    if (kind !== 'path' && !growable.includes(kind))
+      return '这种牌不按普通房间摆'
+    if (kind === 'path' && grow([{ ...state, hand: [card] }]).length)
+      return '能放，但会占掉以后摆房间的格，模拟里没有好处'
+    const legal = state.kind.flatMap((taken, cell) =>
+      !taken && anchorFor(after, card, id(cell)) ? [cell] : [],
+    )
+    if (!legal.length)
+      return kind === 'sacrificial chamber' && state.kind.includes(kind)
+        ? '神廟里只能有一间'
+        : '盘面上没有能接它的位置'
+    const free = legal.filter((cell) => !ground.closed[cell])
+    if (!free.length) return '只剩建築師四边或中路上段的空格，这些要留空'
+    return '剩下的位置会接出闭环、卡住链头或转换旁边的房'
+  }
 }
 
 /**
@@ -442,7 +483,7 @@ export function growthRound(
       again = true
     }
   }
-  return { steps, kept: plan.kept, chains }
+  return { steps, kept: plan.kept, reasons: plan.reasons, chains }
 }
 
 function placeAll(board: Board, steps: readonly GrowthStep[]): Board {
