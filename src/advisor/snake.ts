@@ -1,4 +1,5 @@
 import { refreshRoute } from './refresh'
+import { growthRound } from './growth'
 import { holeState, holeStep, square as squareOf } from './hole'
 import type {
   Board,
@@ -1454,12 +1455,77 @@ export function snakeTemplatePlan(
   }
 }
 
-/** The round plan: the author's layout when the pack has one, otherwise the rule engine. */
+const roleReason = {
+  left: '接长左链',
+  right: '接长右链',
+  path: '补路，给后面的房留位置',
+  bait: '挂在旁边当诱饵，替两条链挡塌房',
+}
+
+/**
+ * The Architect stays where he is: grow both outer chains from the Foyer around him (see
+ * growth.ts). The author's finished board only takes over when he already stands on its cell.
+ */
+export function snakeGrowthPlan(
+  board: Board,
+  pack: Playbook | undefined,
+): SnakeTemplatePlan | undefined {
+  const layout = pack?.snake?.layout
+  if (!pack?.snake || !layout || !isSupportedVersion(board.version))
+    return undefined
+  const architect = board.rooms.find(
+    ({ type }) => roomKind(type) === 'architect',
+  )
+  const foyer = foyerCell(board.size)
+  if (
+    !architect ||
+    architect.id === layout.architect ||
+    !board.rooms.some(({ id }) => id === foyer)
+  )
+    return undefined
+  const { source } = pack.snake
+  const blocked = blockedSnakeCards(board)
+  const cards = blocked.reduce(withoutCard, board.cards)
+  const { steps, kept, chains } = growthRound({ ...board, cards })
+  const uses = steps.filter(({ bonus }) => bonus).length
+  return {
+    steps: steps.map(({ card, cell, anchor, role, bonus }) => ({
+      card,
+      cell,
+      anchor: anchor === foyer ? 'foyer' : anchor,
+      reason: roleReason[role],
+      ruleId: bonus ? 'snake-refresh-medallion' : 'snake-growth',
+      tier: 1,
+      score: 0,
+      gain: 0,
+      changes: [],
+      possible: [],
+      stage: 'plan',
+      evidence: 'candidate',
+      source,
+      timestamp: '15:10',
+    })),
+    kept: [...kept, ...blocked],
+    gain: 0,
+    stage: 'chains',
+    fodder: fodderLeaves(board).length,
+    status: [
+      `建築師留在 ${architect.id}，不打他，也不打阿茲里。`,
+      `本轮摆 ${steps.length} 张${uses ? `（其中聖徽 ${uses} 个）` : ''}，摆完左链 ${chains.left} 间，右链 ${chains.right} 间。`,
+      `建築師四边的空格不摆。每间新房只和一间相连，避免接出闭环。`,
+    ],
+    problems: [],
+  }
+}
+
+/** The round plan: grow around the Architect, else the author's layout, else the rule engine. */
 export function snakePlan(
   board: Board,
   pack: Playbook | undefined,
   before: Board = board,
 ): HandPlan {
+  const grown = snakeGrowthPlan(board, pack)
+  if (grown) return grown
   const template = snakeTemplatePlan(board, pack, before)
   if (template) return template
   const blocked = blockedSnakeCards(board)

@@ -1,0 +1,149 @@
+import { expect, it } from 'vitest'
+import { growthPlan, growthRound } from '../src/advisor/growth'
+import { interacts } from '../src/advisor/engine'
+import { placementIsAvailable } from '../src/advisor/placements'
+import { snakePlan } from '../src/advisor/snake'
+import { loadPlaybooks } from '../src/main/storage'
+import { initial, type Board, type Room } from '../src/shared/model'
+import { cardExits, exitTarget, roomKind } from '../src/shared/rooms'
+
+const room = (id: string, type: string): Room => ({
+  id,
+  type,
+  tier: 1,
+  locked: false,
+})
+const open = 'Path ↗↘↙↖'
+const make = (rooms: Room[], cards: string[]): Board => ({
+  ...initial.board,
+  rooms,
+  cards,
+  edges: [],
+  medallions: {},
+  uromotiRooms: [],
+  version: '1.0',
+  strategy: 'monster-snake',
+})
+const near = (id: string) => {
+  const [r, c] = id.split(',').map(Number)
+  return [`${r - 1},${c}`, `${r + 1},${c}`, `${r},${c - 1}`, `${r},${c + 1}`]
+}
+const faces = (from: Room, to: string) =>
+  cardExits(from.type)?.some((exit) => exitTarget(from.id, exit) === to) ?? true
+const linked = (a: Room, b: Room) => {
+  const [x, y] = [roomKind(a.type), roomKind(b.type)]
+  if (x === 'path' || y === 'path')
+    return (x !== 'path' || faces(a, b.id)) && (y !== 'path' || faces(b, a.id))
+  return interacts(x, y)
+}
+const links = (board: Board, at: Room) =>
+  board.rooms.filter((r) => near(at.id).includes(r.id) && linked(at, r))
+
+const deck = [
+  'Garrison',
+  'Commander',
+  'Armoury',
+  'Smithy',
+  'Golem Works',
+  'Alchemy Lab',
+  'Thaumaturge',
+  'Corruption Chamber',
+  'Sacrificial Chamber',
+  'Generator',
+  'Spymaster',
+  'Flesh Surgeon',
+  'Treasure Vault',
+  open,
+  'Path ↗↙',
+  'Path ↘↖',
+  'Path ↗↘↙',
+]
+
+it.each(['1,6', '3,3', '2,2', '1,4', '3,5'])(
+  'grows without loops and leaves the Architect alone at %s',
+  (at) => {
+    let seed = 7
+    const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647
+    const fixed = [
+      room(at, "Architect's Chamber"),
+      ...(at === '1,6'
+        ? [room('1,0', 'Uniques Vault'), room('1,8', 'Currency Vault')]
+        : []),
+    ]
+    let board = make([room('8,4', open), ...fixed], [])
+    for (let round = 0; round < 12; round++) {
+      board = {
+        ...board,
+        cards: Array.from(
+          { length: 6 },
+          () => deck[Math.floor(next() * deck.length)],
+        ),
+      }
+      for (const step of growthPlan(board).steps) {
+        expect(placementIsAvailable(board, step)).toBe(true)
+        const added = room(step.cell, step.card)
+        expect(near(at)).not.toContain(step.cell)
+        expect(links(board, added).map(({ id }) => id)).toEqual([step.anchor])
+        board = { ...board, rooms: [...board.rooms, added] }
+      }
+    }
+    expect(board.rooms.length).toBeGreaterThan(30)
+  },
+)
+
+it('starts one outer chain on each side of the Foyer', () => {
+  const plan = growthPlan(
+    make(
+      [
+        room('8,4', open),
+        room('7,4', open),
+        room('2,6', "Architect's Chamber"),
+      ],
+      ['Garrison', 'Smithy'],
+    ),
+  )
+  expect(plan.kept).toEqual([])
+  expect(plan.steps.some(({ role }) => role === 'left')).toBe(true)
+  expect(plan.steps.some(({ role }) => role === 'right')).toBe(true)
+})
+
+it('spends a medallion only on a longer chain', () => {
+  const board = {
+    ...make(
+      [
+        room('8,4', open),
+        room('8,3', 'Alchemy Lab'),
+        room('8,5', 'Commander'),
+        room('2,6', "Architect's Chamber"),
+      ],
+      [],
+    ),
+    medallions: { "Uromoti's Medallion": 2 },
+    uromotiRooms: ['thaumaturge', 'flesh surgeon'],
+  }
+  expect(growthRound(board).steps).toEqual([
+    expect.objectContaining({ card: 'thaumaturge', role: 'left', bonus: true }),
+  ])
+})
+
+it('never asks to move the Architect while he stands off the template cell', async () => {
+  const pack = (await loadPlaybooks('strategies')).packs.find(
+    ({ id }) => id === 'monster-snake',
+  )!
+  const plan = snakePlan(
+    make(
+      [
+        room('8,4', open),
+        room('7,4', open),
+        room('1,6', "Architect's Chamber"),
+      ],
+      ['Garrison', 'Commander', 'Alchemy Lab'],
+    ),
+    pack,
+  )
+  expect(plan.steps).toHaveLength(3)
+  expect(plan.steps.every(({ ruleId }) => ruleId === 'snake-growth')).toBe(true)
+  expect('status' in plan && plan.status).toContainEqual(
+    expect.stringContaining('建築師留在 1,6'),
+  )
+})
