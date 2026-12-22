@@ -260,3 +260,25 @@ it('records every step of a round when the player confirms it', async () => {
   }
   expect([...beside].sort()).toEqual(['8,3', '8,5'])
 })
+
+it('keeps bait and Paths off the wall route of the chains', () => {
+  const rooms = [
+    ...['8,4', '7,4', '6,4', '5,4', '5,3', '5,2'].map((id) => room(id, open)),
+    room('1,6', "Architect's Chamber"),
+  ]
+  const plan = growthPlan(
+    make(rooms, [open, open, 'Treasure Vault', 'Flesh Surgeon']),
+  )
+  const cells = plan.steps
+    .filter(({ role }) => role === 'path' || role === 'bait')
+    .map(({ cell }) => cell)
+  expect(cells.length).toBeGreaterThan(0)
+  // 5,1 is free and next to a Path exit, but 5,0 beside it belongs to the left chain.
+  expect(cells).not.toContain('5,1')
+  for (const cell of cells) {
+    const [row, column] = cell.split(',').map(Number)
+    expect(row).toBeLessThan(7)
+    expect(column).toBeGreaterThan(1)
+    expect(column).toBeLessThan(7)
+  }
+})

@@ -363,6 +363,19 @@ export function growthPlan(
     )
   }
   start.score = evaluate(start)
+  // The outer chains climb along the walls. A room there may link to one neighbour only, so bait or
+  // a Path on a free wall cell, or beside one, would stop the chain when it gets that far.
+  const wall = (state: State, cell: number) => {
+    const row = Math.floor(cell / size)
+    const column = cell % size
+    return (
+      !state.kind[cell] &&
+      row >= 2 &&
+      (row === size - 1 || column === 0 || column === size - 1)
+    )
+  }
+  const onRoute = (state: State, cell: number) =>
+    wall(state, cell) || ground.next[cell].some(([c]) => wall(state, c))
   const grow = (beam: State[]) => {
     const found = new Map<string, State>()
     for (const state of beam)
@@ -376,6 +389,8 @@ export function growthPlan(
           const anchor = anchorOf(ground, state, kind, exits, cell)
           if (anchor < 0) continue
           if (anchor === foyer && kind !== 'path' && !starts(kind)) continue
+          const chain = kind === 'path' ? 0 : chainOf(state.chain, cell, anchor)
+          if (!chain && onRoute(state, cell)) continue
           const steps = [...state.steps, { card, cell, anchor }]
           const key = steps
             .map((s) => `${s.cell}${s.card}`)
@@ -386,11 +401,7 @@ export function growthPlan(
             kind: set(state.kind, cell, kind),
             exits: set(state.exits, cell, exits),
             depth: set(state.depth, cell, state.depth[anchor] + 1),
-            chain: set(
-              state.chain,
-              cell,
-              kind === 'path' ? 0 : chainOf(state.chain, cell, anchor),
-            ),
+            chain: set(state.chain, cell, chain),
             steps,
             hand: withoutCard(state.hand, card),
             score: 0,
@@ -453,6 +464,8 @@ export function growthPlan(
         : '盘面上没有能接它的位置'
     const free = legal.filter((cell) => !ground.closed[cell])
     if (!free.length) return '只剩建築師四边或中路上段的空格，这些要留空'
+    if (free.every((cell) => onRoute(state, cell)))
+      return '只剩两条链靠墙要走的格子，先留空'
     return '剩下的位置会接出闭环、卡住链头或转换旁边的房'
   }
 }
