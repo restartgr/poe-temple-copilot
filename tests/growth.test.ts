@@ -147,3 +147,23 @@ it('never asks to move the Architect while he stands off the template cell', asy
     expect.stringContaining('建築師留在 1,6'),
   )
 })
+
+it('keeps the chain starts and the upper road clear', () => {
+  const plan = growthPlan(
+    make(
+      [
+        ...['8,4', '7,4', '6,4', '5,4', '4,4', '3,4'].map((id) =>
+          room(id, open),
+        ),
+        room('2,4', 'Garrison'),
+        room('1,6', "Architect's Chamber"),
+      ],
+      ['Treasure Vault', 'Flesh Surgeon', 'Commander', 'Armoury'],
+    ),
+  )
+  const at = new Map(plan.steps.map(({ card, cell }) => [cell, card]))
+  for (const cell of ['8,3', '8,5'])
+    expect(['Treasure Vault', 'Flesh Surgeon']).not.toContain(at.get(cell))
+  for (const cell of ['1,4', '2,3', '2,5', '3,3', '3,5'])
+    expect(at.has(cell)).toBe(false)
+})

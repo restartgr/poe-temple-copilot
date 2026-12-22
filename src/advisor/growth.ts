@@ -128,6 +128,9 @@ for (const { target, source, max, contested } of upgrades) {
   if (!caps.has(target)) caps.set(target, new Map())
   caps.get(target)!.set(source, max)
 }
+/** A room only one other kind can follow would end a chain at its first cell. */
+const starts = (kind: string) =>
+  growable.filter((other) => pair(kind, other)).length > 1
 const touches = (a: string, b: string) => pair(a, b) || converts(a, b)
 
 function groundOf(board: Board): Ground {
@@ -157,8 +160,11 @@ function groundOf(board: Board): Ground {
   const middle = Math.floor(size / 2)
   for (const room of board.rooms) {
     const cell = at(room.id)
-    if (roomKind(room.type) !== 'path' || cell % size !== middle) continue
-    if (cell < 4 * size) for (const [side] of next[cell]) closed[side] = true
+    if (roomKind(room.type) === 'architect' || cell % size !== middle) continue
+    if (cell < 4 * size)
+      for (const [side, out] of next[cell])
+        // Repairing the road itself from below stays possible.
+        if (out !== 4) closed[side] = true
   }
   return { next, closed, size }
 }
@@ -363,6 +369,7 @@ export function growthPlan(
         for (let cell = 0; cell < cells; cell++) {
           const anchor = anchorOf(ground, state, kind, exits, cell)
           if (anchor < 0) continue
+          if (anchor === foyer && kind !== 'path' && !starts(kind)) continue
           const steps = [...state.steps, { card, cell, anchor }]
           const key = steps
             .map((s) => `${s.cell}${s.card}`)
