@@ -2,7 +2,8 @@ import { expect, it } from 'vitest'
 import { growthPlan, growthRound } from '../src/advisor/growth'
 import { interacts } from '../src/advisor/engine'
 import { placementIsAvailable } from '../src/advisor/placements'
-import { snakePlan } from '../src/advisor/snake'
+import { spendMedallion } from '../src/advisor/medallions'
+import { snakePlan, type SnakeTemplatePlan } from '../src/advisor/snake'
 import { loadPlaybooks } from '../src/main/storage'
 import { sessionReducer } from '../src/renderer/src/session'
 import { initial, type Board, type Room } from '../src/shared/model'
@@ -281,4 +282,74 @@ it('keeps bait and Paths off the wall route of the chains', () => {
     expect(column).toBeGreaterThan(1)
     expect(column).toBeLessThan(7)
   }
+})
+
+const trayBoard = (uromotiRooms: string[], others: Record<string, number>) => ({
+  ...make(
+    [
+      room('8,4', open),
+      room('7,4', open),
+      room('8,3', 'Alchemy Lab'),
+      room('8,5', 'Commander'),
+      room('1,6', "Architect's Chamber"),
+    ],
+    [],
+  ),
+  medallions: { "Uromoti's Medallion": uromotiRooms.length, ...others },
+  uromotiRooms,
+})
+
+it('frees one slot of a full tray with the room least useful to a chain', () => {
+  const rooms = ['smithy', 'treasure vault', 'golem works', 'smithy', 'smithy']
+  const full = growthRound(trayBoard([...rooms, 'golem works'], {}))
+  expect(full.steps).toEqual([
+    expect.objectContaining({ card: 'treasure vault', role: 'bait' }),
+  ])
+  const spare = growthRound(trayBoard(rooms, {}))
+  expect(spare.steps).toEqual([])
+  expect(spare.held.map(({ card }) => card)).toEqual(rooms)
+  expect(spare.held.every(({ reason }) => reason)).toBe(true)
+})
+
+it('says what to do with every held medallion', async () => {
+  const pack = (await loadPlaybooks('strategies')).packs.find(
+    ({ id }) => id === 'monster-snake',
+  )!
+  const board = trayBoard(['treasure vault', ''], {
+    "Juatalotli's Medallion": 1,
+    "Quipolatl's Medallion": 1,
+    "Estazunti's Medallion": 1,
+  })
+  const { steps, medallions = [] } = snakePlan(board, pack) as SnakeTemplatePlan
+  expect(steps).toEqual([])
+  expect(medallions.map(({ name }) => name).sort()).toEqual([
+    "Estazunti's Medallion",
+    "Juatalotli's Medallion",
+    "Quipolatl's Medallion",
+    "Uromoti's Medallion",
+    "Uromoti's Medallion",
+  ])
+  const lock = medallions.find(({ name }) => name.startsWith('Juatalotli'))!
+  expect(['8,3', '8,5']).toContain(lock.use?.cell)
+  const spent = { ...board, ...spendMedallion(board, lock) }
+  expect(spent.medallions).not.toHaveProperty("Juatalotli's Medallion")
+  expect(spent.rooms.find(({ id }) => id === lock.use?.cell)?.locked).toBe(true)
+  const tier = medallions.find(({ name }) => name.startsWith('Quipolatl'))!
+  const raised = { ...board, ...spendMedallion(board, tier) }
+  expect(raised.rooms.find(({ id }) => id === tier.use?.cell)?.tier).toBe(2)
+})
+
+it('rerolls only the cards left after the steps', async () => {
+  const pack = (await loadPlaybooks('strategies')).packs.find(
+    ({ id }) => id === 'monster-snake',
+  )!
+  const notes = (cards: string[]) =>
+    (
+      snakePlan(
+        { ...trayBoard([], { "Puhuarte's Medallion": 1 }), cards },
+        pack,
+      ) as SnakeTemplatePlan
+    ).medallions!
+  expect(notes([])[0].use).toBeUndefined()
+  expect(notes(['Unknown room', 'Unknown room'])[0].use).toEqual({})
 })

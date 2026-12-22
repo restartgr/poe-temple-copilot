@@ -37,6 +37,7 @@ import {
   roomKind,
 } from '../../shared/rooms'
 import { medallionCatalog } from '../../shared/poe2db'
+import { medallionLabel, spendMedallion } from '../../advisor/medallions'
 import {
   CURRENT_GAME_VERSION,
   isSupportedVersion,
@@ -151,6 +152,7 @@ function App({
     useState<RecordedPlacement>()
   const [gridDraft, setGridDraft] = useState(String(loaded.board.size))
   const [editorMessage, setEditorMessage] = useState('')
+  const [skipped, setSkipped] = useState<string[]>([])
   const [replay, setReplay] = useState<Replay>()
   const { closing, saveError, retrySave } = useSessionPersistence(session)
 
@@ -189,6 +191,7 @@ function App({
       ? (handPlan as SnakeTemplatePlan)
       : undefined
   const road = snakeReport?.road
+  const medallions = snakeReport?.medallions
   const phase =
     snakeReport &&
     {
@@ -558,6 +561,23 @@ function App({
     if (!active.afterPlacement) {
       const next = placementStep()
       if (next) return next
+      const medallion = medallions?.find(
+        ({ name, use }) => use && !skipped.includes(active.id + name),
+      )
+      if (medallion)
+        return {
+          stage: `${phase ?? '摆放'} 聖徽`,
+          title: `使用${medallionLabel(medallion)}`,
+          detail: `${medallion.text}。开启神廟后就不能对房间用了。`,
+          action: {
+            label: '已在游戏里用掉',
+            run: () => patch(spendMedallion(board, medallion)),
+          },
+          skip: {
+            label: '游戏里用不了，跳过',
+            run: () => setSkipped([...skipped, active.id + medallion.name]),
+          },
+        }
       return {
         stage: phase ?? '摆放',
         detail: snakeReport?.status.at(-1),
@@ -858,8 +878,11 @@ function App({
                     recommendations={recommendations}
                     candidates={candidates}
                     handPlan={handPlan}
+                    medallions={medallions}
                     quipolatl={
-                      handPlan && hasMedallion(board, "Quipolatl's Medallion")
+                      handPlan &&
+                      !medallions &&
+                      hasMedallion(board, "Quipolatl's Medallion")
                         ? quipolatlTarget(board, pack)
                         : undefined
                     }
