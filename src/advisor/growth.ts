@@ -7,6 +7,7 @@ import {
   roomKind,
   withoutCard,
 } from '../shared/rooms'
+import { idleMedallions } from './medallions'
 import { anchorFor, capLinks, interacts, upgrades } from './engine'
 
 /**
@@ -725,7 +726,10 @@ export function growthRound(
   const byUse = [...left].sort(
     (a, b) => partners(roomKind(a)) - partners(roomKind(b)),
   )
-  for (const card of byUse) if (tray - used >= maxMedallions) spend(card, false)
+  // An idle medallion can be thrown away instead, which costs no room.
+  if (!idleMedallions(board))
+    for (const card of byUse)
+      if (tray - used >= maxMedallions) spend(card, false)
   const held = left.map((card) => {
     const { steps, reasons } = growthPlan({ ...grown, cards: [card] }, weights)
     return {

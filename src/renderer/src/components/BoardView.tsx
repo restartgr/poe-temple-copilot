@@ -15,6 +15,8 @@ type Props = {
   highlighted?: ReadonlySet<string>
   /** Step numbers of the turn plan, drawn on their cells. */
   marks?: ReadonlyMap<string, string>
+  /** Cells whose room was recorded as lost this round. */
+  lost?: ReadonlySet<string>
   onSelect?: (id: string) => void
   /** Right-click on a placed room. */
   onRemove?: (id: string) => void
@@ -25,6 +27,7 @@ export function BoardView({
   selected,
   highlighted,
   marks,
+  lost,
   onSelect,
   onRemove,
 }: Props) {
@@ -93,9 +96,11 @@ export function BoardView({
               stroke={
                 id === selected
                   ? '#e4ba67'
-                  : highlighted?.has(id)
-                    ? '#82cc78'
-                    : '#59616c'
+                  : lost?.has(id)
+                    ? '#d06a5c'
+                    : highlighted?.has(id)
+                      ? '#82cc78'
+                      : '#59616c'
               }
               strokeWidth={id === selected ? 3 : 1}
             />
@@ -131,16 +136,20 @@ export function BoardView({
                 x={x}
                 y={y}
                 textAnchor="middle"
-                className={room || reserved ? undefined : 'coord'}
+                className={
+                  room || reserved || lost?.has(id) ? undefined : 'coord'
+                }
               >
                 {room
                   ? displayName(room.type)
                       .replace(/[↗↘↙↖]/g, '')
                       .trim()
                       .slice(0, 4)
-                  : reserved
-                    ? '保留'
-                    : id}
+                  : lost?.has(id)
+                    ? '塌了'
+                    : reserved
+                      ? '保留'
+                      : id}
               </text>
             )}
             {marks?.has(id) && !room && (

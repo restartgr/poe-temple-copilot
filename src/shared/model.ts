@@ -1,5 +1,12 @@
 import { CURRENT_GAME_VERSION } from './version'
-export type Room = { id: string; type: string; tier: number; locked: boolean }
+export type Room = {
+  id: string
+  type: string
+  tier: number
+  locked: boolean
+  /** Quipolatl's Medallion was used on it. Each room takes one (1.0 slides, P.06). */
+  upgraded?: boolean
+}
 export type Edge = [string, string]
 export type Board = {
   rooms: Room[]
@@ -15,6 +22,8 @@ export type Board = {
   reservedCells?: string[]
   /** Medallion counts keyed by PoE2DB English name, e.g. "Puhuarte's Medallion". */
   medallions?: Record<string, number>
+  /** False when the temple talent that allows tier 4 is not taken yet. */
+  tierFour?: boolean
   /** Per Uromoti instance, room kind or empty if not identified. */
   uromotiRooms?: string[]
 }

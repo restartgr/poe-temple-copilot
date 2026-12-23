@@ -157,7 +157,13 @@ export function kindLabel(kind: string): string {
 const neighbors = (id: string) =>
   adjacentOffsets.map((offset) => offsetCell(id, offset))
 
-type Cell = { id: string; kind: string; tier: number; exits?: Exit[] }
+type Cell = {
+  id: string
+  kind: string
+  tier: number
+  exits?: Exit[]
+  upgraded?: boolean
+}
 type State = {
   size: number
   cells: Map<string, Cell>
@@ -171,9 +177,9 @@ function stateOf(board: Board): State {
     cells: new Map(
       board.rooms
         .filter(({ id }) => isCellInBounds(id, board.size))
-        .map(({ id, type, tier }) => [
+        .map(({ id, type, tier, upgraded }) => [
           id,
-          { id, kind: roomKind(type), tier, exits: cardExits(type) },
+          { id, kind: roomKind(type), tier, exits: cardExits(type), upgraded },
         ]),
     ),
   }
@@ -394,7 +400,9 @@ function effectiveTier(
   world: World = 'strict',
   depth = 0,
 ): number {
-  return Math.max(cell.tier, ruleTier(state, cell, world, depth))
+  // Quipolatl's tier stays on top of what the neighbours give.
+  const raised = cell.upgraded && !enteredTier.has(cell.kind) ? 1 : 0
+  return Math.max(cell.tier, ruleTier(state, cell, world, depth) + raised)
 }
 
 export type Anchor = { id: string; label: string }
@@ -733,6 +741,8 @@ export function planHand(board: Board, pack: Playbook | undefined): HandPlan {
     : { steps: [], kept: board.cards, gain: 0 }
 }
 
+const medallionOnly = new Set(['thaumaturge', 'spymaster'])
+
 /** Quipolatl's Medallion: the linked room where one more tier adds the most value. */
 export function quipolatlTarget(
   board: Board,
@@ -742,8 +752,12 @@ export function quipolatlTarget(
   const reach = reachable(state)
   const focus = focusOf(pack)
   let best: { id: string; gain: number } | undefined
+  const upgraded = new Set(
+    board.rooms.filter((room) => room.upgraded).map(({ id }) => id),
+  )
   for (const cell of state.cells.values()) {
     if (
+      upgraded.has(cell.id) ||
       !reach.has(cell.id) ||
       pathKinds.has(cell.kind) ||
       notFromCards.has(cell.kind)
@@ -751,8 +765,17 @@ export function quipolatlTarget(
       continue
     const tier = effectiveTier(state, cell)
     const [, high] = tierRange.get(cell.kind) ?? [1, 1]
-    if (tier >= Math.min(3, high)) continue
-    const gain = focus.get(cell.kind) ?? 1
+    if (tier >= Math.min(board.tierFour === false ? 3 : 4, high)) continue
+    const links = adjacentKinds(state, cell.id).filter((next) =>
+      linked(state, cell, next, 'strict'),
+    ).length
+    // Neighbours stop these two at tier 2 (1.0 slides, P.06). A dead end may fall with its medallion.
+    const stuck = medallionOnly.has(cell.kind) && tier === 2
+    const gain =
+      (focus.get(cell.kind) ?? 1) +
+      (stuck ? 2 : 0) +
+      (links > 1 ? 1 : 0) +
+      tier / 10
     if (!best || gain > best.gain) best = { id: cell.id, gain }
   }
   return best

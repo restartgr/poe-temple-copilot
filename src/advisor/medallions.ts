@@ -17,11 +17,20 @@ export type MedallionNote = {
   text: string
   /** Set when it should be used now, after the cards are placed and before opening. */
   use?: { cell?: string }
+  /** The tray is full and this one does nothing for the plan: throw it away in game. */
+  discard?: boolean
 }
 
 const juatalotli = "Juatalotli's Medallion"
 const quipolatl = "Quipolatl's Medallion"
 const puhuarte = "Puhuarte's Medallion"
+
+/** Held medallions that a snake which leaves the Architect alone never uses. */
+export const idleMedallions = (board: Board) =>
+  Object.keys(idle).reduce(
+    (sum, name) => sum + (board.medallions?.[name] ?? 0),
+    0,
+  )
 
 /** Why these do nothing for a plan that leaves the Architect alone (PoE2DB effect text). */
 const idle: Record<string, string> = {
@@ -70,7 +79,7 @@ export function medallionNotes(
       target
         ? {
             name: quipolatl,
-            text: `摆完牌后用在 ${room(target.id)}${tier ? `，${tier} 階升到 ${tier + 1} 階` : ''}`,
+            text: `摆完牌后用在 ${room(target.id)}${tier ? `，${tier} 階升到 ${tier + 1} 階` : ''}。每间房只能用一次`,
             use: { cell: target.id },
           }
         : { name: quipolatl, text: '没有还能升階的房间' },
@@ -98,6 +107,17 @@ export function medallionNotes(
       })
   for (const name of Object.keys(board.medallions ?? {}))
     if (count(name) && idle[name]) notes.push({ name, text: idle[name] })
+  // A full tray takes no new medallion. Only one goes, and only when nothing else frees a slot.
+  const spare = notes.find(({ name }) => idle[name])
+  if (
+    spare &&
+    heldMedallions(board) >= maxMedallions &&
+    !round.steps.some(({ bonus }) => bonus) &&
+    !notes.some(({ use }) => use)
+  ) {
+    spare.discard = true
+    spare.text = `聖徽满 ${maxMedallions} 个就拿不到新的。${spare.text}，先丢这个腾位置`
+  }
   return notes
 }
 
@@ -130,7 +150,11 @@ export function spendMedallion(
           ? room
           : name === juatalotli
             ? { ...room, locked: true }
-            : { ...room, tier: (tierAt(board, room.id) ?? room.tier) + 1 },
+            : {
+                ...room,
+                tier: Math.min(4, (tierAt(board, room.id) ?? room.tier) + 1),
+                upgraded: true,
+              },
       ),
     }),
   }

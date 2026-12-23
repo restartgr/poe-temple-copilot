@@ -328,6 +328,14 @@ export function CardsPanel({
           )
         })}
       </div>
+      <label>
+        <input
+          type="checkbox"
+          checked={board.tierFour !== false}
+          onChange={(event) => onChange({ tierFour: event.target.checked })}
+        />{' '}
+        已点出能升 4 階的神廟天赋
+      </label>
       <label className="field">
         聖徽备注
         <input

@@ -35,6 +35,8 @@ type Action =
       kind: 'manual' | 'collapse'
       becamePath?: boolean
     }
+  /** Takes back a loss recorded this round. */
+  | { type: 'restoreRoom'; id: string }
   | { type: 'import'; rounds: Round[] }
   | { type: 'delete'; id: string }
   | { type: 'note'; id: string; note: string }
@@ -256,6 +258,50 @@ export function sessionReducer(session: Session, action: Action): Session {
                   },
                 ],
               },
+        ),
+      }
+    }
+    case 'restoreRoom': {
+      const loss = active?.roomRemovals
+        .filter(
+          ({ kind, room }) => kind === 'collapse' && room.id === action.id,
+        )
+        .at(-1)
+      if (!active?.afterPlacement || !loss) return session
+      const { edges } = active.afterPlacement
+      const rooms = [
+        ...session.board.rooms.filter(({ id }) => id !== action.id),
+        loss.room,
+      ]
+      const kept = new Set(rooms.map(({ id }) => id))
+      const known = (edge: string[]) =>
+        session.board.edges.some((other) =>
+          edge.every((id) => other.includes(id)),
+        )
+      return {
+        ...session,
+        board: {
+          ...session.board,
+          rooms,
+          edges: [
+            ...session.board.edges,
+            ...edges.filter(
+              (edge) =>
+                edge.includes(action.id) &&
+                edge.every((id) => kept.has(id)) &&
+                !known(edge),
+            ),
+          ],
+        },
+        history: session.history.map((round) =>
+          round === active
+            ? {
+                ...round,
+                roomRemovals: round.roomRemovals.filter(
+                  (item) => item !== loss,
+                ),
+              }
+            : round,
         ),
       }
     }

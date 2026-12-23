@@ -1624,6 +1624,26 @@ export function snakeWarnings(
       '已有 3 階情報師：本轮的情報師牌不要放，连消耗区也不要放。新放的情報師可能刺杀別的房间，吃掉消耗房或炸掉 3 階情報師。',
     )
 
+  const spies = board.rooms.filter(({ type }) => roomKind(type) === 'spymaster')
+  const exposed = spies.filter(
+    ({ id, locked }) =>
+      !locked &&
+      board.rooms.filter(
+        (room) =>
+          adjacent(room.id, id) &&
+          links(roomKind(room.type), 'spymaster') &&
+          // A Path that does not open towards it holds nothing.
+          (cardExits(room.type)?.some(
+            (exit) => exitTarget(room.id, exit) === id,
+          ) ??
+            true),
+      ).length < 2,
+  )
+  if (spies.length > 1 && exposed.length)
+    warnings.push(
+      `有 ${spies.length} 间情報師，进神廟后会互相刺杀。${exposed.map(({ id }) => id).join('、')} 只连一边，可能被吃掉；想留住就先用瓦爾羅特聖徽保护。`,
+    )
+
   const upgraded = fodderLeaves(board).filter(({ tier }) => tier > 1)
   if (upgraded.length)
     warnings.push(

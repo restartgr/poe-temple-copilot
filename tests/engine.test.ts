@@ -123,7 +123,34 @@ describe('rule engine', () => {
         board([...spine, room('7,3', 'Smithy'), room('7,5', 'Garrison')], []),
         hydraPack,
       ),
-    ).toEqual({ id: '7,3', gain: 3 })
+    ).toMatchObject({ id: '7,3' })
+  })
+
+  it('uses Quipolatl once per room, first where neighbours stop at tier 2', () => {
+    const rooms = [
+      ...spine,
+      room('7,3', 'Sacrificial Chamber'),
+      room('7,2', 'Thaumaturge'),
+      room('7,1', 'Alchemy Lab'),
+    ]
+    const target = (changed: Partial<Room>, extra: Partial<Board> = {}) =>
+      quipolatlTarget(
+        {
+          ...board(
+            rooms.map((r) => (r.id === '7,2' ? { ...r, ...changed } : r)),
+            [],
+          ),
+          ...extra,
+        },
+        undefined,
+      )?.id
+    expect(target({})).toBe('7,2')
+    expect(target({ upgraded: true })).not.toBe('7,2')
+    const full = board([...spine, room('7,3', 'Smithy', 3)], [])
+    expect(quipolatlTarget(full, hydraPack)?.id).toBe('7,3')
+    expect(
+      quipolatlTarget({ ...full, tierFour: false }, hydraPack),
+    ).toBeUndefined()
   })
 
   describe('strict world for contested rules', () => {

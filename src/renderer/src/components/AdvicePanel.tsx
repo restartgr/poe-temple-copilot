@@ -101,7 +101,11 @@ export function AdvicePanel({
               <ul aria-label="聖徽用法">
                 {medallions.map((note, index) => (
                   <li key={index}>
-                    {note.use ? '本轮用：' : '先留着：'}
+                    {note.use
+                      ? '本轮用：'
+                      : note.discard
+                        ? '丢掉：'
+                        : '先留着：'}
                     {medallionLabel(note)}。{note.text}。
                   </li>
                 ))}
@@ -111,7 +115,7 @@ export function AdvicePanel({
           {quipolatl && (
             <p>
               克特帕托聖徽（房间 +1 階）：优先给 {quipolatl.id}
-              。候选：不可叠加，能否超过 3 階未核实。
+              。每间房只能用一次；点了神廟天赋才能升到 4 階。
             </p>
           )}
           {!!handPlan.steps.length && (
