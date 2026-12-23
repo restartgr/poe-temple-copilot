@@ -1,5 +1,5 @@
 import { refreshRoute } from './refresh'
-import { growthRound } from './growth'
+import { growthRound, settleBarracks } from './growth'
 import { medallionNotes, type MedallionNote } from './medallions'
 import { holeState, holeStep, square as squareOf } from './hole'
 import type {
@@ -1512,17 +1512,22 @@ export function snakeGrowthPlan(
     ],
   }
   const { steps, kept, reasons, chains } = round
+  const placed = [
+    ...board.rooms,
+    ...steps.map(({ card, cell }) => ({
+      id: cell,
+      type: card,
+      tier: 1,
+      locked: false,
+    })),
+  ]
+  const kindAt = (id: string) =>
+    roomKind(placed.find((room) => room.id === id)?.type ?? '')
+  const turns = (cell: string, anchor: string) =>
+    [kindAt(cell), kindAt(anchor)].sort().join() === 'garrison,spymaster'
   const after: Board = {
     ...board,
-    rooms: [
-      ...board.rooms,
-      ...steps.map(({ card, cell }) => ({
-        id: cell,
-        type: card,
-        tier: 1,
-        locked: false,
-      })),
-    ],
+    rooms: settleBarracks({ ...board, rooms: placed }),
     edges: [
       ...board.edges,
       ...steps.flatMap(({ cell, anchor }): Board['edges'] =>
@@ -1539,7 +1544,10 @@ export function snakeGrowthPlan(
       reason:
         bonus && role === 'bait'
           ? '聖徽满了拿不到新的，先用掉最难接链的这个，挂在旁边当诱饵'
-          : roleReason[role],
+          : roleReason[role] +
+            (turns(cell, anchor)
+              ? '；衛兵挨着情報師会转成軍團營房，仍然连着'
+              : ''),
       ruleId: bonus ? 'snake-refresh-medallion' : 'snake-growth',
       tier: 1,
       score: 0,

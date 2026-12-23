@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { growthPlan, growthRound } from '../src/advisor/growth'
+import { growthPlan, growthRound, settleBarracks } from '../src/advisor/growth'
 import { interacts } from '../src/advisor/engine'
 import { placementIsAvailable } from '../src/advisor/placements'
 import { spendMedallion } from '../src/advisor/medallions'
@@ -352,4 +352,53 @@ it('rerolls only the cards left after the steps', async () => {
     ).medallions!
   expect(notes([])[0].use).toBeUndefined()
   expect(notes(['Unknown room', 'Unknown room'])[0].use).toEqual({})
+})
+
+const plans = (rooms: Room[], cards: string[]) =>
+  growthPlan(
+    make(
+      [room('8,4', open), room('1,6', "Architect's Chamber"), ...rooms],
+      cards,
+    ),
+  ).steps
+
+it('links one Garrison to two Commanders, as both finished boards do', () => {
+  expect(
+    plans([room('8,3', 'Commander'), room('8,2', 'Garrison')], ['Commander']),
+  ).toEqual([expect.objectContaining({ anchor: '8,2', role: 'left' })])
+})
+
+it('stops a row of Smithies and Golem Works at three', () => {
+  const row = [room('8,3', 'Golem Works'), room('8,2', 'Smithy')]
+  expect(plans(row, ['Golem Works'])).toEqual([
+    expect.objectContaining({ anchor: '8,2', role: 'left' }),
+  ])
+  expect(
+    plans([...row, room('8,1', 'Golem Works')], ['Smithy']).some(
+      ({ anchor }) => anchor === '8,1',
+    ),
+  ).toBe(false)
+})
+
+it('runs a chain through Legion Barracks and a Spymaster', () => {
+  const chain = [room('8,5', 'Armoury'), room('8,6', 'Garrison')]
+  const steps = plans(chain, ['Spymaster', 'Garrison'])
+  expect(steps.map(({ card }) => card)).toEqual(['Spymaster', 'Garrison'])
+  expect(steps.every(({ role }) => role === 'right')).toBe(true)
+  const board = make(
+    [...chain, ...steps.map(({ cell, card }) => room(cell, card))],
+    [],
+  )
+  expect(
+    settleBarracks(board).filter(({ type }) => type === 'Legion Barracks'),
+  ).toHaveLength(2)
+})
+
+it('keeps a Spymaster off a Garrison that holds a Commander', () => {
+  const rooms = [room('8,5', 'Commander'), room('8,6', 'Garrison')]
+  expect(
+    plans(rooms, ['Spymaster']).some(({ anchor }) => anchor === '8,6'),
+  ).toBe(false)
+  const beside = make([...rooms, room('7,6', 'Spymaster')], [])
+  expect(settleBarracks(beside)).toEqual(beside.rooms)
 })

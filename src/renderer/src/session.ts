@@ -16,6 +16,7 @@ import {
   withoutCard,
 } from '../../shared/rooms'
 import { CURRENT_GAME_VERSION, normalizeVersion } from '../../shared/version'
+import { settleBarracks } from '../../advisor/growth'
 import { placementIsAvailable, placementLabel } from '../../advisor/placements'
 import { queenEntrance, queenGate, queenProgress } from '../../advisor/queen'
 
@@ -175,7 +176,10 @@ export function sessionReducer(session: Session, action: Action): Session {
           ...((bonus || placement.ruleId === 'snake-refresh') && {
             refreshPaths: [...(board.refreshPaths ?? []), room.id],
           }),
-          rooms: [...board.rooms, room],
+          rooms:
+            board.strategy === 'monster-snake'
+              ? settleBarracks({ ...board, rooms: [...board.rooms, room] })
+              : [...board.rooms, room],
           edges: ['foyer', 'unlinked'].includes(placement.anchor)
             ? board.edges
             : [...board.edges, [placement.anchor, placement.cell]],

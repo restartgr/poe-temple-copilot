@@ -1,8 +1,8 @@
 # PoE Temple Copilot
 
-> **项目已搁置，蛇链目标没有做成。** 最后版本是 v0.1.0-beta.27，不再维护。请不要把 App 的摆法建议当成可靠攻略。
+> **项目已搁置，蛇链目标没有做成。** 2026-12-23 之后只按[新的参考资料](strategies/research/a-temple-solver.md)改进过接链规则，还没有实测。请不要把 App 的摆法建议当成可靠攻略。
 >
-> Shelved and unmaintained. The snake layout goal was not achieved; do not treat the placement advice as a reliable guide.
+> Shelved. Chain rules were revised after 2026-12-23 but not tested in game. The snake layout goal was not achieved; do not treat the placement advice as a reliable guide.
 
 ## 项目结果
 
@@ -54,7 +54,7 @@ Local-first desktop companion for Path of Exile 2 temple construction. Evidence-
 
 ## Windows 便携版更新
 
-项目不再发布新版，beta.27 是最后一版。下面是更新机制的说明。
+下面是更新机制的说明。
 
 首次使用支持更新的版本时，关闭旧程序并解压到可写目录。沿用原目录的 data 文件夹。始终打开根目录 TempleCopilot.exe。程序启动后自动查询 GitHub 已发布的 Windows x64 包，在后台下载，下一次启动时试用新版。点击顶部版本按钮可重试。未发布的 PR、草稿和工作流产物不会触发更新。
 

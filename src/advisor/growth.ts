@@ -6,7 +6,7 @@ import {
   roomKind,
   withoutCard,
 } from '../shared/rooms'
-import { anchorFor, interacts, upgrades } from './engine'
+import { anchorFor, capLinks, interacts, upgrades } from './engine'
 
 /**
  * Grow the temple as a tree of linked rooms from the board the player has. Nothing here names a
@@ -146,6 +146,7 @@ for (const { target, source, max, contested } of upgrades) {
 /** A room only one other kind can follow would end a chain at its first cell. */
 const starts = (kind: string) =>
   growable.filter((other) => pair(kind, other)).length > 1
+const forges = new Set(['smithy', 'golem works'])
 const touches = (a: string, b: string) => pair(a, b) || converts(a, b)
 
 function groundOf(board: Board): Ground {
@@ -206,8 +207,10 @@ function anchorOf(
     } else if (k === 'path') link = !!(state.exits[other] & back)
     else {
       if (vaults.has(k)) continue
-      if (converts(kind, k)) return -1
-      link = pair(kind, k)
+      link = converts(kind, k)
+        ? legionLink(ground, state, kind, cell, other)
+        : pair(kind, k)
+      if (!link && converts(kind, k)) return -1
       if (link && kind === 'generator') return -1
     }
     if (!link) continue
@@ -215,16 +218,76 @@ function anchorOf(
     anchor = other
   }
   if (anchor < 0 || state.depth[anchor] < 0) return -1
-  // A second upgrader of a kind beyond its cap may not link (CONN-7), so do not rely on it.
+  // A second upgrader of these pairs may not link (CONN-7), so do not rely on it. Other pairs do:
+  // both finished boards link one Garrison to two Commanders, and the 1.0 one links one Smithy to
+  // two Golem Works.
   const target = state.kind[anchor]!
-  const cap = kind === 'path' ? undefined : caps.get(target)?.get(kind)
-  if (cap) {
-    let same = 1
-    for (const [other] of ground.next[anchor])
-      if (state.kind[other] === kind) same++
-    if (same > cap) return -1
-  }
+  const beside = (cell: number, wanted: string) =>
+    ground.next[cell].filter(([other]) => state.kind[other] === wanted)
+  if (capLinks.has(`${target}<${kind}`) && beside(anchor, kind).length)
+    return -1
+  // Another planner (HonorCodes/a-temple-solver) says a fourth room in a row of Smithies and Golem
+  // Works needs a Path beside it. Unverified, so the chain does not count on that fourth room.
+  if (
+    forges.has(kind) &&
+    forges.has(target) &&
+    beside(anchor, kind).some(([middle]) => beside(middle, target).length > 1)
+  )
+    return -1
   return anchor
+}
+
+/**
+ * A Garrison beside a Spymaster is a Legion Barracks, and it never links to a Commander. Both
+ * finished boards we have run a chain through Legion Barracks, Spymaster, Legion Barracks. A
+ * Garrison already beside a Commander may not turn (CONV-4), so it is left alone.
+ */
+function turnsLegion(ground: Ground, kinds: readonly Kind[], garrison: number) {
+  const near = ground.next[garrison].map(([cell]) => kinds[cell])
+  return near.includes('spymaster') && !near.includes('commander')
+}
+
+/** The board's rooms with every Garrison the game has turned recorded as a Legion Barracks. */
+export function settleBarracks(board: Board): Board['rooms'] {
+  const ground = groundOf(board)
+  const kinds: Kind[] = []
+  const at = (id: string) => {
+    const [r, c] = id.split(',').map(Number)
+    return r * board.size + c
+  }
+  for (const { id, type } of board.rooms) kinds[at(id)] = roomKind(type)
+  return board.rooms.map((room) =>
+    roomKind(room.type) === 'garrison' &&
+    turnsLegion(ground, kinds, at(room.id))
+      ? { ...room, type: 'Legion Barracks', tier: Math.max(2, room.tier) }
+      : room,
+  )
+}
+
+/** Whether a Spymaster and a Garrison may link here without the turned room losing a link. */
+function legionLink(
+  ground: Ground,
+  state: State,
+  kind: string,
+  cell: number,
+  other: number,
+): boolean {
+  const garrison = kind === 'garrison' ? cell : other
+  return (
+    [kind, state.kind[other]].sort().join() === 'garrison,spymaster' &&
+    ground.next[garrison].every(
+      ([c]) =>
+        c === cell ||
+        c === other ||
+        // A new room gets one link; a standing one may keep its Path or Armoury.
+        !state.kind[c] ||
+        (garrison === cell
+          ? !touches(state.kind[c], 'legion barracks')
+          : state.kind[c] === 'path' ||
+            pair(state.kind[c], 'legion barracks') ||
+            !touches(state.kind[c], 'garrison')),
+    )
+  )
 }
 
 /** How many cells take each kind of card, turned into "is there one, and a spare". */
@@ -268,7 +331,7 @@ function tiers(ground: Ground, state: State): [number, number] {
     if (!kind || kind === 'path' || state.depth[cell] < 0) return
     const rules = caps.get(kind)
     const used = new Map<string, number>()
-    let tier = 1
+    let tier = kind === 'legion barracks' ? 2 : 1
     let garrisons = 0
     let links = 0
     for (const [other, , back] of ground.next[cell]) {
@@ -312,6 +375,13 @@ export function growthPlan(
     start.kind[r * size + c] = kind === 'entrance' ? 'path' : kind
     start.exits[r * size + c] = exitMask(room.type)
   }
+  const settle = (kinds: Kind[]): Kind[] =>
+    kinds.map((kind, cell) =>
+      kind === 'garrison' && turnsLegion(ground, kinds, cell)
+        ? 'legion barracks'
+        : kind,
+    )
+  start.kind = settle(start.kind)
   const recorded = (a: number, b: number) =>
     board.edges.some(
       (edge: Edge) => edge.includes(id(a)) && edge.includes(id(b)),
@@ -411,7 +481,7 @@ export function growthPlan(
             .join()
           if (found.has(key)) continue
           const next: State = {
-            kind: set(state.kind, cell, kind),
+            kind: settle(set(state.kind, cell, kind)),
             exits: set(state.exits, cell, exits),
             depth: set(state.depth, cell, state.depth[anchor] + 1),
             chain: set(state.chain, cell, chain),

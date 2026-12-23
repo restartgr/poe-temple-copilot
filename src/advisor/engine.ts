@@ -93,7 +93,7 @@ const conversions = [
  * CONN-7 (C): a second upgrader of the same type beyond the cap may not link. Only the pairs
  * where it was observed. Strict: none of the upgraders of that type is relied on for links.
  */
-const capLinks = new Set(
+export const capLinks: ReadonlySet<string> = new Set(
   [
     ['garrison', 'armoury'],
     ['armoury', 'alchemy lab'],
