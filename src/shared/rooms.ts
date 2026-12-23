@@ -234,6 +234,11 @@ export const legacyMedallions = new Set([
 ])
 /** The game's medallion tray (also the cap in the editor). */
 export const maxMedallions = 6
+/**
+ * Slots to clear before opening. The player finds one or two medallions a round and leaves the
+ * rest behind once the tray is full.
+ */
+export const freeMedallionSlots = 2
 export function heldMedallions(board: Board) {
   return Object.entries(board.medallions ?? {}).reduce(
     (sum, [name, n]) => (legacyMedallions.has(name) ? sum : sum + n),

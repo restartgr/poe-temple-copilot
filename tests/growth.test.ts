@@ -304,12 +304,18 @@ const trayBoard = (uromotiRooms: string[], others: Record<string, number>) => ({
   uromotiRooms,
 })
 
-it('frees one slot of a full tray with the room least useful to a chain', () => {
-  const rooms = ['smithy', 'treasure vault', 'golem works', 'smithy', 'smithy']
-  const full = growthRound(trayBoard([...rooms, 'golem works'], {}))
-  expect(full.steps).toEqual([
-    expect.objectContaining({ card: 'treasure vault', role: 'bait' }),
-  ])
+it('frees two tray slots with the rooms least useful to a chain', () => {
+  const rooms = ['smithy', 'treasure vault', 'golem works', 'smithy']
+  const bait = (cards: string[]) =>
+    growthRound(trayBoard(cards, {})).steps.map(({ card, role }) => [
+      card,
+      role,
+    ])
+  const five = bait([...rooms, 'smithy'])
+  expect(five).toEqual([['treasure vault', 'bait']])
+  const six = bait([...rooms, 'smithy', 'golem works'])
+  expect(six).toHaveLength(2)
+  expect(six[0]).toEqual(['treasure vault', 'bait'])
   const spare = growthRound(trayBoard(rooms, {}))
   expect(spare.steps).toEqual([])
   expect(spare.held.map(({ card }) => card)).toEqual(rooms)
@@ -493,7 +499,7 @@ it('throws an idle medallion away before it spends a room on a full tray', async
   const pack = (await loadPlaybooks('strategies')).packs.find(
     ({ id }) => id === 'monster-snake',
   )!
-  const rooms = ['smithy', 'treasure vault', 'golem works', 'smithy', 'smithy']
+  const rooms = ['smithy', 'golem works', 'smithy', 'smithy']
   const board = trayBoard(rooms, { "Hayoxi's Medallion": 1 })
   const { steps, medallions = [] } = snakePlan(board, pack) as SnakeTemplatePlan
   expect(steps).toEqual([])

@@ -2,6 +2,7 @@ import type { Board, Edge } from '../shared/model'
 import {
   cardExits,
   displayName,
+  freeMedallionSlots,
   heldMedallions,
   maxMedallions,
   roomKind,
@@ -692,8 +693,8 @@ const partners = (kind: string) =>
 
 /**
  * The hand first, then Uromoti's Medallions. One that makes an outer chain longer is used at
- * once. The others wait for a chain, but a full tray takes no new medallion, so then the ones
- * least useful to a chain are hung as bait until one slot is free.
+ * once. The others wait for a chain, but a full tray takes no new medallion, so the ones least
+ * useful to a chain are hung as bait until `freeMedallionSlots` are free.
  */
 export function growthRound(
   board: Board,
@@ -726,10 +727,10 @@ export function growthRound(
   const byUse = [...left].sort(
     (a, b) => partners(roomKind(a)) - partners(roomKind(b)),
   )
-  // An idle medallion can be thrown away instead, which costs no room.
-  if (!idleMedallions(board))
-    for (const card of byUse)
-      if (tray - used >= maxMedallions) spend(card, false)
+  // Idle medallions can be thrown away first, which costs no room.
+  const kept = tray - idleMedallions(board)
+  for (const card of byUse)
+    if (kept - used > maxMedallions - freeMedallionSlots) spend(card, false)
   const held = left.map((card) => {
     const { steps, reasons } = growthPlan({ ...grown, cards: [card] }, weights)
     return {

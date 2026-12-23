@@ -2,6 +2,7 @@ import type { Board, Playbook } from '../shared/model'
 import {
   addedRooms,
   displayName,
+  freeMedallionSlots,
   heldMedallions,
   maxMedallions,
   uromoti,
@@ -17,7 +18,7 @@ export type MedallionNote = {
   text: string
   /** Set when it should be used now, after the cards are placed and before opening. */
   use?: { cell?: string }
-  /** The tray is full and this one does nothing for the plan: throw it away in game. */
+  /** The tray is short of free slots and this one does nothing for the plan: throw it away. */
   discard?: boolean
 }
 
@@ -107,17 +108,17 @@ export function medallionNotes(
       })
   for (const name of Object.keys(board.medallions ?? {}))
     if (count(name) && idle[name]) notes.push({ name, text: idle[name] })
-  // A full tray takes no new medallion. Only one goes, and only when nothing else frees a slot.
-  const spare = notes.find(({ name }) => idle[name])
-  if (
-    spare &&
-    heldMedallions(board) >= maxMedallions &&
-    !round.steps.some(({ bonus }) => bonus) &&
-    !notes.some(({ use }) => use)
-  ) {
-    spare.discard = true
-    spare.text = `聖徽满 ${maxMedallions} 个就拿不到新的。${spare.text}，先丢这个腾位置`
-  }
+  // A full tray takes no new medallion. These go only when the rest does not free enough slots.
+  let held =
+    heldMedallions(board) -
+    round.steps.filter(({ bonus }) => bonus).length -
+    notes.filter(({ use }) => use).length
+  for (const note of notes)
+    if (idle[note.name] && held > maxMedallions - freeMedallionSlots) {
+      note.discard = true
+      note.text = `聖徽满 ${maxMedallions} 个就拿不到新的，每轮要空出 ${freeMedallionSlots} 格。${note.text}，先丢这个腾位置`
+      held--
+    }
   return notes
 }
 

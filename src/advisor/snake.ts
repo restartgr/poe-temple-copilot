@@ -16,6 +16,7 @@ import {
   exitArrows,
   exitOffsets,
   exitTarget,
+  freeMedallionSlots,
   isCellInBounds,
   roomKind,
   withoutCard,
@@ -1549,7 +1550,7 @@ export function snakeGrowthPlan(
       anchor,
       reason:
         bonus && role === 'bait'
-          ? '聖徽满了拿不到新的，先用掉最难接链的这个，挂在旁边当诱饵'
+          ? `聖徽栏要空出 ${freeMedallionSlots} 格，不然新掉的捡不了。先用掉最难接链的这个，挂在旁边当诱饵`
           : roleReason[role] +
             turned([cell, anchor])
               .map((note) => `；${note}`)
