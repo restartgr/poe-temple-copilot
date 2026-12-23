@@ -104,6 +104,74 @@ export const capLinks: ReadonlySet<string> = new Set(
   ].map(([target, source]) => `${target}<${source}`),
 )
 
+const barracks = ['garrison', 'legion barracks', 'transcendent barracks']
+/**
+ * How many rooms of these kinds may be placed onto one target. The next one gets no green cell
+ * there, unless another neighbour takes it. Seen in game (1.0, 2026-12-23): a Smithy beside one
+ * Golem Works refused a second. The other pairs follow the placement rules of the Sulozor planner
+ * and are not confirmed in game. Placing the target last, between two of them, stays possible.
+ */
+const placeLimits: readonly {
+  targets: readonly string[]
+  cards: readonly string[]
+  max: number
+}[] = [
+  { targets: ['smithy'], cards: ['golem works'], max: 1 },
+  { targets: ['armoury'], cards: ['smithy'], max: 1 },
+  { targets: ['armoury'], cards: ['alchemy lab'], max: 1 },
+  { targets: barracks, cards: ['armoury'], max: 1 },
+  { targets: barracks, cards: ['synthflesh lab'], max: 1 },
+  { targets: ['legion barracks'], cards: ['spymaster'], max: 1 },
+  {
+    targets: ['synthflesh lab'],
+    cards: ['garrison', 'transcendent barracks'],
+    max: 1,
+  },
+  { targets: ['corruption chamber'], cards: ['thaumaturge'], max: 1 },
+  { targets: ['alchemy lab'], cards: ['thaumaturge'], max: 2 },
+]
+
+/** The most rooms like this card a target takes, when the kinds around it already reach that. */
+export function filledBy(
+  target: string,
+  card: string,
+  around: readonly (string | undefined)[],
+): number | undefined {
+  const limit = placeLimits.find(
+    ({ targets, cards }) => targets.includes(target) && cards.includes(card),
+  )
+  if (!limit) return undefined
+  const placed = around.filter((kind) => kind && limit.cards.includes(kind))
+  return placed.length >= limit.max ? limit.max : undefined
+}
+
+/** These turn a barracks, so Sulozor keeps them off an unbranched row that leads to a Commander. */
+const turners = new Set(['spymaster', 'synthflesh lab'])
+
+/** Whether a row without branches runs from this cell through a barracks to a Commander. */
+export function commanderBehind<T>(
+  card: string,
+  cell: T,
+  start: T,
+  near: (cell: T) => readonly T[],
+  kindAt: (cell: T) => string | undefined,
+): boolean {
+  if (!turners.has(card)) return false
+  const row = [cell, start]
+  let passed = false
+  for (let at = start; ;) {
+    const kind = kindAt(at)!
+    if (barracks.includes(kind)) passed = true
+    if (kind === 'commander') return passed
+    const onward = near(at).filter(
+      (next) => kindAt(next) && !row.includes(next),
+    )
+    if (onward.length !== 1) return false
+    at = onward[0]
+    row.push(at)
+  }
+}
+
 /** CONV-4 (C): a Garrison already linked to these may not convert. Strict: it does not. */
 const conversionBlockers: Record<string, string> = {
   spymaster: 'commander',
@@ -457,14 +525,13 @@ export function anchorFor(
               cell.exits.some((exit) => exitTarget(cell.id, exit) === id))
           : cell.kind === 'path' ||
             (interacts(kind, cell.kind) &&
-              // CONN-7, strict: a further upgrader of a type at its cap may not link.
-              !overCap(
-                {
-                  ...state,
-                  cells: new Map(state.cells).set(id, { id, kind, tier: 1 }),
-                },
-                cell,
+              !filledBy(
+                cell.kind,
                 kind,
+                adjacentKinds(state, cell.id).map(({ kind }) => kind),
+              ) &&
+              !commanderBehind(kind, id, cell.id, neighbors, (at) =>
+                reach.has(at) ? state.cells.get(at)?.kind : undefined,
               ))
     if (fits) return { id: cell.id, label: cell.id }
   }

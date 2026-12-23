@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import { growthPlan, growthRound, settleBarracks } from '../src/advisor/growth'
-import { interacts, tierAt } from '../src/advisor/engine'
+import { anchorFor, interacts, tierAt } from '../src/advisor/engine'
 import { placementIsAvailable } from '../src/advisor/placements'
 import { spendMedallion } from '../src/advisor/medallions'
 import {
@@ -92,6 +92,7 @@ it.each(['1,6', '3,3', '2,2', '1,4', '3,5'])(
         expect(near(at)).not.toContain(step.cell)
         expect(links(board, added).map(({ id }) => id)).toEqual([step.anchor])
         board = { ...board, rooms: [...board.rooms, added] }
+        board = { ...board, rooms: settleBarracks(board) }
       }
     }
     expect(board.rooms.length).toBeGreaterThan(30)
@@ -390,10 +391,23 @@ const takes = (rooms: Room[], card: string, cell: string) => {
   }).steps[0]?.anchor
 }
 
+// The deck's outer ring alternates Golem Works and Smithies for 16 rooms. Placed outwards from the
+// Foyer, each Golem Works after the first Smithy meets one that already has its Golem Works.
 it.each([
-  'strategies/research/deck-snake-1.0-layout.json',
-  'strategies/monster-snake.json',
-])('can lay every room of the finished board in %s', async (file) => {
+  [
+    'strategies/research/deck-snake-1.0-layout.json',
+    [
+      '8,2 > 8,1',
+      '8,0 > 7,0',
+      '6,0 > 5,0',
+      '4,0 > 3,0',
+      '2,0 > 1,0',
+      '0,0 > 0,1',
+      '0,2 > 0,3',
+    ].map((at) => `${at} Golem Works`),
+  ],
+  ['strategies/monster-snake.json', []],
+])('lays the finished board in %s from the Foyer', async (file, stops) => {
   const { layout } = JSON.parse(await readFile(file, 'utf8')).snake
   const from = (id: string): string[] =>
     layout.links.flatMap(([a, b]: string[]) =>
@@ -412,13 +426,14 @@ it.each([
         refused.push(`${anchor} > ${cell} ${type}`)
       rooms.push(room(cell, type))
     }
-  expect(refused).toEqual([])
+  expect(refused).toEqual(stops)
   expect(rooms).toHaveLength(Object.keys(layout.rooms).length)
 })
 
 it('links a Corruption Chamber to two Thaumaturges for tier 3', () => {
   const rooms = [room('8,3', 'Thaumaturge'), room('8,2', 'Corruption Chamber')]
-  expect(takes(rooms, 'Thaumaturge', '8,1')).toBe('8,2')
+  // Only by placing the chamber last: it takes no second Thaumaturge itself.
+  expect(takes(rooms, 'Thaumaturge', '8,1')).toBeUndefined()
   const board = make(
     [room('8,4', open), ...rooms, room('8,1', 'Thaumaturge')],
     [],
@@ -439,10 +454,14 @@ it('counts a Thaumaturge beside a tier 1 Sacrificial Chamber as tier 2', () => {
 })
 
 it('runs a chain through Transcendent Barracks', () => {
-  const rooms = [room('8,3', 'Commander'), room('8,2', 'Garrison')]
-  expect(takes(rooms, 'Synthflesh Lab', '8,1')).toBe('8,2')
-  const board = make([...rooms, room('8,1', 'Synthflesh Lab')], [])
+  const rooms = [room('8,3', 'Synthflesh Lab')]
+  expect(takes(rooms, 'Garrison', '8,2')).toBe('8,3')
+  const board = make([...rooms, room('8,2', 'Garrison')], [])
   expect(settleBarracks(board)[1].type).toBe('Transcendent Barracks')
+  expect(takes(settleBarracks(board), 'Commander', '8,1')).toBe('8,2')
+  // The other way round a Commander already stands behind the Garrison.
+  const held = [room('8,3', 'Commander'), room('8,2', 'Garrison')]
+  expect(takes(held, 'Synthflesh Lab', '8,1')).toBeUndefined()
   // It would not link to the Armoury, so the chain would break there.
   expect(
     takes(
@@ -468,7 +487,7 @@ it('names both rooms when a card cannot join a chain', () => {
   expect(reason(garrison, 'Spymaster')).toContain('衛兵已经挨着指揮官')
   expect(
     reason([room('8,3', 'Armoury'), room('8,2', 'Garrison')], 'Armoury'),
-  ).toContain('8,2 衛兵已经连着一间軍械庫')
+  ).toContain('8,2 衛兵已经接了 1 间軍械庫')
   expect(reason(garrison, 'Generator')).toContain('路徑')
 })
 
@@ -520,4 +539,107 @@ it('warns about an exposed Spymaster only when another one stands', async () => 
     snakeWarnings(make(rooms, []), pack).filter((text) => text.includes('刺杀'))
   expect(said([...one, spy])).toEqual([])
   expect(said([...one, spy, room('7,4', 'Spymaster')])[0]).toContain('8,6')
+})
+
+/** The player's board of 2026-12-23, when the game showed no green cell at 1,2 for a Golem Works. */
+const refusedBoard = make(
+  [
+    room('1,0', 'Uniques Vault'),
+    room('1,6', "Architect's Chamber"),
+    room('1,8', 'Currency Vault'),
+    room('2,2', 'Smithy'),
+    room('3,2', 'Golem Works'),
+    room('3,4', open),
+    room('3,5', 'Path ↘↙↖'),
+    room('3,6', 'Alchemy Lab'),
+    room('4,2', 'Path ↗↘↙'),
+    room('4,3', open),
+    room('4,4', open),
+    room('4,6', 'Flesh Surgeon'),
+    room('5,3', 'Spymaster'),
+    room('5,4', 'Path ↗↘↙'),
+    room('5,5', 'Flesh Surgeon'),
+    room('5,6', 'Synthflesh Lab'),
+    room('6,3', 'Synthflesh Lab'),
+    room('6,4', open),
+    room('6,5', 'Generator'),
+    room('7,2', 'Golem Works'),
+    room('7,3', 'Smithy'),
+    room('7,4', open),
+    room('7,5', 'Garrison'),
+    room('7,6', 'Commander'),
+    room('8,1', 'Alchemy Lab'),
+    room('8,2', 'Armoury'),
+    room('8,3', 'Garrison'),
+    room('8,4', open),
+    { ...room('8,5', 'Generator'), tier: 3 },
+    room('8,6', 'Thaumaturge'),
+  ],
+  [
+    'Path ↘↙↖',
+    'Path ↘↖',
+    'Synthflesh Lab',
+    'Golem Works',
+    'Commander',
+    'Garrison',
+  ],
+)
+
+it('offers a Golem Works exactly the cells the game showed green', () => {
+  const cells = Array.from({ length: 81 }, (_, i) =>
+    [Math.floor(i / 9), i % 9].join(),
+  )
+  expect(
+    cells.filter((id) => anchorFor(refusedBoard, 'Golem Works', id)),
+  ).toEqual(['2,4', '2,5', '3,3', '4,1', '4,5', '5,2'])
+  const { steps } = growthPlan(refusedBoard)
+  expect(steps.some(({ cell }) => cell === '1,2')).toBe(false)
+})
+
+it.each([
+  ['Golem Works', 'Smithy', 'Golem Works'],
+  ['Smithy', 'Armoury', 'Smithy'],
+  ['Alchemy Lab', 'Armoury', 'Alchemy Lab'],
+  ['Armoury', 'Garrison', 'Armoury'],
+  ['Synthflesh Lab', 'Transcendent Barracks', 'Synthflesh Lab'],
+  ['Spymaster', 'Legion Barracks', 'Spymaster'],
+  ['Garrison', 'Synthflesh Lab', 'Garrison'],
+  ['Thaumaturge', 'Corruption Chamber', 'Thaumaturge'],
+  ['Commander', 'Garrison', 'Spymaster'],
+])('does not place %s, %s, %s in a row', (first, second, third) => {
+  const rooms = [room('8,3', first), room('8,2', second)]
+  expect(takes(rooms, third, '8,1')).toBeUndefined()
+  const board = make([room('8,4', open), ...rooms], [third])
+  expect(anchorFor(board, third, '8,1')).toBeUndefined()
+})
+
+it.each([
+  ['Smithy', 'Golem Works', 'Smithy'],
+  ['Commander', 'Garrison', 'Commander'],
+  ['Thaumaturge', 'Alchemy Lab', 'Thaumaturge'],
+  ['Corruption Chamber', 'Thaumaturge', 'Corruption Chamber'],
+  ['Garrison', 'Armoury', 'Garrison'],
+])('places %s, %s, %s in a row', (first, second, third) => {
+  const rooms = [room('8,3', first), room('8,2', second)]
+  expect(takes(rooms, third, '8,1')).toBe('8,2')
+})
+
+it('works out the tiers the game showed, whatever was entered', () => {
+  const tiers = Object.fromEntries(
+    refusedBoard.rooms.map(({ id }) => [id, tierAt(refusedBoard, id)]),
+  )
+  expect(tiers).toMatchObject({
+    '2,2': 2,
+    '3,2': 1,
+    '4,6': 2,
+    '5,6': 2,
+    '6,3': 2,
+    '7,2': 1,
+    '7,3': 3,
+    '7,5': 2,
+    '7,6': 1,
+    '8,2': 2,
+    '8,3': 2,
+    '8,5': 3,
+  })
 })
