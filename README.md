@@ -1,8 +1,8 @@
 # PoE Temple Copilot
 
-> **项目已搁置，蛇链目标没有做成。** 2026-12-23 之后只按[新的参考资料](strategies/research/a-temple-solver.md)改进过接链规则，还没有实测。请不要把 App 的摆法建议当成可靠攻略。
+> **项目已搁置，蛇链目标没有做成。** 2026-12-23 按[新的参考资料](strategies/research/a-temple-solver.md)改进过接链规则，还没有实测。请不要把 App 的摆法建议当成可靠攻略。
 >
-> Shelved. Chain rules were revised after 2026-12-23 but not tested in game. The snake layout goal was not achieved; do not treat the placement advice as a reliable guide.
+> Shelved. Chain rules were revised on 2026-12-23 but not tested in game. The snake layout goal was not achieved; do not treat the placement advice as a reliable guide.
 
 ## 项目结果
 
