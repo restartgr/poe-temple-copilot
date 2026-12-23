@@ -1,6 +1,7 @@
+import { readFile } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import { growthPlan, growthRound, settleBarracks } from '../src/advisor/growth'
-import { interacts } from '../src/advisor/engine'
+import { interacts, tierAt } from '../src/advisor/engine'
 import { placementIsAvailable } from '../src/advisor/placements'
 import { spendMedallion } from '../src/advisor/medallions'
 import { snakePlan, type SnakeTemplatePlan } from '../src/advisor/snake'
@@ -368,16 +369,97 @@ it('links one Garrison to two Commanders, as both finished boards do', () => {
   ).toEqual([expect.objectContaining({ anchor: '8,2', role: 'left' })])
 })
 
-it('stops a row of Smithies and Golem Works at three', () => {
-  const row = [room('8,3', 'Golem Works'), room('8,2', 'Smithy')]
-  expect(plans(row, ['Golem Works'])).toEqual([
-    expect.objectContaining({ anchor: '8,2', role: 'left' }),
-  ])
+/** Every cell but one is reserved, so the plan either takes that link or refuses it. */
+const takes = (rooms: Room[], card: string, cell: string) => {
+  const reservedCells = Array.from({ length: 81 }, (_, i) =>
+    [Math.floor(i / 9), i % 9].join(),
+  ).filter((id) => id !== cell)
+  return growthPlan({
+    ...make([room('8,4', open), ...rooms], [card]),
+    reservedCells,
+  }).steps[0]?.anchor
+}
+
+it.each([
+  'strategies/research/deck-snake-1.0-layout.json',
+  'strategies/monster-snake.json',
+])('can lay every room of the finished board in %s', async (file) => {
+  const { layout } = JSON.parse(await readFile(file, 'utf8')).snake
+  const from = (id: string): string[] =>
+    layout.links.flatMap(([a, b]: string[]) =>
+      a === id ? [b] : b === id ? [a] : [],
+    )
+  const rooms: Room[] = []
+  const seen = new Set(['8,4'])
+  const refused: string[] = []
+  for (const anchor of seen)
+    for (const cell of from(anchor)) {
+      const type = layout.rooms[cell]
+      if (!type || seen.has(cell)) continue
+      seen.add(cell)
+      const card = type === 'Legion Barracks' ? 'Garrison' : type
+      if (takes(rooms, card, cell) !== anchor)
+        refused.push(`${anchor} > ${cell} ${type}`)
+      rooms.push(room(cell, type))
+    }
+  expect(refused).toEqual([])
+  expect(rooms).toHaveLength(Object.keys(layout.rooms).length)
+})
+
+it('links a Corruption Chamber to two Thaumaturges for tier 3', () => {
+  const rooms = [room('8,3', 'Thaumaturge'), room('8,2', 'Corruption Chamber')]
+  expect(takes(rooms, 'Thaumaturge', '8,1')).toBe('8,2')
+  const board = make(
+    [room('8,4', open), ...rooms, room('8,1', 'Thaumaturge')],
+    [],
+  )
+  expect(tierAt(board, '8,2')).toBe(3)
+})
+
+it('counts a Thaumaturge beside a tier 1 Sacrificial Chamber as tier 2', () => {
+  const board = make(
+    [
+      room('8,4', open),
+      room('8,3', 'Thaumaturge'),
+      room('8,2', 'Sacrificial Chamber'),
+    ],
+    [],
+  )
+  expect(tierAt(board, '8,3')).toBe(2)
+})
+
+it('runs a chain through Transcendent Barracks', () => {
+  const rooms = [room('8,3', 'Commander'), room('8,2', 'Garrison')]
+  expect(takes(rooms, 'Synthflesh Lab', '8,1')).toBe('8,2')
+  const board = make([...rooms, room('8,1', 'Synthflesh Lab')], [])
+  expect(settleBarracks(board)[1].type).toBe('Transcendent Barracks')
+  // It would not link to the Armoury, so the chain would break there.
   expect(
-    plans([...row, room('8,1', 'Golem Works')], ['Smithy']).some(
-      ({ anchor }) => anchor === '8,1',
+    takes(
+      [room('8,3', 'Armoury'), room('8,2', 'Garrison')],
+      'Synthflesh Lab',
+      '8,1',
     ),
-  ).toBe(false)
+  ).toBeUndefined()
+})
+
+it('names both rooms when a card cannot join a chain', () => {
+  const reason = (rooms: Room[], card: string) =>
+    growthPlan(
+      make(
+        [room('8,4', 'Path ↖'), room('1,6', "Architect's Chamber"), ...rooms],
+        [card],
+      ),
+    ).reasons[0]
+  const garrison = [room('8,3', 'Commander'), room('8,2', 'Garrison')]
+  expect(reason(garrison, 'Smithy')).toContain(
+    '8,2 衛兵不连鑄造師，只连指揮官、軍械庫、情報師、合膚實驗室',
+  )
+  expect(reason(garrison, 'Spymaster')).toContain('衛兵已经挨着指揮官')
+  expect(
+    reason([room('8,3', 'Armoury'), room('8,2', 'Garrison')], 'Armoury'),
+  ).toContain('8,2 衛兵已经连着一间軍械庫')
+  expect(reason(garrison, 'Generator')).toContain('路徑')
 })
 
 it('runs a chain through Legion Barracks and a Spymaster', () => {

@@ -1,6 +1,7 @@
 import type { Board, Edge } from '../shared/model'
 import {
   cardExits,
+  displayName,
   heldMedallions,
   maxMedallions,
   roomKind,
@@ -27,6 +28,11 @@ export type GrowthStep = {
   role: 'left' | 'right' | 'path' | 'bait'
   /** Comes from an Uromoti's Medallion, not from the hand. */
   bonus?: boolean
+  /**
+   * Fourth or later in a row that alternates Golem Works and Smithies. The 1.0 board has 16 in a
+   * row, but HonorCodes/a-temple-solver says the fourth needs another link when it is placed.
+   */
+  longRow?: boolean
 }
 export type GrowthPlan = {
   steps: GrowthStep[]
@@ -143,10 +149,8 @@ for (const { target, source, max, contested } of upgrades) {
   if (!caps.has(target)) caps.set(target, new Map())
   caps.get(target)!.set(source, max)
 }
-/** A room only one other kind can follow would end a chain at its first cell. */
-const starts = (kind: string) =>
-  growable.filter((other) => pair(kind, other)).length > 1
-const forges = new Set(['smithy', 'golem works'])
+/** Kinds whose chain needs a run of rare cards, so they do not open one beside the Foyer. */
+const poorStarts = new Set(['flesh surgeon', 'synthflesh lab'])
 const touches = (a: string, b: string) => pair(a, b) || converts(a, b)
 
 function groundOf(board: Board): Ground {
@@ -176,7 +180,8 @@ function groundOf(board: Board): Ground {
   const middle = Math.floor(size / 2)
   for (const room of board.rooms) {
     const cell = at(room.id)
-    if (roomKind(room.type) === 'architect' || cell % size !== middle) continue
+    // A chain room that crosses this column is not the road.
+    if (roomKind(room.type) !== 'path' || cell % size !== middle) continue
     if (cell < 4 * size)
       for (const [side, out] of next[cell])
         // Repairing the road itself from below stays possible.
@@ -208,7 +213,7 @@ function anchorOf(
     else {
       if (vaults.has(k)) continue
       link = converts(kind, k)
-        ? legionLink(ground, state, kind, cell, other)
+        ? barracksLink(ground, state, kind, cell, other)
         : pair(kind, k)
       if (!link && converts(kind, k)) return -1
       if (link && kind === 'generator') return -1
@@ -219,35 +224,41 @@ function anchorOf(
   }
   if (anchor < 0 || state.depth[anchor] < 0) return -1
   // A second upgrader of these pairs may not link (CONN-7), so do not rely on it. Other pairs do:
-  // both finished boards link one Garrison to two Commanders, and the 1.0 one links one Smithy to
-  // two Golem Works.
-  const target = state.kind[anchor]!
-  const beside = (cell: number, wanted: string) =>
-    ground.next[cell].filter(([other]) => state.kind[other] === wanted)
-  if (capLinks.has(`${target}<${kind}`) && beside(anchor, kind).length)
-    return -1
-  // Another planner (HonorCodes/a-temple-solver) says a fourth room in a row of Smithies and Golem
-  // Works needs a Path beside it. Unverified, so the chain does not count on that fourth room.
-  if (
-    forges.has(kind) &&
-    forges.has(target) &&
-    beside(anchor, kind).some(([middle]) => beside(middle, target).length > 1)
-  )
-    return -1
-  return anchor
+  // the 1.0 board alternates Golem Works and Smithies for 16 cells from the Foyer to 0,4.
+  return capped(ground, state, kind, anchor) ? -1 : anchor
 }
+
+const capped = (ground: Ground, state: State, kind: string, anchor: number) =>
+  capLinks.has(`${state.kind[anchor]}<${kind}`) &&
+  ground.next[anchor].some(([cell]) => state.kind[cell] === kind)
 
 /**
- * A Garrison beside a Spymaster is a Legion Barracks, and it never links to a Commander. Both
- * finished boards we have run a chain through Legion Barracks, Spymaster, Legion Barracks. A
- * Garrison already beside a Commander may not turn (CONV-4), so it is left alone.
+ * What a Garrison or Legion Barracks beside these rooms turns into. A Spymaster makes a Legion
+ * Barracks and a Synthflesh Lab a Transcendent Barracks. A Garrison already beside a Commander or
+ * an Armoury may not turn (CONV-4), so it is left alone.
  */
-function turnsLegion(ground: Ground, kinds: readonly Kind[], garrison: number) {
-  const near = ground.next[garrison].map(([cell]) => kinds[cell])
-  return near.includes('spymaster') && !near.includes('commander')
+function turnsInto(kind: Kind, near: readonly Kind[]): Kind {
+  if (kind !== 'garrison' && kind !== 'legion barracks') return
+  if (
+    near.includes('synthflesh lab') &&
+    (kind === 'legion barracks' || !near.includes('armoury'))
+  )
+    return 'transcendent barracks'
+  if (
+    kind === 'garrison' &&
+    near.includes('spymaster') &&
+    !near.includes('commander')
+  )
+    return 'legion barracks'
 }
 
-/** The board's rooms with every Garrison the game has turned recorded as a Legion Barracks. */
+const settledKind = (ground: Ground, kinds: readonly Kind[], cell: number) =>
+  turnsInto(
+    kinds[cell],
+    ground.next[cell].map(([other]) => kinds[other]),
+  )
+
+/** The board's rooms with every barracks the game has turned recorded as what it became. */
 export function settleBarracks(board: Board): Board['rooms'] {
   const ground = groundOf(board)
   const kinds: Kind[] = []
@@ -256,37 +267,46 @@ export function settleBarracks(board: Board): Board['rooms'] {
     return r * board.size + c
   }
   for (const { id, type } of board.rooms) kinds[at(id)] = roomKind(type)
-  return board.rooms.map((room) =>
-    roomKind(room.type) === 'garrison' &&
-    turnsLegion(ground, kinds, at(room.id))
-      ? { ...room, type: 'Legion Barracks', tier: Math.max(2, room.tier) }
-      : room,
-  )
+  const names: Record<string, string> = {
+    'legion barracks': 'Legion Barracks',
+    'transcendent barracks': 'Transcendent Barracks',
+  }
+  return board.rooms.map((room) => {
+    const turned = settledKind(ground, kinds, at(room.id))
+    return turned
+      ? { ...room, type: names[turned], tier: Math.max(2, room.tier) }
+      : room
+  })
 }
 
-/** Whether a Spymaster and a Garrison may link here without the turned room losing a link. */
-function legionLink(
+/** Whether a barracks and the room that turns it may link here with no other link changing. */
+function barracksLink(
   ground: Ground,
   state: State,
   kind: string,
   cell: number,
   other: number,
 ): boolean {
-  const garrison = kind === 'garrison' ? cell : other
+  const own = kind === 'garrison' || kind === 'legion barracks'
+  const barracks = own ? cell : other
+  const before = own ? kind : state.kind[other]!
+  const near = ground.next[barracks].map(([c]) =>
+    c === cell ? kind : state.kind[c],
+  )
+  const after = turnsInto(before, near)
   return (
-    [kind, state.kind[other]].sort().join() === 'garrison,spymaster' &&
-    ground.next[garrison].every(
-      ([c]) =>
+    !!after &&
+    pair(after, own ? state.kind[other]! : kind) &&
+    ground.next[barracks].every(([c]) => {
+      const k = state.kind[c]
+      return (
         c === cell ||
         c === other ||
-        // A new room gets one link; a standing one may keep its Path or Armoury.
-        !state.kind[c] ||
-        (garrison === cell
-          ? !touches(state.kind[c], 'legion barracks')
-          : state.kind[c] === 'path' ||
-            pair(state.kind[c], 'legion barracks') ||
-            !touches(state.kind[c], 'garrison')),
-    )
+        !k ||
+        k === 'path' ||
+        touches(k, before) === touches(k, after)
+      )
+    })
   )
 }
 
@@ -331,14 +351,15 @@ function tiers(ground: Ground, state: State): [number, number] {
     if (!kind || kind === 'path' || state.depth[cell] < 0) return
     const rules = caps.get(kind)
     const used = new Map<string, number>()
-    let tier = kind === 'legion barracks' ? 2 : 1
+    let tier =
+      kind === 'legion barracks' || kind === 'transcendent barracks' ? 2 : 1
     let garrisons = 0
     let links = 0
     for (const [other, , back] of ground.next[cell]) {
       const k = state.kind[other]
       if (!k) continue
       if (k === 'path' ? state.exits[other] & back : pair(kind, k)) links++
-      if (k === 'garrison') garrisons++
+      if (k === 'garrison' || k === 'transcendent barracks') garrisons++
       const max = rules?.get(k)
       if (!max || (used.get(k) ?? 0) >= max) continue
       used.set(k, (used.get(k) ?? 0) + 1)
@@ -376,11 +397,7 @@ export function growthPlan(
     start.exits[r * size + c] = exitMask(room.type)
   }
   const settle = (kinds: Kind[]): Kind[] =>
-    kinds.map((kind, cell) =>
-      kind === 'garrison' && turnsLegion(ground, kinds, cell)
-        ? 'legion barracks'
-        : kind,
-    )
+    kinds.map((kind, cell) => settledKind(ground, kinds, cell) ?? kind)
   start.kind = settle(start.kind)
   const recorded = (a: number, b: number) =>
     board.edges.some(
@@ -471,7 +488,7 @@ export function growthPlan(
         for (let cell = 0; cell < cells; cell++) {
           const anchor = anchorOf(ground, state, kind, exits, cell)
           if (anchor < 0) continue
-          if (anchor === foyer && kind !== 'path' && !starts(kind)) continue
+          if (anchor === foyer && poorStarts.has(kind)) continue
           const chain = kind === 'path' ? 0 : chainOf(state.chain, cell, anchor)
           if (!chain && onRoute(state, cell)) continue
           const steps = [...state.steps, { card, cell, anchor }]
@@ -512,6 +529,24 @@ export function growthPlan(
   // The longest row of rooms so far decides whether a placed room is chain or bait.
   let left = Math.max(0, -Math.min(...start.chain))
   let right = Math.max(0, ...start.chain)
+  const forge = (kind: Kind) => kind === 'smithy' || kind === 'golem works'
+  const longRow = (cell: number, anchor: number) => {
+    const row = [cell, anchor]
+    for (const at of row) {
+      if (!forge(best.kind[at])) return false
+      if (row.length > 3) return true
+      if (at === cell) continue
+      const back = ground.next[at].find(
+        ([c]) =>
+          !row.includes(c) &&
+          forge(best.kind[c]) &&
+          best.kind[c] !== best.kind[at] &&
+          best.depth[c] === best.depth[at] - 1,
+      )
+      if (back) row.push(back[0])
+    }
+    return false
+  }
   const steps = best.steps.map(({ card, cell, anchor }): GrowthStep => {
     const reach = best.chain[cell]
     let role: GrowthStep['role'] = roomKind(card) === 'path' ? 'path' : 'bait'
@@ -522,7 +557,13 @@ export function growthPlan(
       role = 'left'
       left = -reach
     }
-    return { card, cell: id(cell), anchor: id(anchor), role }
+    return {
+      card,
+      cell: id(cell),
+      anchor: id(anchor),
+      role,
+      ...(longRow(cell, anchor) && { longRow: true }),
+    }
   })
   const placed = placeAll(board, steps)
   return {
@@ -542,18 +583,103 @@ export function growthPlan(
       return '这种牌不按普通房间摆'
     if (kind === 'path' && grow([{ ...state, hand: [card] }]).length)
       return '能放，但会占掉以后摆房间的格，模拟里没有好处'
-    const legal = state.kind.flatMap((taken, cell) =>
-      !taken && anchorFor(after, card, id(cell)) ? [cell] : [],
+    if (kind === 'sacrificial chamber' && state.kind.includes(kind))
+      return '神廟里只能有一间'
+    const spare = state.kind.some(
+      (taken, cell) => !taken && !!anchorFor(after, card, id(cell)),
     )
-    if (!legal.length)
-      return kind === 'sacrificial chamber' && state.kind.includes(kind)
-        ? '神廟里只能有一间'
-        : '盘面上没有能接它的位置'
-    const free = legal.filter((cell) => !ground.closed[cell])
-    if (!free.length) return '只剩建築師四边或中路上段的空格，这些要留空'
-    if (free.every((cell) => onRoute(state, cell)))
-      return '只剩两条链靠墙要走的格子，先留空'
-    return '剩下的位置会接出闭环、卡住链头或转换旁边的房'
+      ? '。别处能挂的格会接成闭环，或挡住以后走链'
+      : ''
+    const heads = [-1, 1].map((side) => {
+      const reach =
+        side < 0 ? Math.min(...state.chain) : Math.max(...state.chain)
+      return reach ? state.chain.indexOf(reach) : foyer
+    })
+    if (!heads.includes(foyer)) {
+      if (kind === 'path') return `路徑只能接路徑，两个链头都是房间${spare}`
+      if (kind === 'treasure vault')
+        return `藏寶庫只能接路徑，两个链头都是房间${spare}`
+      if (kind === 'generator')
+        return `發電機放下时要挨着开口朝它的路徑，两个链头都是房间${spare}`
+    }
+    const why = [...new Set(heads)].map((head) => blocker(head, kind))
+    return [...new Set(why)].join('；') + spare
+  }
+
+  /** Why a kept card cannot follow the room at a chain's end, naming both rooms. */
+  function blocker(head: number, kind: string): string {
+    const state = best
+    const name = displayName(kind)
+    const label = (cell: number) =>
+      cell === foyer
+        ? '門廳'
+        : `${id(cell)} ${displayName(state.kind[cell] ?? '')}`
+    const end = label(head)
+    const last = state.kind[head]!
+    if (head === foyer && poorStarts.has(kind))
+      return `門廳旁要留给能一直往下接的房，${name}后面能接的牌太少`
+    if (last !== 'path') {
+      if (kind === 'path' || kind === 'treasure vault' || kind === 'generator')
+        return `${end}不是路徑，接不了${name}`
+      if (!touches(last, kind)) {
+        const next = growable.filter((other) => touches(last, other))
+        return `${end}不连${name}，只连${next.map(displayName).join('、')}`
+      }
+      if (capped(ground, state, kind, head))
+        return `${end}已经连着一间${name}，第二间可能不连`
+    }
+    const cells = ground.next[head].filter(
+      ([cell, out]) =>
+        !state.kind[cell] && (last !== 'path' || state.exits[head] & out),
+    )
+    if (!cells.length) return `${end}旁边没有能接的空格`
+    const open = cells.filter(([cell]) => !ground.closed[cell])
+    if (!open.length) return `${end}旁边的空格挨着建築師或中路上段，要留空`
+    if (last !== 'path' && converts(kind, last)) {
+      const turning = open.find(
+        ([cell]) => !barracksLink(ground, state, kind, cell, head),
+      )
+      if (turning) return turnReason(turning[0], head, kind, end)
+    }
+    const hits = open.flatMap(([cell]) =>
+      ground.next[cell].flatMap(([other]) =>
+        other !== head && state.kind[other] ? [label(other)] : [],
+      ),
+    )
+    return hits.length
+      ? `${end}旁边的空格还挨着 ${[...new Set(hits)].join('、')}，放${name}会多连一间，接成闭环`
+      : `${end}旁边的空格要留给别的房`
+  }
+
+  /** Names the link that turning a barracks would change. */
+  function turnReason(cell: number, head: number, kind: string, end: string) {
+    const own = kind === 'garrison' || kind === 'legion barracks'
+    const barracks = own ? cell : head
+    const before = own ? kind : best.kind[head]!
+    const by = own ? best.kind[head]! : kind
+    const near = ground.next[barracks].map(([c]) =>
+      c === cell ? kind : best.kind[c],
+    )
+    const after = turnsInto(before, near)
+    if (!after) {
+      const stop = by === 'spymaster' ? 'commander' : 'armoury'
+      return `${end}：${displayName(before)}已经挨着${displayName(stop)}，再挨${displayName(by)}时转不转不确定，链可能断`
+    }
+    const lost = ground.next[barracks].find(([c]) => {
+      const k = best.kind[c]
+      return (
+        c !== head &&
+        k &&
+        k !== 'path' &&
+        touches(k, before) !== touches(k, after)
+      )
+    })
+    return (
+      `${end}：${displayName(by)}会把${displayName(before)}转成${displayName(after)}` +
+      (lost
+        ? `，它和 ${id(lost[0])} ${displayName(best.kind[lost[0]]!)}的连接会变，链会断`
+        : `，两间就不连了`)
+    )
   }
 }
 
@@ -600,12 +726,13 @@ export function growthRound(
     (a, b) => partners(roomKind(a)) - partners(roomKind(b)),
   )
   for (const card of byUse) if (tray - used >= maxMedallions) spend(card, false)
-  const held = left.map((card) => ({
-    card,
-    reason: growthPlan({ ...grown, cards: [card] }, weights).steps.length
-      ? '这轮接不长链，留到能接的时候用'
-      : '盘面上没有能接它的位置',
-  }))
+  const held = left.map((card) => {
+    const { steps, reasons } = growthPlan({ ...grown, cards: [card] }, weights)
+    return {
+      card,
+      reason: steps.length ? '这轮接不长链，留到能接的时候用' : reasons[0],
+    }
+  })
   return {
     steps,
     kept: plan.kept,
