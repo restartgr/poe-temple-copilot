@@ -1521,13 +1521,19 @@ export function snakeGrowthPlan(
       locked: false,
     })),
   ]
-  const kindAt = (id: string) =>
-    roomKind(placed.find((room) => room.id === id)?.type ?? '')
-  const turns = (cell: string, anchor: string) =>
-    [kindAt(cell), kindAt(anchor)].sort().join() === 'garrison,spymaster'
+  const settled = settleBarracks({ ...board, rooms: placed })
+  /** The barracks among a step's two rooms that turns, and what it becomes. */
+  const turned = (cells: string[]) =>
+    cells.flatMap((cell) => {
+      const from = placed.find(({ id }) => id === cell)
+      const to = settled.find(({ id }) => id === cell)
+      return from && to && from.type !== to.type
+        ? [`${displayName(from.type)}会转成${displayName(to.type)}，仍然连着`]
+        : []
+    })
   const after: Board = {
     ...board,
-    rooms: settleBarracks({ ...board, rooms: placed }),
+    rooms: settled,
     edges: [
       ...board.edges,
       ...steps.flatMap(({ cell, anchor }): Board['edges'] =>
@@ -1537,7 +1543,7 @@ export function snakeGrowthPlan(
   }
   const uses = steps.filter(({ bonus }) => bonus).length
   return {
-    steps: steps.map(({ card, cell, anchor, role, bonus }) => ({
+    steps: steps.map(({ card, cell, anchor, role, bonus, longRow }) => ({
       card,
       cell,
       anchor,
@@ -1545,8 +1551,11 @@ export function snakeGrowthPlan(
         bonus && role === 'bait'
           ? '聖徽满了拿不到新的，先用掉最难接链的这个，挂在旁边当诱饵'
           : roleReason[role] +
-            (turns(cell, anchor)
-              ? '；衛兵挨着情報師会转成軍團營房，仍然连着'
+            turned([cell, anchor])
+              .map((note) => `；${note}`)
+              .join('') +
+            (longRow
+              ? '；PPT 成品里鑄造師和魔像工坊能一直交替。若游戏里这格没有高亮，点它选「保留此空格」，会重算'
               : ''),
       ruleId: bonus ? 'snake-refresh-medallion' : 'snake-growth',
       tier: 1,

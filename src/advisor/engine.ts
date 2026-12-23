@@ -64,7 +64,9 @@ export const upgrades: readonly Upgrade[] = [
     contested: 'TIER-12u',
   },
   { target: 'alchemy lab', source: 'thaumaturge', max: 2 },
-  { target: 'corruption chamber', source: 'thaumaturge', max: 1 },
+  // The 1.0 slides (P.06) and Sulozor both give tier 3 to one between two Thaumaturges, so the
+  // second counts and links. PoE2DB lists the pair without "x2".
+  { target: 'corruption chamber', source: 'thaumaturge', max: 2 },
   { target: 'corruption chamber', source: 'sacrificial chamber', max: 1 },
 ]
 
@@ -97,7 +99,6 @@ export const capLinks: ReadonlySet<string> = new Set(
   [
     ['garrison', 'armoury'],
     ['armoury', 'alchemy lab'],
-    ['corruption chamber', 'thaumaturge'],
     ['legion barracks', 'spymaster'],
     ['transcendent barracks', 'synthflesh lab'],
   ].map(([target, source]) => `${target}<${source}`),
@@ -342,8 +343,10 @@ function ruleTier(
     ).length
     tier = Math.max(1, Math.min(count, 3))
   } else if (mirrorTier[cell.kind]) {
+    const source = around.some(({ kind }) => kind === mirrorTier[cell.kind])
     tier = Math.max(
-      1,
+      // The 1.0 slides (P.06) and Sulozor both show tier 2 beside a tier 1 Sacrificial Chamber.
+      cell.kind === 'thaumaturge' && source ? 2 : 1,
       ...around
         .filter(({ kind }) => kind === mirrorTier[cell.kind])
         .map((next) =>
