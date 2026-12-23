@@ -4,7 +4,11 @@ import { growthPlan, growthRound, settleBarracks } from '../src/advisor/growth'
 import { interacts, tierAt } from '../src/advisor/engine'
 import { placementIsAvailable } from '../src/advisor/placements'
 import { spendMedallion } from '../src/advisor/medallions'
-import { snakePlan, type SnakeTemplatePlan } from '../src/advisor/snake'
+import {
+  snakePlan,
+  snakeWarnings,
+  type SnakeTemplatePlan,
+} from '../src/advisor/snake'
 import { loadPlaybooks } from '../src/main/storage'
 import { sessionReducer } from '../src/renderer/src/session'
 import { initial, type Board, type Room } from '../src/shared/model'
@@ -483,4 +487,31 @@ it('keeps a Spymaster off a Garrison that holds a Commander', () => {
   ).toBe(false)
   const beside = make([...rooms, room('7,6', 'Spymaster')], [])
   expect(settleBarracks(beside)).toEqual(beside.rooms)
+})
+
+it('throws an idle medallion away before it spends a room on a full tray', async () => {
+  const pack = (await loadPlaybooks('strategies')).packs.find(
+    ({ id }) => id === 'monster-snake',
+  )!
+  const rooms = ['smithy', 'treasure vault', 'golem works', 'smithy', 'smithy']
+  const board = trayBoard(rooms, { "Hayoxi's Medallion": 1 })
+  const { steps, medallions = [] } = snakePlan(board, pack) as SnakeTemplatePlan
+  expect(steps).toEqual([])
+  const thrown = medallions.filter(({ discard }) => discard)
+  expect(thrown.map(({ name }) => name)).toEqual(["Hayoxi's Medallion"])
+  expect(spendMedallion(board, thrown[0]).medallions).not.toHaveProperty(
+    "Hayoxi's Medallion",
+  )
+})
+
+it('warns about an exposed Spymaster only when another one stands', async () => {
+  const pack = (await loadPlaybooks('strategies')).packs.find(
+    ({ id }) => id === 'monster-snake',
+  )
+  const one = [room('8,4', open), room('8,5', 'Garrison')]
+  const spy = room('8,6', 'Spymaster')
+  const said = (rooms: Room[]) =>
+    snakeWarnings(make(rooms, []), pack).filter((text) => text.includes('刺杀'))
+  expect(said([...one, spy])).toEqual([])
+  expect(said([...one, spy, room('7,4', 'Spymaster')])[0]).toContain('8,6')
 })

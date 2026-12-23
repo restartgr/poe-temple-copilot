@@ -16,7 +16,11 @@ import {
   type SnakeTemplatePlan,
 } from '../../advisor/snake'
 import { queenEntrance, queenGate, queenRoute } from '../../advisor/queen'
-import { placementIsAvailable, placementLabel } from '../../advisor/placements'
+import {
+  foyerCell,
+  placementIsAvailable,
+  placementLabel,
+} from '../../advisor/placements'
 import { planHand, quipolatlTarget } from '../../advisor/engine'
 import type { TempleApi } from '../../shared/ipc'
 import {
@@ -159,6 +163,11 @@ function App({
   const board = session.board
   const room = board.rooms.find(({ id }) => id === selected)
   const active = session.history.find(({ id }) => id === session.activeRoundId)
+  const losses = new Map(
+    (active?.afterPlacement ? active.roomRemovals : [])
+      .filter(({ kind }) => kind === 'collapse')
+      .map((loss) => [loss.room.id, loss]),
+  )
   const replayBoard =
     replay && session.history.find(({ id }) => id === replay.id)?.[replay.stage]
   const pack = packs.find(({ id }) => id === board.strategy)
@@ -300,6 +309,40 @@ function App({
     )
   }
 
+  /** One click records a loss, the next makes it a Path, the third takes it back. */
+  function markLoss(id: string): boolean {
+    const target = board.rooms.find((item) => item.id === id)
+    const loss = losses.get(id)
+    const fixed = ['architect', 'entrance', "atziri's chamber"]
+    if (
+      !loss &&
+      (!target ||
+        id === foyerCell(board.size) ||
+        fixed.includes(roomKind(target.type)))
+    )
+      return false
+    // The Architect may land on a cleared cell; that is no longer this room's cell.
+    if (loss && target && fixed.includes(roomKind(target.type))) return false
+    const name = `${id} ${displayName((loss?.room ?? target!).type)}`
+    setSelected(id)
+    setSelectedPlacement(undefined)
+    if (!loss) {
+      dispatch({ type: 'removeRoom', id, kind: 'collapse' })
+      setEditorMessage(
+        `已记 ${name} 塌了。${roomKind(target!.type) === 'path' ? '再点一次恢复。' : '再点一次改成变路徑，点第三次恢复。'}`,
+      )
+      return true
+    }
+    dispatch({ type: 'restoreRoom', id })
+    if (loss.becamePath || roomKind(loss.room.type) === 'path')
+      setEditorMessage(`已恢复 ${name}。`)
+    else {
+      dispatch({ type: 'removeRoom', id, kind: 'collapse', becamePath: true })
+      setEditorMessage(`已记 ${name} 变成路徑。再点一次恢复。`)
+    }
+    return true
+  }
+
   function recordArchitect(id: string) {
     if (!isCellInBounds(id, board.size) || board.rooms.some((r) => r.id === id))
       return
@@ -331,6 +374,8 @@ function App({
       }
       return
     }
+    if (!linking && active?.afterPlacement && canMarkRound && markLoss(id))
+      return
     if (linking) {
       setLinking(false)
       if (
@@ -412,7 +457,10 @@ function App({
     }
     const typeChanged = room && roomKind(room.type) !== roomKind(value.type)
     patch({
-      rooms: [...board.rooms.filter(({ id }) => id !== value.id), value],
+      rooms: [
+        ...board.rooms.filter(({ id }) => id !== value.id),
+        { ...value, ...(room?.upgraded && !typeChanged && { upgraded: true }) },
+      ],
       ...(typeChanged &&
         board.refreshPaths && {
           refreshPaths: board.refreshPaths.filter((id) => id !== value.id),
@@ -562,19 +610,20 @@ function App({
       const next = placementStep()
       if (next) return next
       const medallion = medallions?.find(
-        ({ name, use }) => use && !skipped.includes(active.id + name),
+        ({ name, use, discard }) =>
+          (use || discard) && !skipped.includes(active.id + name),
       )
       if (medallion)
         return {
           stage: `${phase ?? '摆放'} 聖徽`,
-          title: `使用${medallionLabel(medallion)}`,
-          detail: `${medallion.text}。开启神廟后就不能对房间用了。`,
+          title: `${medallion.discard ? '丢掉' : '使用'}${medallionLabel(medallion)}`,
+          detail: `${medallion.text}。${medallion.discard ? '' : '开启神廟后就不能对房间用了。'}`,
           action: {
-            label: '已在游戏里用掉',
+            label: medallion.discard ? '已在游戏里丢掉' : '已在游戏里用掉',
             run: () => patch(spendMedallion(board, medallion)),
           },
           skip: {
-            label: '游戏里用不了，跳过',
+            label: medallion.discard ? '不丢，留着' : '游戏里用不了，跳过',
             run: () => setSkipped([...skipped, active.id + medallion.name]),
           },
         }
@@ -603,10 +652,10 @@ function App({
     return {
       stage: '打完神廟后',
       title: pack?.snake
-        ? '记录炸点。建築師换位时点新格，再点「记录建築師新位置」'
-        : '在棋盘上点每个不穩定的房间，按游戏里的结果记录',
+        ? '在棋盘上点塌掉的房。建築師换位时点新格，再点「记录建築師新位置」'
+        : '在棋盘上点每个塌掉的房间',
       detail:
-        '房间消失点「记录房间不穩定」；变成路徑点「不穩定后变成路徑」。记完后点下面按钮结束本轮，没有房间不穩定也直接点。',
+        '点一次记为消失，再点一次改成变路徑，点第三次恢复。记完点下面按钮结束本轮，没塌也直接点。',
       action: canMarkRound
         ? {
             label: '本轮结束',
@@ -749,11 +798,14 @@ function App({
                       ]),
                     )
                   }
+                  lost={new Set(losses.keys())}
                   onSelect={selectCell}
                   onRemove={removeAt}
                 />
                 <p className="board-hint">
-                  左键选格 · 空格上点房间图标直接添加 · 右键删除房间
+                  {active?.afterPlacement
+                    ? '左键点塌掉的房 · 再点变路徑 · 第三次恢复'
+                    : '左键选格 · 空格上点房间图标直接添加 · 右键删除房间'}
                 </p>
               </>
             )}

@@ -12,7 +12,10 @@ import { displayName } from '../shared/rooms'
 
 const edgeKey = ([a, b]: Edge) => [a, b].sort().join(':')
 const sameRoom = (a: Room, b: Room) =>
-  a.type === b.type && a.tier === b.tier && a.locked === b.locked
+  a.type === b.type &&
+  a.tier === b.tier &&
+  a.locked === b.locked &&
+  !a.upgraded === !b.upgraded
 
 /** Cards removed and added, counting copies. */
 function cardDelta(before: string[], after: string[]) {
@@ -37,6 +40,7 @@ const trackedFields = [
   'snakeStage',
   'queen',
   'reservedCells',
+  'tierFour',
 ] as const
 
 /** What changed between two boards, or undefined when nothing did. */
@@ -115,6 +119,7 @@ const actionLabels: Record<string, string> = {
   board: '编辑棋盘',
   place: '按建议摆放',
   removeRoom: '移除房间',
+  restoreRoom: '取消刚记的塌房',
   queenAction: '女王短线操作',
   observeCards: '记下本轮手牌',
   stepNote: '备注',

@@ -33,6 +33,7 @@ const room = z.object({
   type: text,
   tier: z.number().min(1).max(4),
   locked: z.boolean(),
+  upgraded: z.boolean().optional(),
 })
 const snapshot = z.object({
   rooms: z.array(room),
@@ -62,6 +63,7 @@ const board = snapshot
     strategy: text.default(initial.board.strategy),
     refreshPaths: z.array(coordinate).optional(),
     reservedCells: z.array(coordinate).optional(),
+    tierFour: z.boolean().optional(),
     uromotiRooms: z
       .array(z.string().refine((k) => k === '' || cardKinds.includes(k)))
       .max(99)

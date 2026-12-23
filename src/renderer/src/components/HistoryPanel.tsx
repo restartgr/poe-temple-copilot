@@ -85,6 +85,25 @@ function download(rounds: Round[], filename: string) {
   save(exportRounds(rounds), 'application/json', filename)
 }
 
+/** Cells placed and lost over the last five finished rounds, straight from the records. */
+export function recentTotals(history: Round[]): string | undefined {
+  const done = history
+    .filter((round) => round.afterPlacement && round.afterCollapse)
+    .slice(-5)
+  if (!done.length) return
+  const placed = done.reduce(
+    (sum, { before, afterPlacement }) =>
+      sum + afterPlacement!.rooms.length - before.rooms.length,
+    0,
+  )
+  const lost = done.reduce(
+    (sum, { roomRemovals }) =>
+      sum + roomRemovals.filter(({ kind }) => kind === 'collapse').length,
+    0,
+  )
+  return `最近 ${done.length} 轮：多摆 ${placed} 格，塌 ${lost} 格`
+}
+
 export function HistoryPanel({
   history,
   active,
@@ -104,6 +123,7 @@ export function HistoryPanel({
   const [importMessage, setImportMessage] = useState('')
   const [importing, setImporting] = useState(false)
   const record = history.find(({ id }) => id === replay?.id)
+  const recent = recentTotals(history)
 
   async function importFile(file: File) {
     setImporting(true)
@@ -233,6 +253,7 @@ export function HistoryPanel({
         </>
       ) : (
         <>
+          {recent && <p className="hint">{recent}</p>}
           {!active && (
             <button className="primary" disabled={!canStart} onClick={onStart}>
               开始新一轮

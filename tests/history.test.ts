@@ -297,3 +297,42 @@ it('spends only the confirmed room medallion, leaving hand cards unchanged', () 
   expect(placed.board.medallions).toEqual({ "Uromoti's Medallion": 1 })
   expect(parseSession(placed).board.refreshPaths).toEqual(['8,5'])
 })
+
+it('takes back a loss recorded by mistake', () => {
+  const rooms = ['8,4', '8,3', '8,2'].map((id) => ({
+    id,
+    type: id === '8,4' ? 'Path' : 'Garrison',
+    tier: 2,
+    locked: false,
+  }))
+  const edges: [string, string][] = [
+    ['8,4', '8,3'],
+    ['8,3', '8,2'],
+  ]
+  const board = { ...initial.board, version: '1.0', rooms, edges }
+  const start = (['start', 'mark'] as const).reduce(
+    (session: Session, type) =>
+      sessionReducer(
+        session,
+        type === 'start'
+          ? { type, round: { ...round, before: board } }
+          : { type, stage: 'afterPlacement' },
+      ),
+    { ...initial, board },
+  )
+  for (const becamePath of [undefined, true]) {
+    const lost = sessionReducer(start, {
+      type: 'removeRoom',
+      id: '8,3',
+      kind: 'collapse',
+      becamePath,
+    })
+    expect(lost.history[0].roomRemovals).toHaveLength(1)
+    const back = sessionReducer(lost, { type: 'restoreRoom', id: '8,3' })
+    expect(back.history[0].roomRemovals).toEqual([])
+    expect(back.board.rooms).toHaveLength(3)
+    expect(back.board.rooms).toContainEqual(rooms[1])
+    expect(back.board.edges).toHaveLength(2)
+  }
+  expect(sessionReducer(start, { type: 'restoreRoom', id: '8,3' })).toBe(start)
+})
