@@ -1544,7 +1544,7 @@ export function snakeGrowthPlan(
   }
   const uses = steps.filter(({ bonus }) => bonus).length
   return {
-    steps: steps.map(({ card, cell, anchor, role, bonus, longRow }) => ({
+    steps: steps.map(({ card, cell, anchor, role, bonus }) => ({
       card,
       cell,
       anchor,
@@ -1554,10 +1554,7 @@ export function snakeGrowthPlan(
           : roleReason[role] +
             turned([cell, anchor])
               .map((note) => `；${note}`)
-              .join('') +
-            (longRow
-              ? '；PPT 成品里鑄造師和魔像工坊能一直交替。若游戏里这格没有高亮，点它选「保留此空格」，会重算'
-              : ''),
+              .join(''),
       ruleId: bonus ? 'snake-refresh-medallion' : 'snake-growth',
       tier: 1,
       score: 0,

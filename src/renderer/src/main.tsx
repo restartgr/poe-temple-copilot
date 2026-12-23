@@ -516,7 +516,7 @@ function App({
     return {
       stage: `${phase ?? '摆放'} 第 ${active.placements.length + 1} 步 / 共 ${total} 步`,
       title: `${step.ruleId === 'snake-refresh-medallion' ? '使用烏爾摩堤聖徽，把' : '把'}「${displayName(step.card)}」摆到 ${step.cell}（棋盘上的 ①）`,
-      detail: `${step.reason}。游戏里这一格不能放时，改用下方房间编辑手动记录实际位置。`,
+      detail: `${step.reason}。游戏里这一格不亮时，点这格，在下方选「保留此空格」，会重新算。`,
       action: {
         label:
           step.ruleId === 'snake-refresh-medallion'

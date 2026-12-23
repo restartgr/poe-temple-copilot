@@ -9,7 +9,13 @@ import {
   withoutCard,
 } from '../shared/rooms'
 import { idleMedallions } from './medallions'
-import { anchorFor, capLinks, interacts, upgrades } from './engine'
+import {
+  anchorFor,
+  commanderBehind,
+  filledBy,
+  interacts,
+  upgrades,
+} from './engine'
 
 /**
  * Grow the temple as a tree of linked rooms from the board the player has. Nothing here names a
@@ -30,11 +36,6 @@ export type GrowthStep = {
   role: 'left' | 'right' | 'path' | 'bait'
   /** Comes from an Uromoti's Medallion, not from the hand. */
   bonus?: boolean
-  /**
-   * Fourth or later in a row that alternates Golem Works and Smithies. The 1.0 board has 16 in a
-   * row, but HonorCodes/a-temple-solver says the fourth needs another link when it is placed.
-   */
-  longRow?: boolean
 }
 export type GrowthPlan = {
   steps: GrowthStep[]
@@ -225,14 +226,34 @@ function anchorOf(
     anchor = other
   }
   if (anchor < 0 || state.depth[anchor] < 0) return -1
-  // A second upgrader of these pairs may not link (CONN-7), so do not rely on it. Other pairs do:
-  // the 1.0 board alternates Golem Works and Smithies for 16 cells from the Foyer to 0,4.
-  return capped(ground, state, kind, anchor) ? -1 : anchor
+  return state.kind[anchor] !== 'path' &&
+    (filled(ground, state, kind, anchor) ||
+      rowToCommander(ground, state, kind, cell, anchor))
+    ? -1
+    : anchor
 }
 
-const capped = (ground: Ground, state: State, kind: string, anchor: number) =>
-  capLinks.has(`${state.kind[anchor]}<${kind}`) &&
-  ground.next[anchor].some(([cell]) => state.kind[cell] === kind)
+const filled = (ground: Ground, state: State, kind: string, anchor: number) =>
+  filledBy(
+    state.kind[anchor]!,
+    kind,
+    ground.next[anchor].map(([cell]) => state.kind[cell]),
+  )
+
+const rowToCommander = (
+  ground: Ground,
+  state: State,
+  kind: string,
+  cell: number,
+  anchor: number,
+) =>
+  commanderBehind(
+    kind,
+    cell,
+    anchor,
+    (at) => ground.next[at].map(([other]) => other),
+    (at) => (state.depth[at] >= 0 ? state.kind[at] : undefined),
+  )
 
 /**
  * What a Garrison or Legion Barracks beside these rooms turns into. A Spymaster makes a Legion
@@ -531,24 +552,6 @@ export function growthPlan(
   // The longest row of rooms so far decides whether a placed room is chain or bait.
   let left = Math.max(0, -Math.min(...start.chain))
   let right = Math.max(0, ...start.chain)
-  const forge = (kind: Kind) => kind === 'smithy' || kind === 'golem works'
-  const longRow = (cell: number, anchor: number) => {
-    const row = [cell, anchor]
-    for (const at of row) {
-      if (!forge(best.kind[at])) return false
-      if (row.length > 3) return true
-      if (at === cell) continue
-      const back = ground.next[at].find(
-        ([c]) =>
-          !row.includes(c) &&
-          forge(best.kind[c]) &&
-          best.kind[c] !== best.kind[at] &&
-          best.depth[c] === best.depth[at] - 1,
-      )
-      if (back) row.push(back[0])
-    }
-    return false
-  }
   const steps = best.steps.map(({ card, cell, anchor }): GrowthStep => {
     const reach = best.chain[cell]
     let role: GrowthStep['role'] = roomKind(card) === 'path' ? 'path' : 'bait'
@@ -564,7 +567,6 @@ export function growthPlan(
       cell: id(cell),
       anchor: id(anchor),
       role,
-      ...(longRow(cell, anchor) && { longRow: true }),
     }
   })
   const placed = placeAll(board, steps)
@@ -627,8 +629,8 @@ export function growthPlan(
         const next = growable.filter((other) => touches(last, other))
         return `${end}不连${name}，只连${next.map(displayName).join('、')}`
       }
-      if (capped(ground, state, kind, head))
-        return `${end}已经连着一间${name}，第二间可能不连`
+      const most = filled(ground, state, kind, head)
+      if (most) return `${end}已经接了 ${most} 间${name}，不能再往上放`
     }
     const cells = ground.next[head].filter(
       ([cell, out]) =>
@@ -643,6 +645,8 @@ export function growthPlan(
       )
       if (turning) return turnReason(turning[0], head, kind, end)
     }
+    if (open.every(([cell]) => rowToCommander(ground, state, kind, cell, head)))
+      return `${end}往回一路接到指揮官，中间有衛兵，这条链上不能放${name}`
     const hits = open.flatMap(([cell]) =>
       ground.next[cell].flatMap(([other]) =>
         other !== head && state.kind[other] ? [label(other)] : [],
