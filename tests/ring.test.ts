@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { anchorFor } from '../src/advisor/engine'
-import { growthRound, settleBarracks } from '../src/advisor/growth'
+import { settleBarracks } from '../src/advisor/growth'
 import { emptyHoles } from '../src/advisor/hole'
 import { ringPlan, ringRoad, ringTarget, ringWall } from '../src/advisor/ring'
 import { snakePlan } from '../src/advisor/snake'
@@ -118,18 +118,65 @@ describe('road snake', () => {
     expect(ringPlan(board, pack).status.join()).toContain('外圈搭满了')
   })
 
-  it('makes 3,5 the only landing cell before the Architect is fought', () => {
+  const isPath = (card: string) => roomKind(card) === 'path'
+  const middle = ['2,4', '3,4', '4,4', '5,4', '6,4', '5,3', '5,5', '4,5']
+
+  it('reaches the Architect round the outside, never up the middle', () => {
     const { board, plan } = lay(start('2,5'), Array(22).fill(open))
-    expect(emptyHoles(board)).toEqual([ringTarget])
-    expect(plan.status[0]).toContain('去打建築師')
+    const placed = plan.steps.map(({ cell }) => cell)
+    for (const cell of middle) expect(placed).not.toContain(cell)
+    expect(plan.status[0]).toContain('去打他')
+    expect(emptyHoles(board)).toContain(ringTarget)
+    expect(ringRoad.filter((cell) => !placed.includes(cell))).toEqual([])
   })
 
-  it('says when the Architect stands in the way of the road', () => {
-    const { plan } = lay(start('1,6'), Array(22).fill(open))
-    expect(plan.status[0]).toContain('挡着临时路徑')
+  it('lays the rest of the ring from the other side when he stands on it', () => {
+    const { plan } = lay(start('1,5'), Array(24).fill(open))
     const placed = plan.steps.map(({ cell }) => cell)
-    expect(placed).toContain('1,7')
-    expect(placed).not.toContain('1,5')
+    for (const cell of ['1,7', '1,6', '1,1', '1,3'])
+      expect(placed).toContain(cell)
+    for (const cell of middle) expect(placed).not.toContain(cell)
+    expect(plan.status.join()).toContain('要把他引到 3,5')
+  })
+
+  it('goes along the wall, not the middle, when the first road cells are taken', () => {
+    const board = start('1,5')
+    board.rooms.push(
+      ...['7,4', '6,4'].map((cell) => room(cell, open)),
+      ...['7,3', '7,5'].map((cell) => room(cell, 'Garrison')),
+      ...['8,3', '8,2', '8,1', '8,0', '7,0'].map((cell) =>
+        room(cell, 'Treasure Vault'),
+      ),
+    )
+    const { plan } = lay(board, [open, 'Garrison', 'Garrison', 'Alchemy Lab'])
+    expect(plan.steps[0].cell).toBe('8,5')
+    // The next Path goes there, so no room does.
+    expect(plan.steps.map(({ cell }) => cell)).not.toContain('8,6')
+  })
+
+  it('adds nothing to an old road through the target, so that it can fall', () => {
+    const board = start('1,5')
+    board.rooms.push(
+      ...['7,4', '6,4', '5,4', '4,4', '3,4', '3,5', '4,3'].map((cell) =>
+        room(cell, open),
+      ),
+      room('3,6', 'Alchemy Lab'),
+      room('7,5', 'Garrison'),
+      room('1,8', 'Currency Vault'),
+    )
+    const { plan } = lay(board, [
+      open,
+      open,
+      'Armoury',
+      'Garrison',
+      'Smithy',
+      'Commander',
+    ])
+    expect(plan.steps.length).toBeGreaterThan(3)
+    for (const { anchor } of plan.steps)
+      expect(['4,4', '3,4', '3,5', '3,6', '4,3']).not.toContain(anchor)
+    expect(plan.status.join()).toContain('3,4、3,5、3,6 挡着')
+    expect(plan.status.join()).toContain('1,8 通貨密庫占着外圈')
   })
 
   it('names rooms that stand on the road', () => {
@@ -138,27 +185,40 @@ describe('road snake', () => {
     expect(ringPlan(board, pack).status.join()).toContain('7,5 已经有房间')
   })
 
-  it('grows like the usual snake while he and rooms stand on the road', () => {
-    const board = start('1,6')
-    board.rooms.push(
-      room('7,4', open),
-      room('7,5', 'Garrison'),
-      room('8,5', 'Commander'),
-    )
-    board.cards = ['Smithy', 'Garrison', 'Alchemy Lab', open]
+  it('grows like the usual snake while rooms stand on the road', () => {
+    const board = start(ringTarget)
+    board.rooms.push(room('7,4', open), room('7,5', 'Garrison'))
+    board.cards = ['Smithy', 'Garrison', 'Alchemy Lab']
     const plan = ringPlan(board, pack)
-    const usual = growthRound(board)
-    expect(plan.steps.map(({ card, cell }) => [card, cell])).toEqual(
-      usual.steps.map(({ card, cell }) => [card, cell]),
-    )
+    expect(plan.steps.length).toBeGreaterThan(1)
+    for (const { cell } of plan.steps) expect(ringRoad).not.toContain(cell)
     expect(plan.status.join()).toContain('不空等')
-    // Once he has left the road, its cells stay free so that the rooms on it can fall.
-    board.rooms[1] = room(ringTarget, "Architect's Chamber")
-    for (const { cell } of ringPlan(board, pack).steps)
-      expect(ringRoad).not.toContain(cell)
   })
 
-  it('keeps spare rooms off the cells the snake still needs', () => {
+  it('hangs fodder on the snake without a loop, and left of the Foyer', () => {
+    const board = start(ringTarget)
+    board.rooms.push(
+      ...ringRoad.slice(0, 5).map((cell) => room(cell, open)),
+      ...ringWall
+        .slice(5)
+        .map((cell, i) => room(cell, i % 2 ? 'Golem Works' : 'Smithy')),
+    )
+    const sides: string[] = []
+    let next = board
+    for (let i = 0; i < 8; i++) {
+      const { board: after, plan } = lay(next, ['Armoury', 'Armoury', open])
+      next = after
+      for (const step of plan.steps)
+        if (step.reason.includes('不成环')) {
+          sides.push(step.cell)
+          expect(ringWall).toContain(step.anchor)
+        }
+      if (!i) expect(plan.status.join()).toContain('門廳左边本轮放')
+    }
+    expect(sides.length).toBeGreaterThan(0)
+  })
+
+  it('keeps spare rooms off the road and the empty square', () => {
     const { plan } = lay(start('2,5'), [
       open,
       open,
@@ -167,10 +227,10 @@ describe('road snake', () => {
       'Smithy',
       'Armoury',
     ])
-    const spare = plan.steps.filter(({ card }) => roomKind(card) !== 'path')
+    const spare = plan.steps.filter(({ card }) => !isPath(card))
     expect(spare.length).toBeGreaterThan(1)
     for (const { cell } of spare)
-      for (const list of [ringWall, ringRoad, ['2,4', '3,5', '4,6']])
+      for (const list of [ringRoad, ['2,4', '3,5', '4,6']])
         expect(list).not.toContain(cell)
   })
 
