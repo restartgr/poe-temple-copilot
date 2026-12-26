@@ -715,22 +715,29 @@ function App({
             >
               <option value="smithy-hydra">鑄造師 Hydra</option>
               <option value="monster-snake">蛇链</option>
+              <option value="road-snake">长蛇链（Fearless，试验）</option>
               <option value="queen-rush">阿茲里短线</option>
               {packs
                 .filter(
                   ({ id }) =>
-                    !['smithy-hydra', 'monster-snake', 'queen-rush'].includes(
-                      id,
-                    ),
+                    ![
+                      'smithy-hydra',
+                      'monster-snake',
+                      'road-snake',
+                      'queen-rush',
+                    ].includes(id),
                 )
                 .map(({ id }) => (
                   <option key={id} value={id}>
                     {id}
                   </option>
                 ))}
-              {!['smithy-hydra', 'monster-snake', 'queen-rush'].includes(
-                board.strategy,
-              ) &&
+              {![
+                'smithy-hydra',
+                'monster-snake',
+                'road-snake',
+                'queen-rush',
+              ].includes(board.strategy) &&
                 !pack && (
                   <option value={board.strategy}>{board.strategy}</option>
                 )}
