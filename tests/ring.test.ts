@@ -143,6 +143,12 @@ describe('road snake', () => {
     expect(placed).not.toContain('1,5')
   })
 
+  it('names rooms that stand on the road', () => {
+    const board = start(ringTarget)
+    board.rooms.push(room('7,4', open), room('7,5', 'Garrison'))
+    expect(ringPlan(board, pack).status.join()).toContain('7,5 已经有房间')
+  })
+
   it('keeps spare rooms off the cells the snake still needs', () => {
     const { plan } = lay(start('2,5'), [
       open,

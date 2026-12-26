@@ -276,6 +276,14 @@ export function ringPlan(board: Board, pack: Playbook): SnakeTemplatePlan {
     `临时路徑 ${roadLength()} / ${ringRoad.length} 格，外圈长链 ${wallRooms} / ${ringWall.length} 间，往里 ${innerRooms} / ${ringInner.length} 间。`,
     '没掉聖徽的房间可以跳过，攒满 6 个就走。鑄造師、魔像工坊的聖徽留给长链。',
   ]
+  const inWay = road.slice(0, roadGoal()).filter((cell) => {
+    const kind = kindAt(cell)
+    return kind && kind !== 'path'
+  })
+  if (inWay.length)
+    status.push(
+      `${inWay.join('、')} 已经有房间，占着临时路徑的位置，要等它们塌掉才能接着铺。`,
+    )
   const used = done
     ? ringRoad.filter(
         (cell, i) =>
