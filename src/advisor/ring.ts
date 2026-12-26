@@ -13,10 +13,10 @@ import {
   settleBarracks,
   type GrowthRound,
 } from './growth'
-import { emptyHoles, reached, square } from './hole'
 import { medallionNotes } from './medallions'
 import { adjacentOffsets, offsetCell } from './placements'
 import type { SnakeTemplatePlan } from './snake'
+import { wrapRound, type WrapRole } from './wrap'
 
 /**
  * Fearless's long snake, in the order Fubgun's guide builds it (2026-12): a temporary road one cell
@@ -32,7 +32,7 @@ export const ringRoad = cells(
   '7,4 7,5 7,6 7,7 6,7 5,7 4,7 3,7 2,7 1,7 1,6 1,5 1,4 1,3 1,2 1,1',
 )
 /** Extra road that leaves the target as the only cell with eight empty neighbours. */
-const herding = cells('2,1 3,1 4,1 2,3 3,3 4,3')
+export const herding = cells('2,1 3,1 4,1 2,3 3,3 4,3')
 /** The wall from the Foyer to the far corner: three rooms, then Smithies and Golem Works in turn. */
 export const ringWall = [
   ...cells('8,5 8,6 8,7 8,8 7,8 6,8 5,8 4,8 3,8 2,8 1,8 0,8'),
@@ -45,7 +45,7 @@ const vault = /vault|access|extraction/
 const around = (id: string) =>
   adjacentOffsets.map((delta) => offsetCell(id, delta))
 
-type Role = 'road' | 'herd' | 'wall' | 'inner' | 'usual' | 'fodder'
+type Role = WrapRole | 'road' | 'wall' | 'inner' | 'side' | 'usual'
 type Placed = {
   card: string
   cell: string
@@ -55,11 +55,133 @@ type Placed = {
 }
 const reasons: Record<Role, string> = {
   road: '铺临时路徑：以后外圈的魔像工坊靠它才放得下，用过的一段会自己塌掉',
-  herd: `占住空地，让 ${ringTarget} 成为唯一四周全空的格，建築師才会刷过去`,
+  reach: '接到建築師：打他一次，他才会换位置',
+  wrap: `绕圈铺路，不走中间：把别处占住，建築師才会刷到 ${ringTarget}`,
+  press: `占住这附近的空地，建築師就不容易刷到这里，更可能去 ${ringTarget}`,
   wall: '外圈长链：从最远那头往門廳倒着接',
   inner: '接长长链的另一头，往里走',
   usual: '长链还开不了头，先按原来的「蛇链」摆',
+  side: '挂在长链旁边挡刀：只连这一间，不成环',
   fodder: '挡刀房：不连长链，替它挡塌房',
+}
+
+/** Vaults on the wall stay until they are opened and finished once (Fubgun's guide, step 1). */
+const vaultNote = (board: Board) => {
+  const cells = board.rooms
+    .filter(
+      ({ id, type }) => ringWall.includes(id) && vault.test(roomKind(type)),
+    )
+    .map(({ id, type }) => `${id} ${displayName(type)}`)
+  return cells.length
+    ? [`${cells.join('、')}占着外圈的位置，要接通并打完一次才会消失。`]
+    : []
+}
+const skipNote =
+  '在房间里按住 Alt 看掉不掉聖徽，不掉的可以跳过。攒满 6 个就走。'
+
+/** The guide wants fodder left of the Foyer every round. */
+const leftNote = (steps: readonly Placed[]) => {
+  const left = steps.filter(({ cell, role }) => {
+    const [r, c] = cell.split(',').map(Number)
+    return r >= 4 && c < 4 && role !== 'inner'
+  }).length
+  return left
+    ? `門廳左边本轮放 ${left} 张挡刀，不和长链相连。`
+    : '門廳左边每轮都要放挡刀的，这轮手里没有放得下的牌。'
+}
+
+const planOf = (
+  board: Board,
+  pack: Playbook,
+  steps: readonly Placed[],
+  after: Board,
+  round: GrowthRound,
+  rest: Pick<SnakeTemplatePlan, 'stage' | 'status'>,
+): SnakeTemplatePlan => ({
+  steps: steps.map(({ card, cell, anchor, role, bonus }) => ({
+    card,
+    cell,
+    anchor,
+    reason: reasons[role],
+    ruleId: bonus ? 'snake-refresh-medallion' : 'snake-growth',
+    tier: 1,
+    score: 0,
+    gain: 0,
+    changes: [],
+    possible: [],
+    stage: 'plan',
+    evidence: 'candidate',
+    source: pack.snake!.source,
+    timestamp: pack.snake!.timestamp,
+  })),
+  kept: round.kept,
+  reasons: round.reasons,
+  gain: 0,
+  fodder: steps.filter(({ role }) => role === 'fodder').length,
+  problems: [],
+  medallions: medallionNotes(board, after, round, pack),
+  ...rest,
+})
+
+/** Step 1: go round the target and fight the Architect until he stands on it. */
+function openingPlan(
+  board: Board,
+  pack: Playbook,
+  architect: string,
+): SnakeTemplatePlan {
+  const ring = [...ringRoad, ...herding]
+  const opening = wrapRound(
+    board,
+    ringTarget,
+    ring,
+    new Map(ringWall.map((cell, i) => [cell, wallKind(i)])),
+  )
+  const { steps, hand, held, blockers, met, landing } = opening
+  const laid = ring.filter((id) =>
+    opening.board.rooms.some(
+      (room) => room.id === id && roomKind(room.type) === 'path',
+    ),
+  ).length
+  const chance = landing.includes(ringTarget)
+    ? landing.length === 1
+      ? `现在只有 ${ringTarget} 最空，他大概率刷到那里。`
+      : `他会刷到 ${landing.length} 个最空的格之一，${ringTarget} 是其中一个。没刷到就接着绕圈，再打。`
+    : `${ringTarget} 现在还不是最空的格，但打他能让他让开，也能多塌一些旧路。`
+  return planOf(
+    board,
+    pack,
+    steps,
+    opening.board,
+    {
+      steps: [],
+      kept: hand,
+      reasons: hand.map((card) =>
+        roomKind(card) === 'path'
+          ? '开口接不上绕圈的路，不往中间铺'
+          : `没有合适的空格放${displayName(card)}：${ringTarget} 周围和绕圈的路要留空`,
+      ),
+      chains: { left: 0, right: 0 },
+      ends: {},
+      held,
+    },
+    {
+      stage: 'architect',
+      status: [
+        met
+          ? `建築師在 ${architect}，已经接通：放完开庙去打他。${chance}`
+          : `建築師在 ${architect}，还没接通。先绕外圈接到他，不走中间。`,
+        `要把他引到 ${ringTarget}。绕圈的路 ${laid} / ${ring.length} 格。`,
+        ...(blockers.length
+          ? [
+              `${blockers.join('、')} 挡着 ${ringTarget} 那一圈，要等它们塌掉，所以不再往那边接东西。`,
+            ]
+          : []),
+        leftNote(steps),
+        ...vaultNote(board),
+        skipNote,
+      ],
+    },
+  )
 }
 
 export function ringPlan(board: Board, pack: Playbook): SnakeTemplatePlan {
@@ -70,6 +192,8 @@ export function ringPlan(board: Board, pack: Playbook): SnakeTemplatePlan {
   const architect = board.rooms.find(
     ({ type }) => roomKind(type) === 'architect',
   )?.id
+  if (architect && architect !== ringTarget)
+    return openingPlan(board, pack, architect)
   const ready = architect === ringTarget
   const at = (id: string) => now.rooms.find((room) => room.id === id)
   const kindAt = (id: string) => {
@@ -85,11 +209,10 @@ export function ringPlan(board: Board, pack: Playbook): SnakeTemplatePlan {
     kindAt(b) === 'path' &&
     opens(at(a)!.type, a, b) &&
     opens(at(b)!.type, b, a)
-  // He links to whatever stands beside him, so those cells stay free once he is in place. Until
-  // then the road may touch him: he has to be fought to move.
+  // He links to whatever stands beside him, so those cells stay free.
   const besideHim = new Set(ready ? around(ringTarget) : [])
   const blocked = (id: string) =>
-    id === architect || besideHim.has(id) || vault.test(kindAt(id) ?? '')
+    besideHim.has(id) || vault.test(kindAt(id) ?? '')
   const stop = ringRoad.findIndex(blocked)
   const road = stop < 0 ? ringRoad : ringRoad.slice(0, stop)
   const roadLength = () => {
@@ -164,18 +287,6 @@ export function ringPlan(board: Board, pack: Playbook): SnakeTemplatePlan {
     const after = road[length + 1]
     return putPath(cell, after ? [before, after] : [before], 'road')
   }
-  const herd = () => {
-    if (ready || roadLength() < ringRoad.length) return false
-    const from: Record<string, string> = {
-      '2,1': '1,1',
-      '3,1': '2,1',
-      '4,1': '3,1',
-      '2,3': '1,3',
-      '3,3': '2,3',
-      '4,3': '3,3',
-    }
-    return herding.some((cell) => putPath(cell, [from[cell]], 'herd'))
-  }
   const growWall = () => {
     const done = run()
     if (!done) {
@@ -185,9 +296,10 @@ export function ringPlan(board: Board, pack: Playbook): SnakeTemplatePlan {
       for (let i = ringWall.length - 1; i > 3; i--)
         if (
           wallKind(i) === 'golem works' &&
-          around(ringWall[i]).some((cell) => reached.includes(cell))
+          around(ringWall[i]).some((cell) => reached.includes(cell)) &&
+          putKind('golem works', ringWall[i], 'wall')
         )
-          return putKind('golem works', ringWall[i], 'wall')
+          return true
       return false
     }
     const near = done.near - 1
@@ -203,27 +315,22 @@ export function ringPlan(board: Board, pack: Playbook): SnakeTemplatePlan {
       const kind = kindAt(cell)
       return kind && kind !== 'path'
     })
-  // The wall cannot start while he or a room stands on the road. Keeping its cells empty would only
-  // cost rooms, so until then the board grows as usual. The road stays free only when it can be
-  // laid to reach him, or when he has left it and just the rooms on it still have to fall.
+  // The wall cannot start while a room stands on the road. Until then the board grows as usual and
+  // only the road stays free, so that those rooms can fall.
   const waiting = stop >= 0 || (!run() && inWay().length > 0)
-  if (!waiting) while (growWall() || layRoad() || herd());
-  const met = !!architect && reached(now).has(architect)
-  const laying = waiting && (stop < 0 || (!met && !inWay().length))
-  if (laying) while (layRoad());
+  if (waiting) while (layRoad());
+  else while (growWall() || layRoad());
 
   // Everything else lengthens the far end, or takes the hits left of the Foyer or loose inside the
   // snake. The cells the wall still needs and the target's empty square stay free.
   const finished = run()
   const chain = finished ? ringWall.slice(finished.near, finished.far + 1) : []
   const kept = waiting
-    ? laying
-      ? road
-      : []
+    ? road
     : [
         ...ringWall.slice(0, finished && finished.far + 1),
         ...road.slice(0, roadGoal()),
-        ...(ready ? around(ringTarget) : [...square(ringTarget), ...herding]),
+        ...besideHim,
       ]
   // Smithy and Golem Works medallions wait for the wall.
   const loose = extras.filter(
@@ -243,30 +350,30 @@ export function ringPlan(board: Board, pack: Playbook): SnakeTemplatePlan {
     put(
       card,
       cell,
-      waiting ? 'usual' : role === 'right' ? 'inner' : 'fodder',
+      waiting
+        ? 'usual'
+        : role === 'right'
+          ? 'inner'
+          : chain.includes(anchorFor(now, card, cell)?.id ?? '')
+            ? 'side'
+            : 'fodder',
       bonus,
     )
 
   const done = run()
   const wallRooms = done ? done.far - done.near + 1 : 0
   const total = done ? Math.max(wallRooms, spare.chains.right) : 0
-  const landing = emptyHoles(now)
-  const only = landing.length === 1 && landing[0] === ringTarget
   const status = [
-    !architect
-      ? '先在棋盘上标出建築師的位置。'
-      : ready
-        ? `建築師已在 ${ringTarget}，别再打他。`
-        : only
-          ? `现在只有 ${ringTarget} 四周全空：放完开庙去打建築師，他大概率刷到那里。`
-          : stop >= 0
-            ? `建築師在 ${architect}，挡着临时路徑。${met ? '他已经接通，去打他一次' : '先接到他打一次'}，让他换位置。`
-            : `建築師在 ${architect}，要让他到 ${ringTarget}。先把临时路徑铺完，再占住别的空地。`,
+    ready
+      ? `建築師已在 ${ringTarget}，别再打他。`
+      : '先在棋盘上标出建築師的位置。',
     `临时路徑 ${roadLength()} / ${ringRoad.length} 格，外圈 ${wallRooms} / ${ringWall.length} 间，整条长链 ${total} 间。`,
     ...(waiting
       ? ['长链现在还开不了头。在那之前按原来的「蛇链」摆，不空等。']
       : []),
-    `没掉聖徽的房间可以跳过，攒满 6 个就走。${waiting ? '' : '鑄造師、魔像工坊的聖徽留给长链。'}`,
+    leftNote(steps),
+    ...vaultNote(board),
+    `${skipNote}${waiting ? '' : '鑄造師、魔像工坊的聖徽留给长链。'}`,
   ]
   const standing = inWay()
   if (standing.length)
@@ -307,30 +414,8 @@ export function ringPlan(board: Board, pack: Playbook): SnakeTemplatePlan {
       ? spare.held
       : extras.map((card) => ({ card, reason: '留给长链，轮到这种房再用' })),
   }
-  return {
-    steps: steps.map(({ card, cell, anchor, role, bonus }) => ({
-      card,
-      cell,
-      anchor,
-      reason: reasons[role],
-      ruleId: bonus ? 'snake-refresh-medallion' : 'snake-growth',
-      tier: 1,
-      score: 0,
-      gain: 0,
-      changes: [],
-      possible: [],
-      stage: 'plan',
-      evidence: 'candidate',
-      source: pack.snake!.source,
-      timestamp: pack.snake!.timestamp,
-    })),
-    kept: round.kept,
-    reasons: round.reasons,
-    gain: 0,
-    fodder: steps.filter(({ role }) => role === 'fodder').length,
+  return planOf(board, pack, steps, now, round, {
     stage: ready ? 'chains' : 'architect',
     status,
-    problems: [],
-    medallions: medallionNotes(board, now, round, pack),
-  }
+  })
 }
