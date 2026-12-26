@@ -1,5 +1,6 @@
 import { refreshRoute } from './refresh'
 import { growthRound, settleBarracks } from './growth'
+import { ringPlan } from './ring'
 import { medallionNotes, type MedallionNote } from './medallions'
 import { holeState, holeStep, square as squareOf } from './hole'
 import type {
@@ -1587,6 +1588,12 @@ export function snakePlan(
   pack: Playbook | undefined,
   before: Board = board,
 ): HandPlan {
+  if (
+    pack?.id === 'road-snake' &&
+    board.size === 9 &&
+    isSupportedVersion(board.version)
+  )
+    return ringPlan(board, pack)
   const grown = snakeGrowthPlan(board, pack)
   if (grown) return grown
   const template = snakeTemplatePlan(board, pack, before)

@@ -108,7 +108,7 @@ export function CardsPanel({
                   {hint
                     ? `${hint.order === 0 ? '★ ' : ''}第 ${hint.order + 1} 步 → ${hint.cell}`
                     : plan
-                      ? board.strategy === 'monster-snake'
+                      ? ['monster-snake', 'road-snake'].includes(board.strategy)
                         ? '暂未用'
                         : '不用摆'
                       : ''}

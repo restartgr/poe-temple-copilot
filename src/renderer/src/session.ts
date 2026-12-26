@@ -178,10 +178,9 @@ export function sessionReducer(session: Session, action: Action): Session {
           ...((bonus || placement.ruleId === 'snake-refresh') && {
             refreshPaths: [...(board.refreshPaths ?? []), room.id],
           }),
-          rooms:
-            board.strategy === 'monster-snake'
-              ? settleBarracks({ ...board, rooms: [...board.rooms, room] })
-              : [...board.rooms, room],
+          rooms: ['monster-snake', 'road-snake'].includes(board.strategy)
+            ? settleBarracks({ ...board, rooms: [...board.rooms, room] })
+            : [...board.rooms, room],
           edges: ['foyer', 'unlinked'].includes(placement.anchor)
             ? board.edges
             : [...board.edges, [placement.anchor, placement.cell]],

@@ -10,6 +10,7 @@ describe('shipped strategy packs', () => {
     expect(packs.map(({ id }) => id).sort()).toEqual([
       'monster-snake',
       'queen-rush',
+      'road-snake',
       'smithy-hydra',
     ])
     for (const pack of packs) {
