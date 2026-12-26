@@ -396,9 +396,11 @@ function tiers(ground: Ground, state: State): [number, number] {
   return [sum, deep]
 }
 
+/** `run` names a chain that starts elsewhere than at the Foyer. It grows on from its last cell. */
 export function growthPlan(
   board: Board,
   weights: GrowthWeights = growthWeights,
+  run: readonly string[] = [],
 ): GrowthPlan {
   const ground = groundOf(board)
   const { size } = board
@@ -461,6 +463,21 @@ export function growthPlan(
       queue.push(other)
     }
   }
+  const from = run
+    .map((cell) => cell.split(',').map(Number))
+    .map(([r, c]) => r * size + c)
+    .filter((cell) => start.depth[cell] >= 0)
+  from.forEach((cell, i) => (start.chain[cell] = i + 1))
+  // Rooms that already hang beyond the run belong to it too.
+  for (const cell of from)
+    for (const [other] of ground.next[cell]) {
+      const kind = start.kind[other]
+      if (!kind || kind === 'path' || kind === 'architect') continue
+      if (start.chain[other] || start.depth[other] < 0) continue
+      if (!touches(start.kind[cell]!, kind)) continue
+      start.chain[other] = start.chain[cell] + 1
+      from.push(other)
+    }
   const sides = (state: State) => {
     return Math.max(...state.chain) - Math.min(...state.chain)
   }
@@ -703,8 +720,9 @@ const partners = (kind: string) =>
 export function growthRound(
   board: Board,
   weights: GrowthWeights = growthWeights,
+  run: readonly string[] = [],
 ): GrowthRound {
-  const plan = growthPlan(board, weights)
+  const plan = growthPlan(board, weights, run)
   const steps = [...plan.steps]
   let { chains, ends } = plan
   let grown = placeAll(board, steps)
@@ -712,7 +730,7 @@ export function growthRound(
   const tray = heldMedallions(board)
   let used = 0
   const spend = (card: string, onlyChain: boolean) => {
-    const more = growthPlan({ ...grown, cards: [card] }, weights)
+    const more = growthPlan({ ...grown, cards: [card] }, weights, run)
     const step = more.steps[0]
     if (!step || (onlyChain && step.role !== 'left' && step.role !== 'right'))
       return false
@@ -736,7 +754,11 @@ export function growthRound(
   for (const card of byUse)
     if (kept - used > maxMedallions - freeMedallionSlots) spend(card, false)
   const held = left.map((card) => {
-    const { steps, reasons } = growthPlan({ ...grown, cards: [card] }, weights)
+    const { steps, reasons } = growthPlan(
+      { ...grown, cards: [card] },
+      weights,
+      run,
+    )
     return {
       card,
       reason: steps.length ? '这轮接不长链，留到能接的时候用' : reasons[0],

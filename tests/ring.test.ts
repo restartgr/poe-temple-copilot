@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { anchorFor, interacts } from '../src/advisor/engine'
-import { settleBarracks } from '../src/advisor/growth'
+import { anchorFor } from '../src/advisor/engine'
+import { growthRound, settleBarracks } from '../src/advisor/growth'
 import { emptyHoles } from '../src/advisor/hole'
-import {
-  ringInner,
-  ringPlan,
-  ringRoad,
-  ringTarget,
-  ringWall,
-} from '../src/advisor/ring'
+import { ringPlan, ringRoad, ringTarget, ringWall } from '../src/advisor/ring'
 import { snakePlan } from '../src/advisor/snake'
 import { loadPlaybooks } from '../src/main/storage'
 import type { Board } from '../src/shared/model'
@@ -83,50 +77,45 @@ describe('road snake', () => {
     expect([...order].sort()).toEqual([...ringWall].sort())
   })
 
-  it('grows the other end inwards from 0,1', () => {
+  it('lengthens the far end with any room that links', () => {
     let board = start(ringTarget)
-    board = {
-      ...board,
-      rooms: [
-        ...board.rooms,
-        ...ringWall.map((cell, i) =>
-          room(
-            cell,
-            ['Thaumaturge', 'Alchemy Lab', 'Armoury'][i] ??
-              (i % 2 ? 'Smithy' : 'Golem Works'),
-          ),
-        ),
-      ],
-    }
-    const cells: string[] = []
-    for (let i = 0; i < ringInner.length; i++) {
-      const next = lay(board, [ringInner[i][1]])
+    // The road past 1,3 has done its work and collapsed.
+    board.rooms.push(
+      ...ringRoad.slice(0, -2).map((cell) => room(cell, open)),
+      room('0,3', 'Golem Works'),
+      room('0,2', 'Smithy'),
+      room('0,1', 'Golem Works'),
+      room('0,0', 'Smithy'),
+    )
+    const far: string[] = []
+    let status = ''
+    for (let i = 0; i < 6; i++) {
+      const next = lay(board, ['Armoury', 'Garrison', 'Alchemy Lab'])
       board = next.board
-      cells.push(...next.plan.steps.map(({ cell }) => cell))
+      status = next.plan.status.join()
+      far.push(
+        ...next.plan.steps
+          .filter(({ reason }) => reason.includes('另一头'))
+          .map(({ cell }) => cell),
+      )
     }
-    expect(cells).toEqual(ringInner.map(([cell]) => cell))
-    expect(ringPlan(board, pack).status.join()).toContain('两头都搭好了')
+    expect(['1,0', '1,1', '1,2']).toContain(far[0])
+    expect(far.length).toBeGreaterThan(3)
+    expect(status).toContain('外圈 4 / 20 间，整条长链')
   })
 
-  it('names only links that hold, with no loop among the finished rooms', () => {
-    const kinds = new Map<string, string>([
-      ...ringWall.map((cell, i): [string, string] => [
-        cell,
-        ['thaumaturge', 'alchemy lab', 'armoury'][i] ??
-          (i % 2 ? 'smithy' : 'golem works'),
-      ]),
-      ...ringInner.map(([cell, kind]): [string, string] => [
-        cell,
-        ['3,1', '4,2'].includes(cell) ? 'legion barracks' : kind,
-      ]),
-    ])
-    let links = 0
-    for (const [cell, kind] of kinds) {
-      const [r, c] = cell.split(',').map(Number)
-      for (const other of [`${r + 1},${c}`, `${r},${c + 1}`])
-        if (kinds.has(other) && interacts(kind, kinds.get(other)!)) links++
-    }
-    expect(links).toBe(kinds.size - 1)
+  it('says when the wall is full', () => {
+    const board = start(ringTarget)
+    board.rooms.push(
+      ...ringWall.map((cell, i) =>
+        room(
+          cell,
+          ['Thaumaturge', 'Alchemy Lab', 'Armoury'][i] ??
+            (i % 2 ? 'Smithy' : 'Golem Works'),
+        ),
+      ),
+    )
+    expect(ringPlan(board, pack).status.join()).toContain('外圈搭满了')
   })
 
   it('makes 3,5 the only landing cell before the Architect is fought', () => {
@@ -147,6 +136,26 @@ describe('road snake', () => {
     const board = start(ringTarget)
     board.rooms.push(room('7,4', open), room('7,5', 'Garrison'))
     expect(ringPlan(board, pack).status.join()).toContain('7,5 已经有房间')
+  })
+
+  it('grows like the usual snake while he and rooms stand on the road', () => {
+    const board = start('1,6')
+    board.rooms.push(
+      room('7,4', open),
+      room('7,5', 'Garrison'),
+      room('8,5', 'Commander'),
+    )
+    board.cards = ['Smithy', 'Garrison', 'Alchemy Lab', open]
+    const plan = ringPlan(board, pack)
+    const usual = growthRound(board)
+    expect(plan.steps.map(({ card, cell }) => [card, cell])).toEqual(
+      usual.steps.map(({ card, cell }) => [card, cell]),
+    )
+    expect(plan.status.join()).toContain('不空等')
+    // Once he has left the road, its cells stay free so that the rooms on it can fall.
+    board.rooms[1] = room(ringTarget, "Architect's Chamber")
+    for (const { cell } of ringPlan(board, pack).steps)
+      expect(ringRoad).not.toContain(cell)
   })
 
   it('keeps spare rooms off the cells the snake still needs', () => {
