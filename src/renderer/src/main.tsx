@@ -1093,9 +1093,12 @@ function App({
                   selectedPlacement?.card,
                   selectedPlacement?.anchor,
                   room?.id,
+                  room?.tier,
+                  room?.upgraded,
                 ])}
                 selected={selected}
                 room={room}
+                roomTier={room && tierAt(board, room.id)}
                 placement={selectedPlacement}
                 onCancelPlacement={() => setSelectedPlacement(undefined)}
                 linking={linking}
@@ -1106,6 +1109,22 @@ function App({
                     rooms: board.rooms.map((item) =>
                       item === room ? { ...item, locked: !item.locked } : item,
                     ),
+                  })
+                }
+                onToggleRaised={() =>
+                  patch({
+                    rooms: board.rooms.map((item) => {
+                      if (item !== room) return item
+                      const { upgraded, ...plain } = item
+                      const tier = tierAt(board, item.id) ?? item.tier
+                      return upgraded
+                        ? { ...plain, tier: Math.max(1, tier - 1) }
+                        : {
+                            ...item,
+                            tier: Math.min(4, tier + 1),
+                            upgraded: true,
+                          }
+                    }),
                   })
                 }
                 onToggleLink={() => {

@@ -749,3 +749,7 @@ table.collapse td {
 .reward button {
   margin: 3px;
 }
+
+svg text.tier.raised {
+  fill: #9be08a;
+}

@@ -22,12 +22,15 @@ const editableRooms = roomCatalog.filter((room) => !excluded.has(room.kind))
 type Props = {
   selected: string
   room?: Room
+  /** The room's tier with its neighbours counted. */
+  roomTier?: number
   placement?: Placement
   onCancelPlacement: () => void
   linking: boolean
   canCollapse: boolean
   onRecord: (room: Room) => void
   onToggleLock: () => void
+  onToggleRaised: () => void
   onToggleLink: () => void
   onRemove: (kind: RoomRemoval['kind'], becamePath?: boolean) => void
 }
@@ -35,20 +38,21 @@ type Props = {
 export function RoomEditor({
   selected,
   room,
+  roomTier,
   placement,
   onCancelPlacement,
   linking,
   canCollapse,
   onRecord,
   onToggleLock,
+  onToggleRaised,
   onToggleLink,
   onRemove,
 }: Props) {
-  const [type, setType] = useState(
-    placement?.card ??
-      (room && roomKind(room.type) === 'path' ? room.type : 'Path'),
-  )
-  const [tier, setTier] = useState('1')
+  const [type, setType] = useState(placement?.card ?? room?.type ?? 'Path')
+  // The tier the game shows, so a room can be corrected straight away.
+  const shown = roomTier ?? room?.tier ?? 1
+  const [tier, setTier] = useState(String(placement ? 1 : shown))
   const [changed, setChanged] = useState(false)
   const tierValue = Number(tier)
   const kind = roomKind(type)
@@ -76,7 +80,7 @@ export function RoomEditor({
           : `${type}（不在 PoE2DB 房间表）`}
         {room && !placement && (
           <span>
-            （已记录：{displayName(room.type)} · {room.tier} 階）
+            （已记录：{displayName(room.type)} · {shown} 階）
           </span>
         )}
       </p>
@@ -99,7 +103,7 @@ export function RoomEditor({
                   : candidate.type[0],
               )
               if (room && candidate.kind === roomKind(room.type))
-                setTier(String(room.tier))
+                setTier(String(shown))
               else if (!candidate.tiers.some((t) => t.tier === tierValue))
                 setTier(String(candidate.tiers[0].tier))
             }}
@@ -185,6 +189,11 @@ export function RoomEditor({
             <button onClick={onToggleLock} aria-pressed={room.locked}>
               瓦爾羅特聖徽保护
             </button>
+            {roomKind(room.type) !== 'path' && (
+              <button onClick={onToggleRaised} aria-pressed={!!room.upgraded}>
+                用过克特帕托聖徽
+              </button>
+            )}
             <button className="danger" onClick={() => onRemove('manual')}>
               手动删除
             </button>
