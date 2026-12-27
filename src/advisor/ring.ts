@@ -96,7 +96,7 @@ const planOf = (
   steps: readonly Placed[],
   after: Board,
   round: GrowthRound,
-  rest: Pick<SnakeTemplatePlan, 'stage' | 'status'>,
+  rest: Pick<SnakeTemplatePlan, 'stage' | 'status' | 'roads'>,
 ): SnakeTemplatePlan => ({
   steps: steps.map(({ card, cell, anchor, role, bonus }) => ({
     card,
@@ -166,6 +166,7 @@ function openingPlan(
     },
     {
       stage: 'architect',
+      roads: { keep: ring, used: [] },
       status: [
         met
           ? `建築師在 ${architect}，已经接通：放完开庙去打他。${chance}`
@@ -390,10 +391,6 @@ export function ringPlan(board: Board, pack: Playbook): SnakeTemplatePlan {
           ),
       )
     : []
-  if (used.length && hand.some((c) => roomKind(c) === 'sacrificial chamber'))
-    status.push(
-      `手里有獻祭之室：可以用它拆掉用过的路徑 ${used.at(-1)}。只能从末端开始拆。`,
-    )
   if (ready && wallRooms === ringWall.length)
     status.push(
       '外圈搭满了。和建築師接上那几步容易弄坏整条链，文档只说照视频做，App 不推荐这几步。',
@@ -417,5 +414,6 @@ export function ringPlan(board: Board, pack: Playbook): SnakeTemplatePlan {
   return planOf(board, pack, steps, now, round, {
     stage: ready ? 'chains' : 'architect',
     status,
+    roads: { keep: ringRoad.filter((cell) => !used.includes(cell)), used },
   })
 }

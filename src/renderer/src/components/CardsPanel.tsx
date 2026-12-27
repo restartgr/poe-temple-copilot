@@ -18,11 +18,12 @@ import {
   sameCard,
   type Exit,
 } from '../../../shared/rooms'
+import { isSacrificeCard, sacrificeCard } from '../../../advisor/sacrifice'
 import { PathIcon } from './PathIcon'
 import { RoomIcon } from './RoomIcon'
 
 /** Room types that come as ordinary Room Cards (not conversions, fixed or restricted rooms). */
-const cardRooms = cardKinds.flatMap(
+const cardRooms = [...cardKinds, roomKind(sacrificeCard)].flatMap(
   (kind) => roomCatalog.find((room) => room.kind === kind) ?? [],
 )
 
@@ -53,11 +54,17 @@ export function CardsPanel({
   const [editing, setEditing] = useState<number>()
   const held = heldMedallions(board)
   const extras = addedRooms(board)
-  const full = board.cards.length >= maxCards
+  // The red Sacrifice Room card came on top of a full hand of six (seen in game, 2026-12-28).
+  const ordinary = (cards: string[]) =>
+    cards.filter((card) => !isSacrificeCard(card)).length
+  const count = ordinary(board.cards)
+  const sacrifice = board.cards.some(isSacrificeCard)
+  const full = count >= maxCards && sacrifice
   function setCards(cards: string[]) {
-    // The console never offers more than six cards; close the picker once the hand is full.
-    if (cards.length > maxCards) return
-    if (cards.length === maxCards) setPicker(undefined)
+    // The console never offers more than six ordinary cards.
+    if (ordinary(cards) > maxCards) return
+    if (cards.filter(isSacrificeCard).length > 1) return
+    if (ordinary(cards) === maxCards) setPicker(undefined)
     onChange({ cards })
     onCommitCards()
   }
@@ -83,7 +90,7 @@ export function CardsPanel({
       <h2>
         本轮房间牌{' '}
         <span className="hint">
-          {board.cards.length}/{maxCards} 张
+          {count}/{maxCards} 张{sacrifice && '，另有獻祭室'}
         </span>
       </h2>
       <div className="hand">
@@ -107,11 +114,15 @@ export function CardsPanel({
                 <small className="card-hint">
                   {hint
                     ? `${hint.order === 0 ? '★ ' : ''}第 ${hint.order + 1} 步 → ${hint.cell}`
-                    : plan
-                      ? ['monster-snake', 'road-snake'].includes(board.strategy)
-                        ? '暂未用'
-                        : '不用摆'
-                      : ''}
+                    : isSacrificeCard(card)
+                      ? '摆完牌后献一格'
+                      : plan
+                        ? ['monster-snake', 'road-snake'].includes(
+                            board.strategy,
+                          )
+                          ? '暂未用'
+                          : '不用摆'
+                        : ''}
                 </small>
               </span>
               <button
@@ -173,7 +184,8 @@ export function CardsPanel({
             <>
               <p className="hint">
                 牌面写的是 1
-                階名称，上面一行就是牌面的字。密庫、皇家通道室等限制房不是普通牌，摆出后在房间编辑里记录。
+                階名称，上面一行就是牌面的字。密庫、皇家通道室等限制房不是普通牌，摆出后在房间编辑里记录。红色的獻祭室牌也在这里选，不占
+                6 张的名额。
               </p>
               <input
                 aria-label="搜索房间"

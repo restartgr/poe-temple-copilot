@@ -196,12 +196,12 @@ function chainFrom(
 /**
  * The game has no tool to remove a room or Path by hand. One goes only when a round's
  * destabilisation takes it, or through the Sacrifice tool of a Sacrificial Chamber, which
- * sacrifices one dead-end room or Path (Sulozor's room note: "Upgrades by sacrificing a dead-end
- * room or path. Use the Sacrifice tool when it appears."). So clearing is waiting: hang nothing on
+ * sacrifices one dead-end room or Path (Sulozor's room note, and seen in game on 2026-12-28; see
+ * sacrifice.ts). So clearing is waiting: hang nothing on
  * the cell, keep it a dead end, and record it once the game removed it.
  */
 const howToClear =
-  '游戏里不能手动拆房间或路徑：只能等关闭神廟时的不穩定把它删掉，或者用獻祭之室给的獻祭工具献掉一格死胡同房间或路徑（Sulozor 獻祭之室说明）。所以不要在它上面再接任何东西，让它保持死胡同；'
+  '游戏里不能手动拆房间或路徑：只能等关闭神廟时的不穩定把它删掉，或者用「獻祭室」牌献掉一格分支末端的房间或路徑。所以不要在它上面再接任何东西，让它保持死胡同；'
 
 export type RoadStep = {
   cell: string
@@ -361,6 +361,8 @@ export type SnakeTemplatePlan = HandPlan &
   SnakeReport & {
     /** Every held medallion the steps do not use: what to do with it. */
     medallions?: MedallionNote[]
+    /** Long snake: road cells a Sacrifice Room card must leave, and those it may take first. */
+    roads?: { keep: readonly string[]; used: readonly string[] }
   }
 
 function targetKind(layout: SnakeLayout, id: string): string | undefined {

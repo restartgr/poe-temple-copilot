@@ -39,6 +39,7 @@ import {
   hasMedallion,
   isCellInBounds,
   roomKind,
+  withoutCard,
 } from '../../shared/rooms'
 import { medallionCatalog } from '../../shared/poe2db'
 import {
@@ -56,6 +57,13 @@ import { BoardView } from './components/BoardView'
 import { CardsPanel } from './components/CardsPanel'
 import { HistoryPanel, type Replay } from './components/HistoryPanel'
 import { PricesPanel } from './components/PricesPanel'
+import {
+  altarOf,
+  isSacrificeCard,
+  sacrificeChoices,
+  sacrificed,
+  worthSacrificing,
+} from '../../advisor/sacrifice'
 import { NextStep, type Step } from './components/NextStep'
 import { QueenPanel } from './components/QueenPanel'
 import { RoomEditor } from './components/RoomEditor'
@@ -191,15 +199,17 @@ function App({
     canPlace &&
     !!(pack?.hydra || pack?.snake) &&
     isSupportedVersion(board.version)
-  const handPlan = useMemo(
-    () =>
-      planReady
-        ? pack?.snake
-          ? snakePlan(board, pack, active?.before)
-          : planHand(board, pack)
-        : undefined,
-    [planReady, board, pack, active?.before],
-  )
+  const handPlan = useMemo(() => {
+    if (!planReady) return undefined
+    // The Sacrifice Room card is not placed; it has its own step after the others.
+    const placeable = {
+      ...board,
+      cards: board.cards.filter((card) => !isSacrificeCard(card)),
+    }
+    return pack?.snake
+      ? snakePlan(placeable, pack, active?.before)
+      : planHand(placeable, pack)
+  }, [planReady, board, pack, active?.before])
   // The snake template plan already holds its fodder steps.
   const candidates = pack?.snake ? [] : hydra(board, packs, canPlace)
   const snakeReport =
@@ -568,6 +578,92 @@ function App({
     }
   }
 
+  /** The Sacrifice Room card, once every other card is placed. */
+  function sacrificeStep(): Step | undefined {
+    if (!active || !planReady || !board.cards.some(isSacrificeCard)) return
+    const key = `${active.id}sacrifice`
+    if (skipped.includes(key)) return
+    const stage = `${phase ?? '摆放'} 獻祭室`
+    const leave = {
+      label: '不献，继续',
+      run: () => {
+        setUsedOn('')
+        setSkipped([...skipped, key])
+      },
+    }
+    const altar = altarOf(board)
+    if (!altar)
+      return {
+        stage,
+        title: '棋盘上没有獻祭之室，獻祭室牌先不用',
+        detail: '游戏里已经有的话，先在棋盘上补上它的位置和階级。',
+        skip: leave,
+      }
+    const choices = sacrificeChoices(board, snakeReport?.roads).filter(
+      ({ cell }) => !skipped.includes(key + cell),
+    )
+    const best = choices[0]
+    if (!best)
+      return {
+        stage,
+        title: '獻祭室牌这轮不用',
+        detail:
+          (tierAt(board, altar.id) ?? 1) >= 3
+            ? `${altar.id} 獻祭之室已经 3 階。`
+            : '没有可以献的分支末端。',
+        skip: leave,
+      }
+    const name = (id: string) =>
+      `${id} ${displayName(board.rooms.find((r) => r.id === id)!.type)}`
+    const good = worthSacrificing(best)
+    const cell = choices.some((choice) => choice.cell === usedOn)
+      ? usedOn
+      : best.cell
+    const tier = tierAt(board, altar.id) ?? 1
+    return {
+      stage,
+      title: good
+        ? `用獻祭室献掉 ${name(best.cell)}`
+        : '獻祭室牌这轮不用：能献的都比升階值钱',
+      detail: `献掉后 ${altar.id} 獻祭之室 ${tier} 階升到 ${tier + 1} 階。只能献分支末端，后面还接着东西的格选不了。${
+        good ? '这格丢了损失最小。' : '献了会少一间有用的房，所以建议不献。'
+      }`,
+      choice:
+        choices.length > 1
+          ? {
+              label: '实际献掉',
+              value: cell,
+              options: choices.map((choice) => ({
+                value: choice.cell,
+                label: `${name(choice.cell)}${good && choice === best ? '（推荐）' : ''}`,
+              })),
+              change: setUsedOn,
+            }
+          : undefined,
+      action: {
+        label: good ? '已在游戏里献掉' : '我还是献了这格',
+        run: () => {
+          const { rooms } = sacrificed(board, cell)
+          setUsedOn('')
+          dispatch({ type: 'removeRoom', id: cell, kind: 'manual' })
+          patch({
+            rooms,
+            cards: withoutCard(board.cards, board.cards.find(isSacrificeCard)!),
+          })
+        },
+      },
+      skip: good
+        ? {
+            label: `游戏里选不了 ${cell}，换一格`,
+            run: () => {
+              setUsedOn('')
+              setSkipped([...skipped, key + cell])
+            },
+          }
+        : leave,
+    }
+  }
+
   // The single next action, so the player can follow the tool without reading the panels.
   function nextStep(): Step {
     const step = { ...roundStep(), back: backStep() }
@@ -637,6 +733,8 @@ function App({
     if (!active.afterPlacement) {
       const next = placementStep()
       if (next) return next
+      const sacrifice = sacrificeStep()
+      if (sacrifice) return sacrifice
       const medallion = medallions?.find(
         ({ name, use, discard }) =>
           (use || discard) && !skipped.includes(active.id + name),
