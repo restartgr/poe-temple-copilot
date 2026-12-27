@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   exportRounds,
+  reopenableRound,
   sessionReducer,
+  type SessionAction,
   validGridSize,
   withCurrentVersion,
 } from '../src/renderer/src/session'
@@ -12,6 +14,7 @@ import {
   type Session,
 } from '../src/shared/model'
 import { parseHistory, parseSession } from '../src/shared/schema'
+import { withStepLog } from '../src/research/steps'
 
 const syntheticRoom = { id: '10,10', type: 'Test Room', tier: 3, locked: false }
 const board = {
@@ -335,4 +338,128 @@ it('takes back a loss recorded by mistake', () => {
     expect(back.board.edges).toHaveLength(2)
   }
   expect(sessionReducer(start, { type: 'restoreRoom', id: '8,3' })).toBe(start)
+})
+
+describe('going back to a round ended too early', () => {
+  const at = (id: string, type = 'Garrison') => ({
+    id,
+    type,
+    tier: 1,
+    locked: false,
+  })
+  const opened = {
+    ...initial.board,
+    version: '1.0',
+    cards: ['Commander'],
+    rooms: [
+      at('8,4', 'Path'),
+      at('8,3'),
+      at('8,2'),
+      at('8,1'),
+      at('1,6', 'Architect'),
+    ],
+    edges: [
+      ['8,4', '8,3'],
+      ['8,3', '8,2'],
+      ['8,2', '8,1'],
+    ] as [string, string][],
+  }
+  const run = (session: Session, ...actions: SessionAction[]) =>
+    actions.reduce(withStepLog(sessionReducer), session)
+  const start = (id: string, before = opened): SessionAction => ({
+    type: 'start',
+    round: { ...round, id, before, gameVersion: '1.0' },
+  })
+  const lose = (id: string): SessionAction => ({
+    type: 'removeRoom',
+    id,
+    kind: 'collapse',
+  })
+  const end: SessionAction = { type: 'mark', stage: 'afterCollapse' }
+  const ended = run(
+    { ...initial, board: opened },
+    start('one'),
+    { type: 'mark', stage: 'afterPlacement' },
+    lose('8,1'),
+    end,
+  )
+
+  it('adopts hand edits, takes more losses and keeps the next hand', () => {
+    const edited = run(
+      ended,
+      { type: 'board', patch: { cards: ['Commander', 'Smithy'] } },
+      { type: 'removeRoom', id: '8,2', kind: 'manual' },
+      {
+        type: 'board',
+        patch: {
+          rooms: [
+            at('8,4', 'Path'),
+            at('8,3', 'Path ↗↙'),
+            at('2,5', 'Architect'),
+          ],
+        },
+      },
+    )
+    const back = parseSession(run(edited, { type: 'reopen' }))
+    expect(back.activeRoundId).toBe('one')
+    expect(back.history[0].afterCollapse).toBeUndefined()
+    expect(
+      back.history[0].roomRemovals.map(({ room, becamePath }) => [
+        room.id,
+        !!becamePath,
+      ]),
+    ).toEqual([
+      ['8,1', false],
+      ['8,3', true],
+      ['8,2', false],
+    ])
+    expect(back.history[0].steps?.at(-1)?.label).toContain('回到本轮补填塌房')
+    const done = run(back, { type: 'restoreRoom', id: '8,2' }, lose('8,4'), end)
+    expect(done.activeRoundId).toBeNull()
+    expect(done.board.cards).toEqual(['Commander', 'Smithy'])
+    expect(done.history[0].afterCollapse?.cards).toEqual(['Commander'])
+    expect(done.history[0].afterCollapse?.rooms.map(({ id }) => id)).toEqual([
+      '8,3',
+      '2,5',
+      '8,2',
+    ])
+    expect(done.history[0].roomRemovals.map(({ room }) => room.id)).toEqual([
+      '8,1',
+      '8,3',
+      '8,4',
+    ])
+    expect(reopenableRound(done)?.id).toBe('one')
+  })
+
+  it('drops a next round that was only started, and refuses once cards were placed', () => {
+    const next = run(
+      ended,
+      { type: 'board', patch: { cards: ['Smithy'] } },
+      start('two', ended.board),
+    )
+    const back = run(next, { type: 'reopen' })
+    expect(back.history.map(({ id }) => id)).toEqual(['one'])
+    expect(back.board.cards).toEqual(['Smithy'])
+    expect(back.history[0].roomRemovals).toEqual(ended.history[0].roomRemovals)
+
+    const placed = {
+      ...next,
+      history: next.history.map((item) =>
+        item.id === 'two'
+          ? { ...item, placements: [{} as Round['placements'][number]] }
+          : item,
+      ),
+    }
+    expect(sessionReducer(placed, { type: 'reopen' })).toBe(placed)
+  })
+
+  it('is not misled by older rounds imported afterwards', () => {
+    const old = {
+      ...ended.history[0],
+      id: 'old',
+      createdAt: '2025-01-01T00:00:00.000Z',
+    }
+    const imported = run(ended, { type: 'import', rounds: [old] })
+    expect(reopenableRound(imported)?.id).toBe('one')
+  })
 })

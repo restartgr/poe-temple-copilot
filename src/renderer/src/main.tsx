@@ -57,6 +57,7 @@ import { QueenPanel } from './components/QueenPanel'
 import { RoomEditor } from './components/RoomEditor'
 import { useSessionPersistence } from './persistence'
 import {
+  reopenableRound,
   roundSnapshotVersion,
   roundVersionMatches,
   withCurrentVersion,
@@ -563,7 +564,8 @@ function App({
 
   // The single next action, so the player can follow the tool without reading the panels.
   function nextStep(): Step {
-    if (!road) return roundStep()
+    const step = { ...roundStep(), back: backStep() }
+    if (!road) return step
     const roadAction = road.blocked
       ? { label: '查看冲突格', run: () => selectCell(road.cell) }
       : {
@@ -572,7 +574,27 @@ function App({
         }
     // The game has no way to remove a road by hand, so this never leads: the round's own step
     // (place cards, start the temple, end the round) always shows, the road rides along.
-    return { ...roundStep(), also: { text: road.title, action: roadAction } }
+    return { ...step, also: { text: road.title, action: roadAction } }
+  }
+
+  /** For a round ended by a wrong click, before its losses were recorded. */
+  function backStep(): Step['back'] {
+    const last = reopenableRound(session)
+    if (!last) return
+    const number = session.history.indexOf(last) + 1
+    return {
+      label: `第 ${number} 轮塌房没记完？回去补填`,
+      run: () => {
+        setLinking(false)
+        setSelected('')
+        setSelectedPlacement(undefined)
+        clearAccessCells()
+        dispatch({ type: 'reopen' })
+        setEditorMessage(
+          `已回到第 ${number} 轮。结束后你手动删掉的房间已算作塌掉，继续点还没记的就行。`,
+        )
+      },
+    }
   }
 
   function roundStep(): Step {
@@ -650,7 +672,9 @@ function App({
       }
     }
     return {
-      stage: '打完神廟后',
+      stage: active.reopened
+        ? `补填第 ${session.history.indexOf(active) + 1} 轮塌房`
+        : '打完神廟后',
       title: pack?.snake
         ? '在棋盘上点塌掉的房。建築師换位时点新格，再点「记录建築師新位置」'
         : '在棋盘上点每个塌掉的房间',
@@ -658,10 +682,11 @@ function App({
         '点一次记为消失，再点一次改成变路徑，点第三次恢复。记完点下面按钮结束本轮，没塌也直接点。',
       action: canMarkRound
         ? {
-            label: '本轮结束',
+            label: active.reopened ? '补填完成' : '本轮结束',
             run: () => {
               setSelectedPlacement(undefined)
               clearAccessCells()
+              setEditorMessage('')
               dispatch({ type: 'mark', stage: 'afterCollapse' })
             },
           }

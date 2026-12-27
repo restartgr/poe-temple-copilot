@@ -96,6 +96,8 @@ export type Round = {
   before: Board
   afterPlacement?: Board
   afterCollapse?: Board
+  /** Went back to it after it was ended; the hand now belongs to the next round. */
+  reopened?: boolean
   availableCards: string[]
   recommendations: string[]
   actualActions: string[]
