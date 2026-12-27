@@ -66,6 +66,23 @@ export type GrowthWeights = {
   chain: number
   edge: number
   beam: number
+  forge?: ForgeWeights
+}
+/**
+ * What the player farms: tier 3 and 4 Smithies give an Infuser each run. The numbers were chosen by
+ * simulation (strategies/research/smithy-chain.md), not taken from the game.
+ */
+export type ForgeWeights = {
+  /** Worth of a linked Smithy at tiers 1 to 4. */
+  smithy: readonly [number, number, number, number]
+  /** A Smithy below tier 3 with a free cell for its Golem Works. */
+  golemCell: number
+  /** A Smithy below tier 3 beside a Path, where power can reach it. */
+  road: number
+  /** Taken off for every tier of an Armoury: it only links here. */
+  armoury: number
+  /** An end that may fall without hurting a Smithy, and the same taken off for Smithy ends. */
+  ends: number
 }
 export const growthWeights: GrowthWeights = {
   placed: -3,
@@ -78,6 +95,21 @@ export const growthWeights: GrowthWeights = {
   edge: 3,
   beam: 2,
 }
+/** The same search, for boards that farm Smithies. */
+export const forgeWeights: GrowthWeights = {
+  ...growthWeights,
+  forge: {
+    smithy: [5, 20, 60, 80],
+    golemCell: 6,
+    road: 4,
+    armoury: 1,
+    ends: 8,
+  },
+}
+export const forgeKinds: ReadonlySet<string> = new Set([
+  'smithy',
+  'golem works',
+])
 
 /** Kinds that arrive as ordinary cards; the search keeps cells open for each of them. */
 const growable = [
@@ -547,6 +579,16 @@ export function growthTiers(board: Board): Map<string, number> {
   )
 }
 
+/** Tiers above the first over the linked Smithies. */
+const smithyTiers = (board: Board) => {
+  const tiers = growthTiers(board)
+  return board.rooms.reduce(
+    (sum, { id, type }) =>
+      roomKind(type) === 'smithy' ? sum + (tiers.get(id) ?? 1) - 1 : sum,
+    0,
+  )
+}
+
 /** Tiers above the lowest over the linked rooms, and the tiers of rooms linked on both sides. */
 function tiers(ground: Ground, state: State): [number, number] {
   let sum = 0
@@ -564,6 +606,44 @@ function tiers(ground: Ground, state: State): [number, number] {
     if (links > 1) deep += tier
   })
   return [sum, deep]
+}
+
+/** What the Smithies of this board are worth to the search, and how well they are shielded. */
+function forgeWorth(
+  ground: Ground,
+  state: State,
+  weights: ForgeWeights,
+): number {
+  let worth = 0
+  tierMap(ground, state).forEach((tier, cell) => {
+    if (state.depth[cell] <= 0) return
+    const kind = state.kind[cell]!
+    if (vaults.has(kind) || kind === 'architect') return
+    let links = 0
+    for (const [other, out, back] of ground.next[cell]) {
+      const k = state.kind[other]
+      if (!k) continue
+      if (kind === 'path' && !(state.exits[cell] & out)) continue
+      if (k === 'path' && !(state.exits[other] & back)) continue
+      if (kind === 'path' || k === 'path' || pair(kind, k)) links++
+    }
+    if (links < 2) worth += forgeKinds.has(kind) ? -weights.ends : weights.ends
+    if (kind === 'armoury') worth -= (tier - 1) * weights.armoury
+    if (kind !== 'smithy') return
+    worth += weights.smithy[Math.min(4, tier) - 1]
+    if (tier > 2) return
+    const near = ground.next[cell].map(([other]) => other)
+    if (
+      !near.some((other) => state.kind[other] === 'golem works') &&
+      near.some(
+        (other) => anchorOf(ground, state, 'golem works', 0, other) === cell,
+      )
+    )
+      worth += weights.golemCell
+    if (near.some((other) => state.kind[other] === 'path'))
+      worth += weights.road
+  })
+  return worth
 }
 
 /** `run` names a chain that starts elsewhere than at the Foyer. It grows on from its last cell. */
@@ -621,7 +701,8 @@ export function growthPlan(
       weights.tier * tier +
       weights.deep * deep +
       weights.chain * sides(state) +
-      weights.edge * walled(state)
+      weights.edge * walled(state) +
+      (weights.forge ? forgeWorth(ground, state, weights.forge) : 0)
     )
   }
   start.score = evaluate(start)
@@ -860,8 +941,13 @@ export function growthRound(
   const spend = (card: string, onlyChain: boolean) => {
     const more = growthPlan({ ...grown, cards: [card] }, weights, run)
     const step = more.steps[0]
-    if (!step || (onlyChain && step.role !== 'left' && step.role !== 'right'))
-      return false
+    if (!step) return false
+    const longer = step.role === 'left' || step.role === 'right'
+    const raises =
+      weights.forge &&
+      forgeKinds.has(roomKind(card)) &&
+      smithyTiers(placeAll(grown, [step])) > smithyTiers(grown)
+    if (onlyChain && !longer && !raises) return false
     steps.push({ ...step, bonus: true })
     grown = placeAll(grown, [step])
     chains = more.chains
@@ -874,9 +960,11 @@ export function growthRound(
     again = false
     for (const card of new Set(left)) if (spend(card, true)) again = true
   }
-  const byUse = [...left].sort(
-    (a, b) => partners(roomKind(a)) - partners(roomKind(b)),
-  )
+  // Smithies and Golem Works wait for the smithy chain and its corners.
+  const useful = (card: string) =>
+    partners(roomKind(card)) +
+    (weights.forge && forgeKinds.has(roomKind(card)) ? growable.length : 0)
+  const byUse = [...left].sort((a, b) => useful(a) - useful(b))
   // Idle medallions can be thrown away first, which costs no room.
   const kept = tray - idleMedallions(board)
   for (const card of byUse)

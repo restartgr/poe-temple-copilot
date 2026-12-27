@@ -9,10 +9,12 @@ import {
 import { anchorFor } from './engine'
 import {
   growthRound,
-  growthWeights,
+  forgeKinds,
+  forgeWeights,
   settleBarracks,
   type GrowthRound,
 } from './growth'
+import { forgeReasons, forgeStatus } from './forge'
 import { medallionNotes } from './medallions'
 import { adjacentOffsets, offsetCell } from './placements'
 import type { SnakeTemplatePlan } from './snake'
@@ -65,6 +67,41 @@ const reasons: Record<Role, string> = {
   fodder: '挡刀房：不连长链，替它挡塌房',
 }
 
+/** What the rooms already on the board are for, when an older temple turns into this one. */
+export function ringRoles(board: Board) {
+  const keep: string[] = []
+  const blocking: string[] = []
+  const fodder: string[] = []
+  for (const { id, type } of board.rooms) {
+    const kind = roomKind(type)
+    if (kind === 'architect' || id === '8,4') continue
+    const name = `${id} ${displayName(type)}`
+    const wall = ringWall.indexOf(id)
+    const onRoad = ringRoad.includes(id)
+    if (wall >= 0 ? kind === wallKind(wall) : onRoad && kind === 'path')
+      keep.push(name)
+    else if (
+      wall >= 0 ||
+      onRoad ||
+      id === ringTarget ||
+      around(ringTarget).includes(id)
+    )
+      blocking.push(name)
+    else fodder.push(name)
+  }
+  return { keep, blocking, fodder }
+}
+const roleNotes = (board: Board) => {
+  const { keep, blocking, fodder } = ringRoles(board)
+  const line = (label: string, names: string[]) =>
+    names.length ? [`${label}（${names.length}）：${names.join('、')}。`] : []
+  return [
+    ...line('留着', keep),
+    ...line('挡路，等它们塌或用獻祭室拆', blocking),
+    ...line('当饲料', fodder),
+  ]
+}
+
 /** Vaults on the wall stay until they are opened and finished once (Fubgun's guide, step 1). */
 const vaultNote = (board: Board) => {
   const cells = board.rooms
@@ -97,31 +134,35 @@ const planOf = (
   after: Board,
   round: GrowthRound,
   rest: Pick<SnakeTemplatePlan, 'stage' | 'status' | 'roads'>,
-): SnakeTemplatePlan => ({
-  steps: steps.map(({ card, cell, anchor, role, bonus }) => ({
-    card,
-    cell,
-    anchor,
-    reason: reasons[role],
-    ruleId: bonus ? 'snake-refresh-medallion' : 'snake-growth',
-    tier: 1,
-    score: 0,
+): SnakeTemplatePlan => {
+  const raises = forgeReasons(board, steps)
+  return {
+    steps: steps.map(({ card, cell, anchor, role, bonus }, index) => ({
+      card,
+      cell,
+      anchor,
+      reason: reasons[role] + raises[index],
+      ruleId: bonus ? 'snake-refresh-medallion' : 'snake-growth',
+      tier: 1,
+      score: 0,
+      gain: 0,
+      changes: [],
+      possible: [],
+      stage: 'plan',
+      evidence: 'candidate',
+      source: pack.snake!.source,
+      timestamp: pack.snake!.timestamp,
+    })),
+    kept: round.kept,
+    reasons: round.reasons,
     gain: 0,
-    changes: [],
-    possible: [],
-    stage: 'plan',
-    evidence: 'candidate',
-    source: pack.snake!.source,
-    timestamp: pack.snake!.timestamp,
-  })),
-  kept: round.kept,
-  reasons: round.reasons,
-  gain: 0,
-  fodder: steps.filter(({ role }) => role === 'fodder').length,
-  problems: [],
-  medallions: medallionNotes(board, after, round, pack),
-  ...rest,
-})
+    fodder: steps.filter(({ role }) => role === 'fodder').length,
+    problems: [],
+    medallions: medallionNotes(board, after, round, pack),
+    ...rest,
+    notes: [...forgeStatus(after), ...roleNotes(board)],
+  }
+}
 
 /** Step 1: go round the target and fight the Architect until he stands on it. */
 function openingPlan(
@@ -320,7 +361,21 @@ export function ringPlan(board: Board, pack: Playbook): SnakeTemplatePlan {
   // only the road stays free, so that those rooms can fall.
   const waiting = stop >= 0 || (!run() && inWay().length > 0)
   if (waiting) while (layRoad());
-  else while (growWall() || layRoad());
+  else {
+    const grow = () => {
+      while (growWall() || layRoad());
+    }
+    grow()
+    // A Smithy or Golem Works that cannot join the run yet still goes to its own wall cell where
+    // the road already passes, so the run only has to close the gap.
+    const reached = road.slice(0, roadLength())
+    for (let i = ringWall.length - 1; i > 2; i--)
+      if (
+        around(ringWall[i]).some((cell) => reached.includes(cell)) &&
+        putKind(wallKind(i), ringWall[i], 'wall')
+      )
+        grow()
+  }
 
   // Everything else lengthens the far end, or takes the hits left of the Foyer or loose inside the
   // snake. The cells the wall still needs and the target's empty square stay free.
@@ -335,7 +390,7 @@ export function ringPlan(board: Board, pack: Playbook): SnakeTemplatePlan {
       ]
   // Smithy and Golem Works medallions wait for the wall.
   const loose = extras.filter(
-    (card) => waiting || !['smithy', 'golem works'].includes(roomKind(card)),
+    (card) => waiting || !forgeKinds.has(roomKind(card)),
   )
   const spare = growthRound(
     {
@@ -344,7 +399,7 @@ export function ringPlan(board: Board, pack: Playbook): SnakeTemplatePlan {
       uromotiRooms: loose,
       reservedCells: [...(board.reservedCells ?? []), ...kept],
     },
-    growthWeights,
+    forgeWeights,
     chain,
   )
   for (const { card, cell, bonus, role } of spare.steps)

@@ -30,6 +30,7 @@ export function AdvicePanel({
   autoStage,
   snakeWarnings = [],
   snakeStatus = [],
+  notes = [],
   onSnakeStage,
 }: {
   recommendations: Recommendation[]
@@ -46,6 +47,8 @@ export function AdvicePanel({
   snakeStage?: SnakeStage
   snakeWarnings?: string[]
   snakeStatus?: string[]
+  /** Shown under the plan: Smithy tiers and what each room is for. */
+  notes?: string[]
   onSnakeStage?: (stage: SnakeStage | undefined) => void
 }) {
   const snakeStage = manualStage ?? autoStage
@@ -75,6 +78,16 @@ export function AdvicePanel({
               {hasPuhuarte &&
                 '可考虑普希瓦爾聖徽重骰房间牌（限制房间不受影响）。'}
             </p>
+          )}
+          {!!notes.length && (
+            <>
+              <h4>鑄造師</h4>
+              <ul aria-label="鑄造師">
+                {notes.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </>
           )}
           {!!handPlan.kept.length && (
             <>

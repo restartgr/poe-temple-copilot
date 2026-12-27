@@ -890,8 +890,10 @@ function App({
               }}
             >
               <option value="smithy-hydra">鑄造師 Hydra</option>
-              <option value="monster-snake">蛇链</option>
-              <option value="road-snake">长蛇链（Fearless，试验）</option>
+              <option value="road-snake">
+                铁匠链（Fubgun、Fearless 的外圈，要重盖）
+              </option>
+              <option value="monster-snake">蛇链（就地升鑄造師）</option>
               <option value="queen-rush">阿茲里短线</option>
               {packs
                 .filter(
@@ -1080,6 +1082,7 @@ function App({
                     autoStage={snakeReport?.stage}
                     snakeWarnings={snakeNotes}
                     snakeStatus={snakeReport?.status}
+                    notes={snakeReport?.notes}
                     onSnakeStage={
                       pack?.snake
                         ? (value) => {

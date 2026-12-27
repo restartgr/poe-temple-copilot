@@ -100,7 +100,8 @@ describe('road snake', () => {
       )
     }
     expect(['1,0', '1,1', '1,2']).toContain(far[0])
-    expect(far.length).toBeGreaterThan(3)
+    // The rest hangs elsewhere on purpose: loose ends take the hits for the Smithies.
+    expect(far.length).toBeGreaterThan(1)
     expect(status).toContain('外圈 4 / 20 间，整条长链')
   })
 
