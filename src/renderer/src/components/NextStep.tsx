@@ -6,6 +6,8 @@ export type Step = {
   action?: { label: string; run: () => void }
   /** Go on without doing it, for a step the game does not allow. */
   skip?: { label: string; run: () => void }
+  /** Return to the round that was ended too early. */
+  back?: { label: string; run: () => void }
   /** A second task done in the same round, e.g. removing an old road cell. */
   also?: { text: string; action?: { label: string; run: () => void } }
 }
@@ -23,6 +25,11 @@ export function NextStep({ step }: { step: Step }) {
         </button>
       )}
       {step.skip && <button onClick={step.skip.run}>{step.skip.label}</button>}
+      {step.back && (
+        <p>
+          <button onClick={step.back.run}>{step.back.label}</button>
+        </p>
+      )}
       {step.also && (
         <p className="hint">
           同时：{step.also.text}{' '}

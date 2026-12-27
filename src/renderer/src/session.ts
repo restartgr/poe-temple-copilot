@@ -3,6 +3,7 @@ import {
   type Board,
   type Round,
   type RecordedPlacement,
+  type RoomRemoval,
   type Room,
   type RoundStage,
   type Session,
@@ -25,6 +26,8 @@ type Action =
   | { type: 'board'; patch: Partial<Board> }
   | { type: 'start'; round: Round }
   | { type: 'mark'; stage: Exclude<RoundStage, 'before'> }
+  /** Goes back to the last ended round to finish recording its losses. */
+  | { type: 'reopen' }
   | { type: 'observeCards' }
   | { type: 'queenAction'; label: string; patch: Partial<Board> }
   | { type: 'draft'; id: string; note: string }
@@ -96,7 +99,8 @@ export function sessionReducer(session: Session, action: Action): Session {
           ? {
               ...session.board,
               version: CURRENT_GAME_VERSION,
-              cards: [],
+              // After going back, the hand on screen is already the next round's.
+              cards: active.reopened ? session.board.cards : [],
               ...(session.board.queen && {
                 queen: { ...session.board.queen, accessDone: undefined },
               }),
@@ -108,7 +112,11 @@ export function sessionReducer(session: Session, action: Action): Session {
             ? round
             : {
                 ...round,
-                [action.stage]: session.board,
+                [action.stage]:
+                  complete && round.reopened
+                    ? { ...session.board, cards: round.afterPlacement!.cards }
+                    : session.board,
+                ...(complete && { reopened: undefined }),
                 availableCards: complete
                   ? round.availableCards
                   : mergeObservedCards(
@@ -121,6 +129,34 @@ export function sessionReducer(session: Session, action: Action): Session {
                 actionDraft: '',
               },
         ),
+      }
+    }
+    case 'reopen': {
+      const last = reopenableRound(session)
+      if (!last) return session
+      const { afterCollapse, ...round } = last
+      const opened = last.afterPlacement!
+      return {
+        ...session,
+        board: { ...session.board, version: opened.version },
+        // A next round that has only been started is dropped; its hand stays on the board.
+        history: session.history
+          .filter((item) => item !== active)
+          .map((item) =>
+            item === last
+              ? {
+                  ...round,
+                  reopened: true,
+                  roomRemovals: lossesOnBoard(
+                    last,
+                    opened,
+                    afterCollapse!,
+                    session.board,
+                  ),
+                }
+              : item,
+          ),
+        activeRoundId: last.id,
       }
     }
     case 'observeCards':
@@ -331,6 +367,53 @@ export function sessionReducer(session: Session, action: Action): Session {
         ),
       }
   }
+}
+
+/** The newest ended round, while nothing has been placed in the next one yet. */
+export function reopenableRound(session: Session): Round | undefined {
+  const active = session.history.find(({ id }) => id === session.activeRoundId)
+  if (active?.afterPlacement || active?.placements.length) return
+  // By time, not position: imported older rounds are appended at the end.
+  return session.history
+    .filter((round) => round.afterPlacement && round.afterCollapse)
+    .reduce<Round | undefined>(
+      (newest, round) =>
+        newest && (newest.createdAt ?? '') > (round.createdAt ?? '')
+          ? newest
+          : round,
+      undefined,
+    )
+}
+
+/**
+ * Removals of a round brought in line with the current board, so rooms the player deleted by hand
+ * after ending it too early count as its losses and need not be marked again.
+ */
+function lossesOnBoard(
+  round: Round,
+  opened: Board,
+  ended: Board,
+  board: Board,
+): RoomRemoval[] {
+  const at = (rooms: Room[], id: string) => rooms.find((r) => r.id === id)
+  let removals = round.roomRemovals
+  for (const room of opened.rooms) {
+    const kind = roomKind(room.type)
+    if (['architect', 'entrance', "atziri's chamber"].includes(kind)) continue
+    const now = at(board.rooms, room.id)
+    const then = at(ended.rooms, room.id)
+    if (now?.type === then?.type) continue
+    const others = removals.filter(
+      (item) => item.kind !== 'collapse' || item.room.id !== room.id,
+    )
+    const nowKind = now && roomKind(now.type)
+    if (nowKind === kind) removals = others
+    else if (!now || nowKind === 'architect')
+      removals = [...others, { kind: 'collapse', room }]
+    else if (nowKind === 'path')
+      removals = [...others, { kind: 'collapse', room, becamePath: true }]
+  }
+  return removals
 }
 
 export function roundSnapshotVersion(round?: Round): string {

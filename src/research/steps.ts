@@ -122,6 +122,7 @@ const actionLabels: Record<string, string> = {
   restoreRoom: '取消刚记的塌房',
   queenAction: '女王短线操作',
   observeCards: '记下本轮手牌',
+  reopen: '回到本轮补填塌房',
   stepNote: '备注',
 }
 
@@ -163,14 +164,21 @@ export function withStepLog<A extends { type: string }>(
     const loggable = action as unknown as Loggable
     if (['draft', 'note', 'import', 'delete'].includes(action.type)) return next
     const id =
-      action.type === 'start' ? next.activeRoundId : session.activeRoundId
+      action.type === 'start' || action.type === 'reopen'
+        ? next.activeRoundId
+        : session.activeRoundId
     const round = next.history.find((item) => item.id === id)
     if (!round) return next
     const previous = session.history.find((item) => item.id === id)
     const diff =
       action.type === 'start' || action.type === 'stepNote'
         ? undefined
-        : diffBoards(session.board, next.board)
+        : diffBoards(
+            // What changed by hand since the round was ended.
+            (action.type === 'reopen' && previous?.afterCollapse) ||
+              session.board,
+            next.board,
+          )
     const phase = previous ? roundPhase(previous) : 'placing'
     const steps = round.steps ?? []
     const at = now()
@@ -206,7 +214,9 @@ export function withStepLog<A extends { type: string }>(
     } else {
       if (
         !diff &&
-        !['start', 'mark', 'observeCards', 'stepNote'].includes(action.type)
+        !['start', 'mark', 'reopen', 'observeCards', 'stepNote'].includes(
+          action.type,
+        )
       )
         return next
       const label = labelFor(loggable)
