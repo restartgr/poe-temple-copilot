@@ -5,6 +5,7 @@ import {
   displayName,
   exitTarget,
   isCellInBounds,
+  pathCard,
   roomKind,
   withoutCard,
   type Exit,
@@ -73,12 +74,12 @@ export const upgrades: readonly Upgrade[] = [
 /** PoE2DB Upgrades table: a Commander counts adjacent Garrisons and Transcendent Barracks, x3. */
 const commanderSources = ['garrison', 'transcendent barracks']
 /** PoE2DB Room Upgrades: these take the tier of the highest adjacent room of the given kind. */
-const mirrorTier: Record<string, string> = {
+export const mirrorTier: Record<string, string> = {
   'flesh surgeon': 'synthflesh lab',
   thaumaturge: 'sacrificial chamber',
 }
 /** Rooms PoE2DB lists no adjacency upgrade for. The tier the player entered is kept. */
-const enteredTier = new Set(['sacrificial chamber', 'spymaster'])
+export const enteredTier = new Set(['sacrificial chamber', 'spymaster'])
 
 /** PoE2DB Room Upgrades: Garrison conversions. */
 const conversions = [
@@ -341,7 +342,7 @@ export const powerCaps: ReadonlyMap<string, number> = new Map([
   ['transcendent barracks', 1],
   ['golem works', 2],
 ])
-const powerReach = (tier: number) => Math.min(2 + tier, 5)
+export const powerReach = (tier: number) => Math.min(2 + tier, 5)
 
 /** Whether a Path faces a cell. Unknown exits count as open, except for a Generator link in the strict world. */
 const faces = (cell: Cell, target: string, world?: World) =>
@@ -534,6 +535,34 @@ export function anchorFor(
                 reach.has(at) ? state.cells.get(at)?.kind : undefined,
               ))
     if (fits) return { id: cell.id, label: cell.id }
+  }
+  return undefined
+}
+
+/**
+ * A room the game took where the rules see nothing to hang it on: the neighbouring Path whose
+ * recorded shape lacks the exit that would explain it.
+ */
+export function missingExit(
+  board: Board,
+  card: string,
+  id: string,
+): { path: string; shape: string } | undefined {
+  const rest = { ...board, rooms: board.rooms.filter((r) => r.id !== id) }
+  if (roomKind(card) === 'path' || anchorFor(rest, card, id)) return undefined
+  for (const room of rest.rooms) {
+    const exits = cardExits(room.type)
+    if (!exits || !neighbors(id).includes(room.id)) continue
+    const exit = (['↗', '↘', '↙', '↖'] as const).find(
+      (key) => exitTarget(room.id, key) === id,
+    )
+    if (!exit || exits.includes(exit)) continue
+    const shape = pathCard([...exits, exit])
+    const fixed = rest.rooms.map((r) =>
+      r === room ? { ...r, type: shape } : r,
+    )
+    if (anchorFor({ ...rest, rooms: fixed }, card, id))
+      return { path: room.id, shape }
   }
   return undefined
 }

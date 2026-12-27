@@ -21,7 +21,12 @@ import {
   placementIsAvailable,
   placementLabel,
 } from '../../advisor/placements'
-import { planHand, quipolatlTarget, tierAt } from '../../advisor/engine'
+import {
+  planHand,
+  quipolatlTarget,
+  missingExit,
+  tierAt,
+} from '../../advisor/engine'
 import type { TempleApi } from '../../shared/ipc'
 import {
   initial,
@@ -499,6 +504,12 @@ function App({
         reservedCells: board.reservedCells.filter((id) => id !== value.id),
       }),
     })
+    const missing = missingExit(board, value.type, value.id)
+    setEditorMessage(
+      missing
+        ? `游戏里能放在 ${value.id}，说明 ${missing.path} 的路徑可能少记了开口。看一眼游戏，是 ${missing.shape.replace('Path ', '')} 就点 ${missing.path} 改过来，不然连接和供电会算错。`
+        : '',
+    )
   }
 
   function startRound() {
