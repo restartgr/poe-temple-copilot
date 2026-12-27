@@ -453,6 +453,7 @@ summary {
 .card-chip button {
   margin: 0;
   padding: 2px 8px;
+  white-space: nowrap;
 }
 .card-chip.add {
   padding: 8px 14px;

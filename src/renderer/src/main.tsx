@@ -172,6 +172,8 @@ function App({
   const [skipped, setSkipped] = useState<string[]>([])
   /** The room the player really used the medallion on. */
   const [usedOn, setUsedOn] = useState('')
+  /** The round in which the player wants the Sacrifice Room card first. */
+  const [sacrificeFirst, setSacrificeFirst] = useState('')
   const [replay, setReplay] = useState<Replay>()
   const { closing, saveError, retrySave } = useSessionPersistence(session)
 
@@ -582,12 +584,13 @@ function App({
   function sacrificeStep(): Step | undefined {
     if (!active || !planReady || !board.cards.some(isSacrificeCard)) return
     const key = `${active.id}sacrifice`
-    if (skipped.includes(key)) return
+    if (skipped.includes(key) && sacrificeFirst !== active.id) return
     const stage = `${phase ?? '摆放'} 獻祭室`
     const leave = {
       label: '不献，继续',
       run: () => {
         setUsedOn('')
+        setSacrificeFirst('')
         setSkipped([...skipped, key])
       },
     }
@@ -645,6 +648,7 @@ function App({
         run: () => {
           const { rooms } = sacrificed(board, cell)
           setUsedOn('')
+          setSacrificeFirst('')
           dispatch({ type: 'removeRoom', id: cell, kind: 'manual' })
           patch({
             rooms,
@@ -731,9 +735,11 @@ function App({
         action: canStart ? { label: '开始本轮', run: startRound } : undefined,
       }
     if (!active.afterPlacement) {
+      const sacrifice = sacrificeStep()
+      if (sacrifice && sacrificeFirst === active.id) return sacrifice
       const next = placementStep()
       if (next) return next
-      const sacrifice = sacrificeStep()
+      // Before the medallions: rerolling the hand may take this card away.
       if (sacrifice) return sacrifice
       const medallion = medallions?.find(
         ({ name, use, discard }) =>
@@ -972,69 +978,20 @@ function App({
           </div>
           {!replayBoard && (
             <div className="panel">
-              {pack?.snake &&
-                selected &&
-                !room &&
-                isCellInBounds(selected, board.size) && (
-                  <button onClick={() => recordArchitect(selected)}>
-                    记录建築師新位置 {selected}
-                  </button>
-                )}
-              <RoomEditor
-                key={JSON.stringify([
-                  selected,
-                  selectedPlacement?.card,
-                  selectedPlacement?.anchor,
-                  room?.id,
-                ])}
-                selected={selected}
-                room={room}
-                placement={selectedPlacement}
-                onCancelPlacement={() => setSelectedPlacement(undefined)}
-                linking={linking}
-                canCollapse={!!active?.afterPlacement && canMarkRound}
-                onRecord={recordRoom}
-                onToggleLock={() =>
-                  patch({
-                    rooms: board.rooms.map((item) =>
-                      item === room ? { ...item, locked: !item.locked } : item,
-                    ),
-                  })
+              <CardsPanel
+                board={board}
+                plan={handPlan?.steps}
+                onChange={(change) => {
+                  if (change.cards) clearAccessCells()
+                  patch(change)
+                }}
+                onCommitCards={() => dispatch({ type: 'observeCards' })}
+                onSacrifice={
+                  active && canPlace && planReady
+                    ? () => setSacrificeFirst(active.id)
+                    : undefined
                 }
-                onToggleLink={() => {
-                  setLinking(!linking)
-                  setEditorMessage('')
-                }}
-                onRemove={(kind, becamePath) => {
-                  setLinking(false)
-                  dispatch({
-                    type: 'removeRoom',
-                    id: selected,
-                    kind,
-                    becamePath,
-                  })
-                }}
               />
-              {selected && !room && (
-                <button
-                  aria-pressed={
-                    board.reservedCells?.includes(selected) ?? false
-                  }
-                  onClick={() => {
-                    const reserved = board.reservedCells ?? []
-                    patch({
-                      reservedCells: reserved.includes(selected)
-                        ? reserved.filter((id) => id !== selected)
-                        : [...reserved, selected],
-                    })
-                    setSelectedPlacement(undefined)
-                  }}
-                >
-                  {board.reservedCells?.includes(selected)
-                    ? '取消保留此格'
-                    : '保留此空格'}
-                </button>
-              )}
             </div>
           )}
         </div>
@@ -1122,15 +1079,69 @@ function App({
           </div>
           {!replayBoard && (
             <div className="panel">
-              <CardsPanel
-                board={board}
-                plan={handPlan?.steps}
-                onChange={(change) => {
-                  if (change.cards) clearAccessCells()
-                  patch(change)
+              {pack?.snake &&
+                selected &&
+                !room &&
+                isCellInBounds(selected, board.size) && (
+                  <button onClick={() => recordArchitect(selected)}>
+                    记录建築師新位置 {selected}
+                  </button>
+                )}
+              <RoomEditor
+                key={JSON.stringify([
+                  selected,
+                  selectedPlacement?.card,
+                  selectedPlacement?.anchor,
+                  room?.id,
+                ])}
+                selected={selected}
+                room={room}
+                placement={selectedPlacement}
+                onCancelPlacement={() => setSelectedPlacement(undefined)}
+                linking={linking}
+                canCollapse={!!active?.afterPlacement && canMarkRound}
+                onRecord={recordRoom}
+                onToggleLock={() =>
+                  patch({
+                    rooms: board.rooms.map((item) =>
+                      item === room ? { ...item, locked: !item.locked } : item,
+                    ),
+                  })
+                }
+                onToggleLink={() => {
+                  setLinking(!linking)
+                  setEditorMessage('')
                 }}
-                onCommitCards={() => dispatch({ type: 'observeCards' })}
+                onRemove={(kind, becamePath) => {
+                  setLinking(false)
+                  dispatch({
+                    type: 'removeRoom',
+                    id: selected,
+                    kind,
+                    becamePath,
+                  })
+                }}
               />
+              {selected && !room && (
+                <button
+                  aria-pressed={
+                    board.reservedCells?.includes(selected) ?? false
+                  }
+                  onClick={() => {
+                    const reserved = board.reservedCells ?? []
+                    patch({
+                      reservedCells: reserved.includes(selected)
+                        ? reserved.filter((id) => id !== selected)
+                        : [...reserved, selected],
+                    })
+                    setSelectedPlacement(undefined)
+                  }}
+                >
+                  {board.reservedCells?.includes(selected)
+                    ? '取消保留此格'
+                    : '保留此空格'}
+                </button>
+              )}
             </div>
           )}
           <div className="panel">
