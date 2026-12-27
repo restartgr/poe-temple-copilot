@@ -595,6 +595,15 @@ function frontier(state: State, reach: Set<string>): number {
   return count
 }
 
+/** What a board is worth: its linked rooms, every kind counting the same, and a little for each cell that can take a card. */
+export function boardValue(board: Board): number {
+  const state = stateOf(board)
+  return (
+    templeValue(state, new Map()) +
+    expansionWeight * frontier(state, reachable(state))
+  )
+}
+
 /** Wiki-free tie-break: one newly placeable cell is worth 0.2 points when scoring a Path. */
 export const expansionWeight = 0.2
 /** A move is worth making when it adds at least this much. */
