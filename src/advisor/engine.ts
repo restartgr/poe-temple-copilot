@@ -470,8 +470,9 @@ function effectiveTier(
   depth = 0,
 ): number {
   const rule = ruleTier(state, cell, world, depth)
-  // Quipolatl's tier comes on top of what the neighbours give now. The tier recorded when it was used
-  // is not kept: in game (1.0, 2026-12-28) two such rooms had dropped with the neighbours they lost.
+  // Quipolatl's tier comes on top of what the neighbours give now, not of the total when it was used.
+  // In game (1.0, 2026-12-28) all four such rooms of a board showed the rules' tier plus one, one of
+  // them after it had lost a neighbour.
   if (cell.upgraded && !enteredTier.has(cell.kind)) return rule + 1
   return Math.max(cell.tier, rule)
 }
