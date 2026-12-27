@@ -463,3 +463,40 @@ describe('going back to a round ended too early', () => {
     expect(reopenableRound(imported)?.id).toBe('one')
   })
 })
+
+it('keeps only cards entered after opening as the next hand', () => {
+  const hand = (cards: string[]): SessionAction => ({
+    type: 'board',
+    patch: { cards },
+  })
+  const open = [
+    {
+      type: 'start',
+      round: { ...round, before: { ...board, version: '1.0' } },
+    },
+    { type: 'mark', stage: 'afterPlacement' },
+  ] as SessionAction[]
+  const end = (edits: SessionAction[]) =>
+    [
+      ...open,
+      ...edits,
+      { type: 'mark', stage: 'afterCollapse' } as SessionAction,
+    ].reduce(
+      (session, action) => parseSession(sessionReducer(session, action)),
+      {
+        ...initial,
+        board: { ...board, version: '1.0', cards: ['Garrison', 'Smithy'] },
+      } as Session,
+    )
+
+  // Nothing entered: the old cards go, as before.
+  expect(end([]).board.cards).toEqual([])
+  // Old cards still in hand are cleared, the same type entered again stays.
+  const mixed = end([hand(['Garrison', 'Smithy', 'Garrison', 'Commander'])])
+  expect(mixed.board.cards).toEqual(['Garrison', 'Commander'])
+  expect(mixed.history[0].afterCollapse?.cards).toEqual(['Garrison', 'Smithy'])
+  // Old cards deleted first, then the same type entered: nothing is lost.
+  const replaced = end([hand(['Smithy']), hand([]), hand(['Garrison'])])
+  expect(replaced.board.cards).toEqual(['Garrison'])
+  expect(replaced.history[0].leftoverCards).toBeUndefined()
+})

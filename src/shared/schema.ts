@@ -162,6 +162,7 @@ const round = z
     afterPlacement: board.optional(),
     afterCollapse: board.optional(),
     reopened: z.boolean().optional(),
+    leftoverCards: z.array(z.string()).optional(),
     availableCards: z.array(z.string()).optional(),
     recommendations: z.array(z.string()).default([]),
     actualActions: z.array(z.string()).default([]),

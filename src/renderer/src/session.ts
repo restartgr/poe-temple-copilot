@@ -47,6 +47,43 @@ type Action =
   | { type: 'stepNote'; note: string }
 
 export function sessionReducer(session: Session, action: Action): Session {
+  return trackLeftovers(session, reduce(session, action))
+}
+
+const leftoversOf = (round: Round) =>
+  round.leftoverCards ?? round.afterPlacement?.cards ?? []
+
+/** `cards` without one copy of each card in `taken`. */
+function minusCards(cards: string[], taken: string[]): string[] {
+  const left = [...taken]
+  return cards.filter((card) => {
+    const index = left.indexOf(card)
+    if (index >= 0) left.splice(index, 1)
+    return index < 0
+  })
+}
+
+/** A card taken out of the hand after opening is one of this round's, when it has such a card. */
+function trackLeftovers(session: Session, next: Session): Session {
+  const id = session.activeRoundId
+  const active = session.history.find((round) => round.id === id)
+  if (
+    !active?.afterPlacement ||
+    next.activeRoundId !== id ||
+    next.board.cards === session.board.cards
+  )
+    return next
+  const gone = minusCards(session.board.cards, next.board.cards)
+  const leftoverCards = minusCards(leftoversOf(active), gone)
+  return {
+    ...next,
+    history: next.history.map((round) =>
+      round.id === id ? { ...round, leftoverCards } : round,
+    ),
+  }
+}
+
+function reduce(session: Session, action: Action): Session {
   const active = session.history.find(({ id }) => id === session.activeRoundId)
   switch (action.type) {
     case 'board': {
@@ -99,8 +136,8 @@ export function sessionReducer(session: Session, action: Action): Session {
           ? {
               ...session.board,
               version: CURRENT_GAME_VERSION,
-              // After going back, the hand on screen is already the next round's.
-              cards: active.reopened ? session.board.cards : [],
+              // Cards entered since the temple was opened are the next round's hand.
+              cards: minusCards(session.board.cards, leftoversOf(active)),
               ...(session.board.queen && {
                 queen: { ...session.board.queen, accessDone: undefined },
               }),
@@ -112,11 +149,18 @@ export function sessionReducer(session: Session, action: Action): Session {
             ? round
             : {
                 ...round,
-                [action.stage]:
-                  complete && round.reopened
-                    ? { ...session.board, cards: round.afterPlacement!.cards }
-                    : session.board,
-                ...(complete && { reopened: undefined }),
+                [action.stage]: complete
+                  ? {
+                      ...session.board,
+                      cards: round.reopened
+                        ? round.afterPlacement!.cards
+                        : leftoversOf(round),
+                    }
+                  : session.board,
+                ...(complete && {
+                  reopened: undefined,
+                  leftoverCards: undefined,
+                }),
                 availableCards: complete
                   ? round.availableCards
                   : mergeObservedCards(
@@ -147,6 +191,8 @@ export function sessionReducer(session: Session, action: Action): Session {
               ? {
                   ...round,
                   reopened: true,
+                  // This round's cards were cleared when it was first ended.
+                  leftoverCards: [],
                   roomRemovals: lossesOnBoard(
                     last,
                     opened,

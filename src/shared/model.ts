@@ -98,6 +98,8 @@ export type Round = {
   afterCollapse?: Board
   /** Went back to it after it was ended; the hand now belongs to the next round. */
   reopened?: boolean
+  /** Cards of this round still in hand after the temple was opened; the others are the next hand. */
+  leftoverCards?: string[]
   availableCards: string[]
   recommendations: string[]
   actualActions: string[]
