@@ -5,10 +5,11 @@ import {
   freeMedallionSlots,
   heldMedallions,
   maxMedallions,
+  roomKind,
   uromoti,
 } from '../shared/rooms'
 import { medallionCatalog } from '../shared/poe2db'
-import { quipolatlTarget, tierAt } from './engine'
+import { quipolatlCells, quipolatlTarget, tierAt } from './engine'
 import type { GrowthRound } from './growth'
 
 /** What to do with one held medallion this round: use it on a cell, or keep it and why. */
@@ -76,11 +77,22 @@ export function medallionNotes(
   if (count(quipolatl)) {
     const target = quipolatlTarget(after, pack)
     const tier = target && tierAt(after, target.id)
+    const smithy =
+      target &&
+      roomKind(after.rooms.find(({ id }) => id === target.id)!.type) ===
+        'smithy'
+    const why = !smithy
+      ? ''
+      : tier === 1
+        ? '。旁边再接一间魔像工坊就到 3 階'
+        : tier === 2
+          ? '。不用發電機供电也能到 3 階'
+          : ''
     notes.push(
       target
         ? {
             name: quipolatl,
-            text: `摆完牌后用在 ${room(target.id)}${tier ? `，${tier} 階升到 ${tier + 1} 階` : ''}。每间房只能用一次`,
+            text: `摆完牌后用在 ${room(target.id)}${tier ? `，${tier} 階升到 ${tier + 1} 階` : ''}${why}。每间房只能用一次`,
             use: { cell: target.id },
           }
         : { name: quipolatl, text: '没有还能升階的房间' },
@@ -136,6 +148,10 @@ function lockTarget(after: Board, { ends, chains }: GrowthRound) {
 }
 
 export const medallionLabel = ({ name }: MedallionNote) => zh(name)
+
+/** Rooms the player may pick instead of the advised one, when the medallion goes on any room. */
+export const otherCells = (board: Board, { name }: MedallionNote) =>
+  name === quipolatl ? quipolatlCells(board) : []
 
 /** The board after the player used the medallion in game. */
 export function spendMedallion(

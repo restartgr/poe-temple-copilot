@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { CardsPanel } from '../src/renderer/src/components/CardsPanel'
+import { NextStep } from '../src/renderer/src/components/NextStep'
 import { gameIconUrl } from '../src/renderer/src/components/RoomIcon'
+import { otherCells, spendMedallion } from '../src/advisor/medallions'
 import { initial } from '../src/shared/model'
 import {
   addedRooms,
@@ -84,4 +86,51 @@ it('offers Juatalotli as a held medallion that counts toward the cap', () => {
   expect(parseSession({ ...initial, board }).board.medallions).toEqual({
     [juatalotli]: 1,
   })
+})
+
+it('records the room the medallion was really used on', () => {
+  const name = "Quipolatl's Medallion"
+  const room = (id: string, type: string) => ({
+    id,
+    type,
+    tier: 1,
+    locked: false,
+  })
+  const board = {
+    ...initial.board,
+    rooms: [
+      room('8,4', 'Path ↗↘↙↖'),
+      room('8,3', 'Armoury'),
+      room('8,2', 'Smithy'),
+    ],
+    medallions: { [name]: 1 },
+  }
+  const note = { name, text: '', use: { cell: '8,2' } }
+  expect(otherCells(board, note)).toEqual(['8,3', '8,2'])
+  expect(otherCells(board, { ...note, name: uromoti })).toEqual([])
+  const after = spendMedallion(board, { ...note, use: { cell: '8,3' } })
+  expect(after.rooms?.map(({ upgraded }) => !!upgraded)).toEqual([
+    false,
+    true,
+    false,
+  ])
+  const html = renderToStaticMarkup(
+    <NextStep
+      step={{
+        stage: '摆放 聖徽',
+        title: '使用克特帕托聖徽',
+        choice: {
+          label: '实际用在',
+          value: '8,2',
+          options: [
+            { value: '8,3', label: '8,3 軍械庫' },
+            { value: '8,2', label: '8,2 鑄造師（推荐）' },
+          ],
+          change: () => {},
+        },
+      }}
+    />,
+  )
+  expect(html).toContain('实际用在')
+  expect(html).toContain('<option value="8,2" selected="">')
 })

@@ -21,7 +21,7 @@ import {
   placementIsAvailable,
   placementLabel,
 } from '../../advisor/placements'
-import { planHand, quipolatlTarget } from '../../advisor/engine'
+import { planHand, quipolatlTarget, tierAt } from '../../advisor/engine'
 import type { TempleApi } from '../../shared/ipc'
 import {
   initial,
@@ -41,7 +41,11 @@ import {
   roomKind,
 } from '../../shared/rooms'
 import { medallionCatalog } from '../../shared/poe2db'
-import { medallionLabel, spendMedallion } from '../../advisor/medallions'
+import {
+  medallionLabel,
+  otherCells,
+  spendMedallion,
+} from '../../advisor/medallions'
 import {
   CURRENT_GAME_VERSION,
   isSupportedVersion,
@@ -158,6 +162,8 @@ function App({
   const [gridDraft, setGridDraft] = useState(String(loaded.board.size))
   const [editorMessage, setEditorMessage] = useState('')
   const [skipped, setSkipped] = useState<string[]>([])
+  /** The room the player really used the medallion on. */
+  const [usedOn, setUsedOn] = useState('')
   const [replay, setReplay] = useState<Replay>()
   const { closing, saveError, retrySave } = useSessionPersistence(session)
 
@@ -635,20 +641,44 @@ function App({
         ({ name, use, discard }) =>
           (use || discard) && !skipped.includes(active.id + name),
       )
-      if (medallion)
+      if (medallion) {
+        const advised = medallion.use?.cell
+        const cells = medallion.discard ? [] : otherCells(board, medallion)
+        const cell = cells.includes(usedOn) ? usedOn : advised
         return {
           stage: `${phase ?? '摆放'} 聖徽`,
           title: `${medallion.discard ? '丢掉' : '使用'}${medallionLabel(medallion)}`,
           detail: `${medallion.text}。${medallion.discard ? '' : '开启神廟后就不能对房间用了。'}`,
+          choice:
+            cell && cells.length > 1
+              ? {
+                  label: '实际用在',
+                  value: cell,
+                  options: cells.map((id) => ({
+                    value: id,
+                    label: `${id} ${displayName(board.rooms.find((r) => r.id === id)!.type)}，现在 ${tierAt(board, id)} 階${id === advised ? '（推荐）' : ''}`,
+                  })),
+                  change: setUsedOn,
+                }
+              : undefined,
           action: {
             label: medallion.discard ? '已在游戏里丢掉' : '已在游戏里用掉',
-            run: () => patch(spendMedallion(board, medallion)),
+            run: () => {
+              patch(
+                spendMedallion(board, {
+                  ...medallion,
+                  ...(cell && { use: { cell } }),
+                }),
+              )
+              setUsedOn('')
+            },
           },
           skip: {
             label: medallion.discard ? '不丢，留着' : '游戏里用不了，跳过',
             run: () => setSkipped([...skipped, active.id + medallion.name]),
           },
         }
+      }
       return {
         stage: phase ?? '摆放',
         detail: snakeReport?.status.at(-1),
