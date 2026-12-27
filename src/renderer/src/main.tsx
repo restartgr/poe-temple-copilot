@@ -483,7 +483,13 @@ function App({
     patch({
       rooms: [
         ...board.rooms.filter(({ id }) => id !== value.id),
-        { ...value, ...(room?.upgraded && !typeChanged && { upgraded: true }) },
+        {
+          ...value,
+          // A tier entered by hand counts as seen in game, so it replaces the medallion's.
+          ...(room?.upgraded &&
+            !typeChanged &&
+            value.tier === tierAt(board, value.id) && { upgraded: true }),
+        },
       ],
       ...(typeChanged &&
         board.refreshPaths && {
@@ -1129,7 +1135,7 @@ function App({
                       const { upgraded, ...plain } = item
                       const tier = tierAt(board, item.id) ?? item.tier
                       return upgraded
-                        ? { ...plain, tier: Math.max(1, tier - 1) }
+                        ? { ...plain, tier: 1 }
                         : {
                             ...item,
                             tier: Math.min(4, tier + 1),

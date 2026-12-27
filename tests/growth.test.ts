@@ -762,3 +762,14 @@ it('gives every room the tier the engine gives it', () => {
   }
   expect(raised).toBeGreaterThan(500)
 })
+
+it('lets a room raised by a medallion drop when it loses a neighbour', () => {
+  const raised = { ...room('7,3', 'Smithy'), tier: 3, upgraded: true }
+  const beside = make(
+    [room('8,4', open), room('7,4', open), raised, room('7,2', 'Golem Works')],
+    [],
+  )
+  expect(tierAt(beside, '7,3')).toBe(3)
+  const alone = { ...beside, rooms: beside.rooms.slice(0, 3) }
+  expect(tierAt(alone, '7,3')).toBe(2)
+})

@@ -469,9 +469,11 @@ function effectiveTier(
   world: World = 'strict',
   depth = 0,
 ): number {
-  // Quipolatl's tier stays on top of what the neighbours give.
-  const raised = cell.upgraded && !enteredTier.has(cell.kind) ? 1 : 0
-  return Math.max(cell.tier, ruleTier(state, cell, world, depth) + raised)
+  const rule = ruleTier(state, cell, world, depth)
+  // Quipolatl's tier comes on top of what the neighbours give now. The tier recorded when it was used
+  // is not kept: in game (1.0, 2026-12-28) two such rooms had dropped with the neighbours they lost.
+  if (cell.upgraded && !enteredTier.has(cell.kind)) return rule + 1
+  return Math.max(cell.tier, rule)
 }
 
 export type Anchor = { id: string; label: string }

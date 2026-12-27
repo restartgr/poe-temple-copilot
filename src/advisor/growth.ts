@@ -449,11 +449,11 @@ function tierMap(ground: Ground, state: State): number[] {
     if (rule[cell])
       rule[cell] = Math.min(3, rule[cell] + Math.min(max, generators))
   }
-  // What the board shows: a recorded tier stays, and Quipolatl's comes on top of the rules.
+  // What the board shows: a recorded tier stays, unless Quipolatl's tops the rules.
   const shown = (cell: number, tier: number) => {
     const entered = ground.entered.get(cell)
     if (!tier || !entered || enteredTier.has(state.kind[cell]!)) return tier
-    return Math.max(entered.tier, tier + (entered.raised ? 1 : 0))
+    return entered.raised ? tier + 1 : Math.max(entered.tier, tier)
   }
   return rule.map((tier, cell) => {
     const source = mirrorTier[state.kind[cell] ?? '']
