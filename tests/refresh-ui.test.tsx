@@ -13,17 +13,19 @@ const props = {
   onCancelPlacement: noop,
   onToggleLink: noop,
   onToggleLock: noop,
+  onToggleRaised: noop,
   onRemove: noop,
 }
-it('defaults to Path on empty and filled cells without committing over existing rooms', () => {
+it('opens an empty cell on Path and a filled one on its room and tier, without committing', () => {
   for (const room of [
     undefined,
     { id: '1,0', type: 'Smithy', tier: 2, locked: false },
   ]) {
     const html = renderToStaticMarkup(<RoomEditor {...props} room={room} />)
-    expect(html).toContain('aria-label="路徑开口"')
-    if (room) {
-      expect(html).toContain('已记录：鑄造師')
+    if (!room) expect(html).toContain('aria-label="路徑开口"')
+    else {
+      expect(html).toContain('已记录：鑄造師 · 2 階')
+      expect(html).toMatch(/<option value="2" selected="">/)
       expect(html).toMatch(/disabled="">记录房间/)
     }
   }
@@ -108,4 +110,29 @@ it('records reward cells by hand instead of from a screenshot', async () => {
   expect(html).toContain('aria-label="绿格坐标"')
   expect(html).not.toContain('<canvas')
   expect(html).not.toContain('截图')
+})
+
+it('shows the tier with its neighbours on the board, as the game does', () => {
+  const at = (id: string, type: string, tier = 1) => ({
+    id,
+    type,
+    tier,
+    locked: false,
+  })
+  const html = renderToStaticMarkup(
+    <BoardView
+      board={{
+        ...initial.board,
+        rooms: [
+          at('8,4', 'Path ↗↘↙↖'),
+          at('8,3', 'Garrison'),
+          at('8,2', 'Armoury'),
+        ],
+      }}
+    />,
+  )
+  expect([...html.matchAll(/class="tier">([^<]*)</g)].map((m) => m[1])).toEqual(
+    expect.arrayContaining(['II', 'I']),
+  )
+  expect(html).not.toContain('T1')
 })

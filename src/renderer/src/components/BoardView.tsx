@@ -1,12 +1,23 @@
 import { useState } from 'react'
 import type { Board } from '../../../shared/model'
-import { cardExits, displayName } from '../../../shared/rooms'
+import { cardExits, catalogRoom, displayName } from '../../../shared/rooms'
+import { roomCatalog } from '../../../shared/poe2db'
+import { tierAt } from '../../../advisor/engine'
 import { exitVectors } from './PathIcon'
 import { gameIconUrl, roomColor } from './RoomIcon'
 
 function position(id: string) {
   const [row, col] = id.split(',').map(Number)
   return [300 + (col - row) * 27, 35 + (col + row) * 27]
+}
+
+const numerals = ['I', 'II', 'III', 'IV']
+/** The tier as the game shows it, neighbours included. Paths and one-tier rooms have none. */
+function tierLabel(board: Board, id: string, type: string): string {
+  const kind = catalogRoom(type)?.kind
+  const tiers = roomCatalog.find((room) => room.kind === kind)?.tiers.length
+  const tier = tierAt(board, id)
+  return tiers && tiers > 1 && tier ? (numerals[tier - 1] ?? '') : ''
 }
 
 type Props = {
@@ -170,9 +181,9 @@ export function BoardView({
                 x={x}
                 y={icon(room.type) ? y + 16 : y + 12}
                 textAnchor="middle"
-                className="tier"
+                className={room.upgraded ? 'tier raised' : 'tier'}
               >
-                T{room.tier}
+                {tierLabel(board, id, room.type)}
                 {room.locked ? ' 保' : ''}
               </text>
             )}

@@ -18,12 +18,12 @@ import {
   sameCard,
   type Exit,
 } from '../../../shared/rooms'
-import { isSacrificeCard, sacrificeCard } from '../../../advisor/sacrifice'
+import { altarOf, isSacrificeCard } from '../../../advisor/sacrifice'
 import { PathIcon } from './PathIcon'
 import { RoomIcon } from './RoomIcon'
 
 /** Room types that come as ordinary Room Cards (not conversions, fixed or restricted rooms). */
-const cardRooms = [...cardKinds, roomKind(sacrificeCard)].flatMap(
+const cardRooms = cardKinds.flatMap(
   (kind) => roomCatalog.find((room) => room.kind === kind) ?? [],
 )
 
@@ -41,12 +41,15 @@ export function CardsPanel({
   plan,
   onChange,
   onCommitCards,
+  onSacrifice,
 }: {
   board: Board
   /** Planned placements, in order. Shown on the matching cards. */
   plan?: readonly { card: string; cell: string; ruleId?: string }[]
   onChange: (patch: Partial<Board>) => void
   onCommitCards: () => void
+  /** Use the Sacrifice Room card now instead of after the other cards. */
+  onSacrifice?: () => void
 }) {
   const [picker, setPicker] = useState<'path' | 'room'>()
   const [query, setQuery] = useState('')
@@ -54,17 +57,17 @@ export function CardsPanel({
   const [editing, setEditing] = useState<number>()
   const held = heldMedallions(board)
   const extras = addedRooms(board)
-  // The red Sacrifice Room card came on top of a full hand of six (seen in game, 2026-12-28).
+  // The red Sacrifice Room card comes while a Sacrificial Chamber stands. It is one of the six
+  // cards of a new hand, but right after the Chamber was placed it came on top of them (both seen
+  // in game, 2026-12-28).
   const ordinary = (cards: string[]) =>
     cards.filter((card) => !isSacrificeCard(card)).length
-  const count = ordinary(board.cards)
-  const sacrifice = board.cards.some(isSacrificeCard)
-  const full = count >= maxCards && sacrifice
+  const count = board.cards.length
+  const sacrificeOpen = !!altarOf(board) && !board.cards.some(isSacrificeCard)
+  const full = count >= maxCards && !sacrificeOpen
   function setCards(cards: string[]) {
-    // The console never offers more than six ordinary cards.
     if (ordinary(cards) > maxCards) return
-    if (cards.filter(isSacrificeCard).length > 1) return
-    if (ordinary(cards) === maxCards) setPicker(undefined)
+    if (cards.length >= maxCards) setPicker(undefined)
     onChange({ cards })
     onCommitCards()
   }
@@ -79,7 +82,13 @@ export function CardsPanel({
     if (index >= 0) hints.set(index, { cell, order })
   })
 
-  const rooms = cardRooms.filter(({ type, tiers }) =>
+  const offered = sacrificeOpen
+    ? [
+        ...cardRooms,
+        ...roomCatalog.filter(({ type }) => isSacrificeCard(type[0])),
+      ]
+    : cardRooms
+  const rooms = offered.filter(({ type, tiers }) =>
     [...type, ...tiers.flatMap(({ names }) => names)].some((name) =>
       name.toLowerCase().includes(query.trim().toLowerCase()),
     ),
@@ -90,7 +99,7 @@ export function CardsPanel({
       <h2>
         本轮房间牌{' '}
         <span className="hint">
-          {count}/{maxCards} 张{sacrifice && '，另有獻祭室'}
+          {count}/{maxCards} 张
         </span>
       </h2>
       <div className="hand">
@@ -125,6 +134,9 @@ export function CardsPanel({
                         : ''}
                 </small>
               </span>
+              {onSacrifice && isSacrificeCard(card) && (
+                <button onClick={onSacrifice}>现在献</button>
+              )}
               <button
                 aria-label={`移除 ${displayName(card)}`}
                 onClick={() =>
@@ -161,10 +173,6 @@ export function CardsPanel({
           </div>
           {picker === 'path' ? (
             <>
-              <p className="hint">
-                照游戏里牌面的开口选。路徑不能旋转，方向与棋盘相同：↗
-                朝阿茲里，↙ 朝入口。
-              </p>
               <div className="shapes">
                 {pathShapes.map((exits) => (
                   <button
@@ -184,8 +192,7 @@ export function CardsPanel({
             <>
               <p className="hint">
                 牌面写的是 1
-                階名称，上面一行就是牌面的字。密庫、皇家通道室等限制房不是普通牌，摆出后在房间编辑里记录。红色的獻祭室牌也在这里选，不占
-                6 张的名额。
+                階名称，上面一行就是牌面的字。密庫、皇家通道室等限制房不是普通牌，摆出后在房间编辑里记录。
               </p>
               <input
                 aria-label="搜索房间"

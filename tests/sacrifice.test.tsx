@@ -99,22 +99,32 @@ describe('Sacrifice Room card', () => {
     expect(gain(['4,5'])).toBe(gain([]) + 1)
   })
 
-  it('is saved and does not count toward the six cards', () => {
-    const cards = [...Array<string>(6).fill('Smithy'), sacrificeCard]
-    const { board } = parseSession({
-      ...initial,
-      board: { ...loop, cards },
-    })
-    expect(board.cards).toEqual(cards)
-    const html = renderToStaticMarkup(
+  const hand = (board: Board) =>
+    renderToStaticMarkup(
       <CardsPanel
         board={board}
         plan={[]}
         onChange={() => {}}
         onCommitCards={() => {}}
+        onSacrifice={() => {}}
       />,
     )
-    expect(html).toContain('6/6 张，另有獻祭室')
+
+  it('is one of the six cards of a hand and survives a save', () => {
+    const cards = [...Array<string>(5).fill('Smithy'), sacrificeCard]
+    const { board } = parseSession({ ...initial, board: { ...loop, cards } })
+    expect(board.cards).toEqual(cards)
+    const html = hand(board)
+    expect(html).toContain('6/6 张')
     expect(html).toContain('摆完牌后献一格')
+    expect(html).toContain('现在献')
+    expect(html).not.toContain('+ 添加')
+  })
+
+  it('can come on top of six cards only while a Sacrificial Chamber stands', () => {
+    const cards = Array<string>(6).fill('Smithy')
+    expect(hand({ ...loop, cards })).toContain('+ 添加')
+    const rooms = loop.rooms.filter(({ id }) => id !== '6,3')
+    expect(hand({ ...loop, cards, rooms })).not.toContain('+ 添加')
   })
 })
