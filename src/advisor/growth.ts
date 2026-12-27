@@ -12,8 +12,12 @@ import { idleMedallions } from './medallions'
 import {
   anchorFor,
   commanderBehind,
+  enteredTier,
   filledBy,
   interacts,
+  mirrorTier,
+  powerCaps,
+  powerReach,
   upgrades,
 } from './engine'
 
@@ -23,7 +27,8 @@ import {
  *
  * Dead ends are what destabilisation removes, and a hand is a fixed number of cards, so a temple
  * keeps growing only while nearly every card finds a legal cell. Each room therefore gets
- * exactly one link when it is placed (no loops), and a hand is searched for the order that places
+ * exactly one link when it is placed (no loops; a side room may touch a second side room when that raises a tier, which is how
+ * a Generator gets beside the room that upgrades it), and a hand is searched for the order that places
  * the most cards while leaving cells for as many different cards as possible next round. Every
  * card is judged: rooms that fit are placed, and each kept card gets its reason.
  */
@@ -67,7 +72,7 @@ export const growthWeights: GrowthWeights = {
   room: 13,
   options: 5,
   frontier: 0.1,
-  tier: 0.5,
+  tier: 1,
   deep: 0,
   chain: 3,
   edge: 3,
@@ -133,7 +138,13 @@ type State = {
   hand: string[]
   score: number
 }
-type Ground = { next: Next[]; closed: boolean[]; size: number }
+type Ground = {
+  next: Next[]
+  closed: boolean[]
+  size: number
+  /** Tiers recorded on the board, and rooms Quipolatl's Medallion raised. */
+  entered: Map<number, { tier: number; raised: boolean }>
+}
 
 /** Links that hold after placing: rooms that interact without one turning the other. */
 const pairCache = new Map<string, Map<string, boolean>>()
@@ -190,16 +201,26 @@ function groundOf(board: Board): Ground {
         // Repairing the road itself from below stays possible.
         if (out !== 4) closed[side] = true
   }
-  return { next, closed, size }
+  const entered = new Map(
+    board.rooms.map(({ id, tier, upgraded }) => [
+      at(id),
+      { tier, raised: !!upgraded },
+    ]),
+  )
+  return { next, closed, size, entered }
 }
 
-/** The one linked neighbour a card would hang on, or -1 when the cell does not suit it. */
+/**
+ * The linked neighbour a card would hang on, or -1 when the cell does not suit it. With `loops` a
+ * cell off the chains may touch several linked rooms.
+ */
 function anchorOf(
   ground: Ground,
   state: State,
   kind: string,
   exits: number,
   cell: number,
+  loops = false,
 ): number {
   if (state.kind[cell] || ground.closed[cell]) return -1
   let anchor = -1
@@ -219,13 +240,18 @@ function anchorOf(
         ? barracksLink(ground, state, kind, cell, other)
         : pair(kind, k)
       if (!link && converts(kind, k)) return -1
-      if (link && kind === 'generator') return -1
+      if (link && kind === 'generator' && !loops) return -1
     }
     if (!link) continue
-    if (anchor >= 0) return -1
+    if (anchor >= 0) {
+      // A second link is fine for a side room, never for one on a chain.
+      if (!loops || state.chain[anchor] || state.chain[other]) return -1
+      if (k !== 'path') continue
+    }
     anchor = other
   }
   if (anchor < 0 || state.depth[anchor] < 0) return -1
+  if (kind === 'generator' && state.kind[anchor] !== 'path') return -1
   return state.kind[anchor] !== 'path' &&
     (filled(ground, state, kind, anchor) ||
       rowToCommander(ground, state, kind, cell, anchor))
@@ -367,41 +393,97 @@ function options(ground: Ground, state: State): [number, number] {
   return [total, cells]
 }
 
-function tiers(ground: Ground, state: State): [number, number] {
-  let sum = 0
-  let deep = 0
-  state.kind.forEach((kind, cell) => {
-    if (!kind || kind === 'path' || state.depth[cell] < 0) return
+/** How many Generators power each cell: along Paths through their exits, as far as the tier reaches. */
+function power(
+  ground: Ground,
+  state: State,
+  tier: readonly number[],
+): Map<number, number> {
+  const counts = new Map<number, number>()
+  state.kind.forEach((kind, generator) => {
+    if (kind !== 'generator' || state.depth[generator] < 0) return
+    const reach = powerReach(tier[generator])
+    const steps = new Map([[generator, 0]])
+    const fed = new Set<number>()
+    for (const [cell, step] of steps)
+      for (const [other, out, back] of ground.next[cell]) {
+        if (cell !== generator && !(state.exits[cell] & out)) continue
+        const k = state.kind[other]
+        if (k === 'path') {
+          if (step < reach && state.exits[other] & back && !steps.has(other))
+            steps.set(other, step + 1)
+        } else if (k && cell !== generator && step < reach && powerCaps.has(k))
+          fed.add(other)
+      }
+    for (const cell of fed) counts.set(cell, (counts.get(cell) ?? 0) + 1)
+  })
+  return counts
+}
+
+/**
+ * The tier of every linked room, 0 elsewhere. A fast copy of the engine's `tierAt` for the search;
+ * a test keeps the two equal, so a rule added there has to be added here.
+ */
+function tierMap(ground: Ground, state: State): number[] {
+  const rule = state.kind.map((kind, cell) => {
+    if (!kind || kind === 'path' || state.depth[cell] < 0) return 0
+    if (enteredTier.has(kind)) return ground.entered.get(cell)?.tier ?? 1
     const rules = caps.get(kind)
     const used = new Map<string, number>()
     let tier =
       kind === 'legion barracks' || kind === 'transcendent barracks' ? 2 : 1
     let garrisons = 0
-    let links = 0
-    for (const [other, , back] of ground.next[cell]) {
+    for (const [other] of ground.next[cell]) {
       const k = state.kind[other]
       if (!k) continue
-      if (k === 'path' ? state.exits[other] & back : pair(kind, k)) links++
       if (k === 'garrison' || k === 'transcendent barracks') garrisons++
       const max = rules?.get(k)
       if (!max || (used.get(k) ?? 0) >= max) continue
       used.set(k, (used.get(k) ?? 0) + 1)
       tier++
     }
-    if (kind === 'commander') tier = Math.max(1, garrisons)
-    tier = Math.min(3, tier)
-    sum += tier - 1
-    if (links > 1) deep += tier
+    return Math.min(3, kind === 'commander' ? Math.max(1, garrisons) : tier)
   })
-  return [sum, deep]
+  for (const [cell, generators] of power(ground, state, rule)) {
+    const max = powerCaps.get(state.kind[cell]!)!
+    if (rule[cell])
+      rule[cell] = Math.min(3, rule[cell] + Math.min(max, generators))
+  }
+  // What the board shows: a recorded tier stays, and Quipolatl's comes on top of the rules.
+  const shown = (cell: number, tier: number) => {
+    const entered = ground.entered.get(cell)
+    if (!tier || !entered || enteredTier.has(state.kind[cell]!)) return tier
+    return Math.max(entered.tier, tier + (entered.raised ? 1 : 0))
+  }
+  return rule.map((tier, cell) => {
+    const source = mirrorTier[state.kind[cell] ?? '']
+    if (tier && source)
+      for (const [other] of ground.next[cell])
+        if (state.kind[other] === source)
+          tier = Math.max(
+            tier,
+            state.kind[cell] === 'thaumaturge' ? 2 : 1,
+            Math.min(3, shown(other, rule[other])),
+          )
+    return shown(cell, tier)
+  })
 }
 
-/** `run` names a chain that starts elsewhere than at the Foyer. It grows on from its last cell. */
-export function growthPlan(
-  board: Board,
-  weights: GrowthWeights = growthWeights,
-  run: readonly string[] = [],
-): GrowthPlan {
+const settleKinds = (ground: Ground, kinds: Kind[]): Kind[] =>
+  kinds.map((kind, cell) => settledKind(ground, kinds, cell) ?? kind)
+
+const chainOf = (
+  foyer: number,
+  chain: readonly number[],
+  cell: number,
+  anchor: number,
+) =>
+  anchor === foyer
+    ? Math.sign(cell - foyer)
+    : chain[anchor] + Math.sign(chain[anchor])
+
+/** The board as the search holds it: kinds, exits, steps from the Foyer and rooms in a row. */
+function startOf(board: Board): { ground: Ground; start: State } {
   const ground = groundOf(board)
   const { size } = board
   const cells = size * size
@@ -421,26 +503,13 @@ export function growthPlan(
     start.kind[r * size + c] = kind === 'entrance' ? 'path' : kind
     start.exits[r * size + c] = exitMask(room.type)
   }
-  const settle = (kinds: Kind[]): Kind[] =>
-    kinds.map((kind, cell) => settledKind(ground, kinds, cell) ?? kind)
-  start.kind = settle(start.kind)
+  start.kind = settleKinds(ground, start.kind)
   const recorded = (a: number, b: number) =>
     board.edges.some(
       (edge: Edge) => edge.includes(id(a)) && edge.includes(id(b)),
     )
   const foyer = (size - 1) * size + Math.floor(size / 2)
-  if (!start.kind[foyer])
-    return {
-      steps: [],
-      kept: board.cards,
-      reasons: [],
-      chains: { left: 0, right: 0 },
-      ends: {},
-    }
-  const chainOf = (chain: number[], cell: number, anchor: number) =>
-    anchor === foyer
-      ? Math.sign(cell - foyer)
-      : chain[anchor] + Math.sign(chain[anchor])
+  if (!start.kind[foyer]) return { ground, start }
   start.depth[foyer] = 0
   for (let queue = [foyer], i = 0; i < queue.length; i++) {
     const cell = queue[i]
@@ -459,10 +528,63 @@ export function growthPlan(
       start.chain[other] =
         b === 'path' || b === 'architect'
           ? 0
-          : chainOf(start.chain, other, cell)
+          : chainOf(foyer, start.chain, other, cell)
       queue.push(other)
     }
   }
+  return { ground, start }
+}
+
+/** Tiers as the search sees them, by cell, for the test that compares them with the engine. */
+export function growthTiers(board: Board): Map<string, number> {
+  const { ground, start } = startOf(board)
+  return new Map(
+    tierMap(ground, start).flatMap((tier, cell) =>
+      tier
+        ? [[`${Math.floor(cell / board.size)},${cell % board.size}`, tier]]
+        : [],
+    ),
+  )
+}
+
+/** Tiers above the lowest over the linked rooms, and the tiers of rooms linked on both sides. */
+function tiers(ground: Ground, state: State): [number, number] {
+  let sum = 0
+  let deep = 0
+  tierMap(ground, state).forEach((tier, cell) => {
+    if (!tier) return
+    sum += tier - 1
+    let links = 0
+    for (const [other, , back] of ground.next[cell]) {
+      const k = state.kind[other]
+      if (!k) continue
+      if (k === 'path' ? state.exits[other] & back : pair(state.kind[cell]!, k))
+        links++
+    }
+    if (links > 1) deep += tier
+  })
+  return [sum, deep]
+}
+
+/** `run` names a chain that starts elsewhere than at the Foyer. It grows on from its last cell. */
+export function growthPlan(
+  board: Board,
+  weights: GrowthWeights = growthWeights,
+  run: readonly string[] = [],
+): GrowthPlan {
+  const { ground, start } = startOf(board)
+  const { size } = board
+  const cells = size * size
+  const id = (cell: number) => `${Math.floor(cell / size)},${cell % size}`
+  const foyer = (size - 1) * size + Math.floor(size / 2)
+  if (!start.kind[foyer])
+    return {
+      steps: [],
+      kept: board.cards,
+      reasons: [],
+      chains: { left: 0, right: 0 },
+      ends: {},
+    }
   const from = run
     .map((cell) => cell.split(',').map(Number))
     .map(([r, c]) => r * size + c)
@@ -526,11 +648,14 @@ export function growthPlan(
           continue
         const exits = kind === 'path' ? exitMask(card) : 0
         for (let cell = 0; cell < cells; cell++) {
-          const anchor = anchorOf(ground, state, kind, exits, cell)
+          let anchor = anchorOf(ground, state, kind, exits, cell)
+          const loop = anchor < 0 && kind !== 'path'
+          if (loop) anchor = anchorOf(ground, state, kind, exits, cell, true)
           if (anchor < 0) continue
           if (anchor === foyer && poorStarts.has(kind)) continue
-          const chain = kind === 'path' ? 0 : chainOf(state.chain, cell, anchor)
-          if (!chain && onRoute(state, cell)) continue
+          const chain =
+            kind === 'path' ? 0 : chainOf(foyer, state.chain, cell, anchor)
+          if (chain ? loop : onRoute(state, cell)) continue
           const steps = [...state.steps, { card, cell, anchor }]
           const key = steps
             .map((s) => `${s.cell}${s.card}`)
@@ -538,7 +663,7 @@ export function growthPlan(
             .join()
           if (found.has(key)) continue
           const next: State = {
-            kind: settle(set(state.kind, cell, kind)),
+            kind: settleKinds(ground, set(state.kind, cell, kind)),
             exits: set(state.exits, cell, exits),
             depth: set(state.depth, cell, state.depth[anchor] + 1),
             chain: set(state.chain, cell, chain),
@@ -546,6 +671,9 @@ export function growthPlan(
             hand: withoutCard(state.hand, card),
             score: 0,
           }
+          // A second link is worth it only for a tier.
+          if (loop && tiers(ground, next)[0] <= tiers(ground, state)[0])
+            continue
           next.score = evaluate(next)
           found.set(key, next)
         }

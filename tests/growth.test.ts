@@ -1,7 +1,20 @@
 import { readFile } from 'node:fs/promises'
 import { expect, it } from 'vitest'
-import { growthPlan, growthRound, settleBarracks } from '../src/advisor/growth'
-import { anchorFor, interacts, tierAt } from '../src/advisor/engine'
+import {
+  growthPlan,
+  growthRound,
+  growthTiers,
+  settleBarracks,
+} from '../src/advisor/growth'
+import {
+  anchorFor,
+  interacts,
+  mirrorTier,
+  missingExit,
+  powerCaps,
+  tierAt,
+  upgrades,
+} from '../src/advisor/engine'
 import { placementIsAvailable } from '../src/advisor/placements'
 import { spendMedallion } from '../src/advisor/medallions'
 import {
@@ -67,7 +80,7 @@ const deck = [
 ]
 
 it.each(['1,6', '3,3', '2,2', '1,4', '3,5'])(
-  'grows without loops and leaves the Architect alone at %s',
+  'grows without loops on the chains and leaves the Architect alone at %s',
   (at) => {
     let seed = 7
     const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647
@@ -90,7 +103,10 @@ it.each(['1,6', '3,3', '2,2', '1,4', '3,5'])(
         expect(placementIsAvailable(board, step)).toBe(true)
         const added = room(step.cell, step.card)
         expect(near(at)).not.toContain(step.cell)
-        expect(links(board, added).map(({ id }) => id)).toEqual([step.anchor])
+        const hung = links(board, added).map(({ id }) => id)
+        expect(hung).toContain(step.anchor)
+        // Only a side room that raises a tier may close a loop.
+        if (hung.length > 1) expect(step.role).toBe('bait')
         board = { ...board, rooms: [...board.rooms, added] }
         board = { ...board, rooms: settleBarracks(board) }
       }
@@ -642,4 +658,107 @@ it('works out the tiers the game showed, whatever was entered', () => {
     '8,3': 2,
     '8,5': 3,
   })
+})
+
+// Seen in game on 2026-12-28: a Generator beside the Sacrificial Chamber reached one Path further
+// and raised a Smithy, while the App put it on the next cell, where it raised nothing.
+const altarRoad = (cards: string[], shape = open) =>
+  make(
+    [
+      room('8,4', open),
+      room('7,4', open),
+      room('7,3', 'Smithy'),
+      room('6,4', open),
+      room('6,3', 'Sacrificial Chamber'),
+      room('5,4', shape),
+      room('4,4', open),
+    ],
+    cards,
+  )
+
+it('puts a Generator where its power raises a room', () => {
+  const board = altarRoad(['Generator'])
+  const [step] = growthPlan(board).steps
+  const after = {
+    ...board,
+    rooms: [...board.rooms, room(step.cell, step.card)],
+  }
+  expect(tierAt(board, '7,3')).toBe(1)
+  expect(tierAt(after, '7,3')).toBe(2)
+})
+
+it('never hangs a Generator on the Sacrificial Chamber alone', () => {
+  for (const { cell } of growthPlan(altarRoad(['Generator'], 'Path ↗↘↙')).steps)
+    expect(['5,3', '6,2']).not.toContain(cell)
+})
+
+it('names the Path whose exit is missing when the game took a room', () => {
+  expect(missingExit(altarRoad([], 'Path ↗↘↙'), 'Generator', '5,3')).toEqual({
+    path: '5,4',
+    shape: open,
+  })
+  expect(missingExit(altarRoad([]), 'Generator', '5,3')).toBeUndefined()
+  expect(missingExit(altarRoad([]), 'Generator', '1,1')).toBeUndefined()
+})
+
+// The search keeps its own fast tier rules. They once lacked power and the rooms that copy a
+// neighbour's tier, so every room the engine can raise is compared here, one source at a time first.
+it('gives every room the tier the engine gives it', () => {
+  const kinds = [
+    ...upgrades.flatMap(({ target, source }) => [target, source]),
+    ...powerCaps.keys(),
+    ...Object.entries(mirrorTier).flat(),
+    'commander',
+    'treasure vault',
+  ]
+  const all = [...new Set(kinds)]
+  const compare = (board: Board) => {
+    const settled = { ...board, rooms: settleBarracks(board) }
+    const own = growthTiers(settled)
+    for (const [id, tier] of own) {
+      const at = settled.rooms.find((r) => r.id === id)!
+      expect([id, at.type, tier]).toEqual([id, at.type, tierAt(settled, id)])
+    }
+    return own
+  }
+  const road = [room('8,4', open), room('7,4', open), room('6,4', open)]
+  for (const target of all)
+    for (const source of all)
+      for (const tier of [1, 2, 3])
+        compare(
+          make(
+            [
+              ...road,
+              room('7,3', target),
+              { ...room('6,3', source), tier },
+              room('7,5', 'Generator'),
+            ],
+            [],
+          ),
+        )
+  let seed = 11
+  const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647
+  let raised = 0
+  for (let n = 0; n < 300; n++) {
+    const rooms = [room('8,4', open)]
+    for (let r = 0; r < 9; r++)
+      for (let c = 0; c < 9; c++) {
+        if ((r === 8 && c === 4) || next() < 0.3) continue
+        const path = next() < 0.35
+        rooms.push({
+          ...room(
+            `${r},${c}`,
+            path
+              ? next() < 0.6
+                ? open
+                : 'Path ↗↘↙'
+              : all[Math.floor(next() * all.length)],
+          ),
+          tier: path || next() < 0.8 ? 1 : 1 + Math.floor(next() * 3),
+          ...(!path && next() < 0.05 && { upgraded: true }),
+        })
+      }
+    for (const tier of compare(make(rooms, [])).values()) if (tier > 1) raised++
+  }
+  expect(raised).toBeGreaterThan(500)
 })
