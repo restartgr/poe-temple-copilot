@@ -1,5 +1,6 @@
 import { refreshRoute } from './refresh'
-import { growthRound, settleBarracks } from './growth'
+import { forgeWeights, growthRound, settleBarracks } from './growth'
+import { forgeReasons, forgeStatus } from './forge'
 import { ringPlan } from './ring'
 import { medallionNotes, type MedallionNote } from './medallions'
 import { holeState, holeStep, square as squareOf } from './hole'
@@ -361,6 +362,8 @@ export type SnakeTemplatePlan = HandPlan &
   SnakeReport & {
     /** Every held medallion the steps do not use: what to do with it. */
     medallions?: MedallionNote[]
+    /** The Smithies after this round, and what the rooms already there are for. */
+    notes?: string[]
     /** Long snake: road cells a Sacrifice Room card must leave, and those it may take first. */
     roads?: { keep: readonly string[]; used: readonly string[] }
   }
@@ -1502,11 +1505,10 @@ export function snakeGrowthPlan(
   const usable = (kind: string) =>
     !noSpymaster.length || roomKind(kind) !== 'spymaster'
   const extras = (board.uromotiRooms ?? []).filter(Boolean)
-  const grown = growthRound({
-    ...board,
-    cards,
-    uromotiRooms: extras.filter(usable),
-  })
+  const grown = growthRound(
+    { ...board, cards, uromotiRooms: extras.filter(usable) },
+    forgeWeights,
+  )
   const spies = extras.filter((kind) => !usable(kind))
   const round = {
     ...grown,
@@ -1546,8 +1548,9 @@ export function snakeGrowthPlan(
     ],
   }
   const uses = steps.filter(({ bonus }) => bonus).length
+  const raises = forgeReasons(board, steps)
   return {
-    steps: steps.map(({ card, cell, anchor, role, bonus }) => ({
+    steps: steps.map(({ card, cell, anchor, role, bonus }, index) => ({
       card,
       cell,
       anchor,
@@ -1557,7 +1560,8 @@ export function snakeGrowthPlan(
           : roleReason[role] +
             turned([cell, anchor])
               .map((note) => `；${note}`)
-              .join(''),
+              .join('') +
+            raises[index],
       ruleId: bonus ? 'snake-refresh-medallion' : 'snake-growth',
       tier: 1,
       score: 0,
@@ -1579,6 +1583,7 @@ export function snakeGrowthPlan(
       `本轮摆 ${steps.length} 张${uses ? `（其中聖徽 ${uses} 个）` : ''}，摆完左链 ${chains.left} 间，右链 ${chains.right} 间。`,
       `建築師四边的空格不摆。每间新房只和一间相连，避免接出闭环。`,
     ],
+    notes: forgeStatus(after),
     problems: [],
     medallions: medallionNotes(board, after, round, pack),
   }

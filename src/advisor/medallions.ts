@@ -10,7 +10,9 @@ import {
 } from '../shared/rooms'
 import { medallionCatalog } from '../shared/poe2db'
 import { quipolatlCells, quipolatlTarget, tierAt } from './engine'
+import { forges, infuserTier } from './forge'
 import type { GrowthRound } from './growth'
+import { branchEnds } from './sacrifice'
 
 /** What to do with one held medallion this round: use it on a cell, or keep it and why. */
 export type MedallionNote = {
@@ -104,7 +106,7 @@ export function medallionNotes(
       cell
         ? {
             name: juatalotli,
-            text: `摆完牌后用在链头 ${room(cell)}，防它下一次不穩定（效果未实测）`,
+            text: `摆完牌后用在 ${room(cell)}，防它下一次不穩定（效果未实测）`,
             use: { cell },
           }
         : { name: juatalotli, text: '还没有能保的链头' },
@@ -140,6 +142,12 @@ function lockTarget(after: Board, { ends, chains }: GrowthRound) {
     cell && !after.rooms.find(({ id }) => id === cell)?.locked
       ? cell
       : undefined
+  // A Smithy that gives Infusers and hangs on one room goes before a chain's end.
+  const forge = forges(after).find(
+    ({ cell, tier }) =>
+      tier >= infuserTier && free(cell) && branchEnds(after).includes(cell),
+  )
+  if (forge) return forge.cell
   const [first, second] =
     chains.left > chains.right
       ? [ends.left, ends.right]
