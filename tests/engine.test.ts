@@ -3,6 +3,7 @@ import {
   anchorFor,
   bestMoves,
   planHand,
+  quipolatlCells,
   quipolatlTarget,
 } from '../src/advisor/engine'
 import {
@@ -151,6 +152,26 @@ describe('rule engine', () => {
     expect(
       quipolatlTarget({ ...full, tierFour: false }, hydraPack),
     ).toBeUndefined()
+  })
+
+  it('raises a Smithy before an Armoury that is already at tier 3', () => {
+    const rooms = [
+      ...spine,
+      room('7,3', 'Armoury', 3),
+      room('7,2', 'Smithy'),
+      room('7,1', 'Armoury', 2),
+      room('7,0', 'Garrison', 3),
+      room('7,5', 'Smithy', 2),
+    ]
+    const target = (changed: Room[]) =>
+      quipolatlTarget(board(changed, []), hydraPack)?.id
+    expect(target(rooms)).toBe('7,2')
+    const used = rooms.map((r) =>
+      r.type === 'Smithy' ? { ...r, upgraded: true } : r,
+    )
+    // Among Armouries the lower tier gains more.
+    expect(target(used)).toBe('7,1')
+    expect(quipolatlCells(board(used, []))).toEqual(['7,3', '7,1', '7,0'])
   })
 
   describe('strict world for contested rules', () => {

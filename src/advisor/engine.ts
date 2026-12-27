@@ -810,39 +810,53 @@ export function planHand(board: Board, pack: Playbook | undefined): HandPlan {
 
 const medallionOnly = new Set(['thaumaturge', 'spymaster'])
 
+/** The linked rooms that can still take a Quipolatl's Medallion. */
+function raisable(board: Board, state: State): { cell: Cell; tier: number }[] {
+  const reach = reachable(state)
+  return [...state.cells.values()].flatMap((cell) => {
+    if (
+      cell.upgraded ||
+      !reach.has(cell.id) ||
+      pathKinds.has(cell.kind) ||
+      notFromCards.has(cell.kind)
+    )
+      return []
+    const tier = effectiveTier(state, cell)
+    const [, high] = tierRange.get(cell.kind) ?? [1, 1]
+    return tier < Math.min(board.tierFour === false ? 3 : 4, high)
+      ? [{ cell, tier }]
+      : []
+  })
+}
+
+/** Cells where the player may have used Quipolatl's Medallion. */
+export const quipolatlCells = (board: Board): string[] =>
+  raisable(board, stateOf(board)).map(({ cell }) => cell.id)
+
 /** Quipolatl's Medallion: the linked room where one more tier adds the most value. */
 export function quipolatlTarget(
   board: Board,
   pack: Playbook | undefined,
 ): { id: string; gain: number } | undefined {
   const state = stateOf(board)
-  const reach = reachable(state)
   const focus = focusOf(pack)
   let best: { id: string; gain: number } | undefined
-  const upgraded = new Set(
-    board.rooms.filter((room) => room.upgraded).map(({ id }) => id),
-  )
-  for (const cell of state.cells.values()) {
-    if (
-      upgraded.has(cell.id) ||
-      !reach.has(cell.id) ||
-      pathKinds.has(cell.kind) ||
-      notFromCards.has(cell.kind)
-    )
-      continue
-    const tier = effectiveTier(state, cell)
-    const [, high] = tierRange.get(cell.kind) ?? [1, 1]
-    if (tier >= Math.min(board.tierFour === false ? 3 : 4, high)) continue
+  for (const { cell, tier } of raisable(board, state)) {
     const links = adjacentKinds(state, cell.id).filter((next) =>
       linked(state, cell, next, 'strict'),
     ).length
     // Neighbours stop these two at tier 2 (1.0 slides, P.06). A dead end may fall with its medallion.
     const stuck = medallionOnly.has(cell.kind) && tier === 2
+    // The Smithy comes first: the player gets core currency from tier 3 (2026-12-27, not on
+    // PoE2DB, which adds Infusers at tier 4). Without power its neighbours stop at tier 2.
+    const smithy = cell.kind === 'smithy' ? 4 + (tier === 2 ? 0.5 : 0) : 0
     const gain =
       (focus.get(cell.kind) ?? 1) +
+      smithy +
       (stuck ? 2 : 0) +
       (links > 1 ? 1 : 0) +
-      tier / 10
+      // Most rooms gain less with every tier: an Armoury's bonus is 10, 25, 35 and 40% (PoE2DB).
+      (4 - tier) / 10
     if (!best || gain > best.gain) best = { id: cell.id, gain }
   }
   return best
