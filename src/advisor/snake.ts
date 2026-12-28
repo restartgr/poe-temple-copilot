@@ -1,6 +1,6 @@
 import { refreshRoute } from './refresh'
 import { forgeWeights, growthRound, settleBarracks } from './growth'
-import { forgeReasons, forgeStatus } from './forge'
+import { forgeReasons, forgeStatus, infuserForges } from './forge'
 import { ringPlan } from './ring'
 import { medallionNotes, type MedallionNote } from './medallions'
 import { holeState, holeStep, square as squareOf } from './hole'
@@ -364,6 +364,8 @@ export type SnakeTemplatePlan = HandPlan &
     medallions?: MedallionNote[]
     /** The Smithies after this round, and what the rooms already there are for. */
     notes?: string[]
+    /** Smithies that give an Infuser once this round's cards are down. */
+    infuserForges?: number
     /** Long snake: road cells a Sacrifice Room card must leave, and those it may take first. */
     roads?: { keep: readonly string[]; used: readonly string[] }
   }
@@ -1584,6 +1586,7 @@ export function snakeGrowthPlan(
       `建築師四边的空格不摆。每间新房只和一间相连，避免接出闭环。`,
     ],
     notes: forgeStatus(after),
+    infuserForges: infuserForges(after),
     problems: [],
     medallions: medallionNotes(board, after, round, pack),
   }

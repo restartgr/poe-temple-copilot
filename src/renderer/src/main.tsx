@@ -1083,6 +1083,7 @@ function App({
                     snakeWarnings={snakeNotes}
                     snakeStatus={snakeReport?.status}
                     notes={snakeReport?.notes}
+                    infuserForges={snakeReport?.infuserForges}
                     onSnakeStage={
                       pack?.snake
                         ? (value) => {

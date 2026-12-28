@@ -46,6 +46,10 @@ export function forges(board: Board): Forge[] {
     .sort((a, b) => b.tier - a.tier || a.cell.localeCompare(b.cell))
 }
 
+/** How many linked Smithies give an Infuser. */
+export const infuserForges = (board: Board) =>
+  forges(board).filter(({ tier }) => tier >= infuserTier).length
+
 /** The Smithies of the board after this round's cards, in lines for the advice panel. */
 export function forgeStatus(board: Board): string[] {
   const all = forges(board)

@@ -139,6 +139,18 @@ const byName = new Map(
   ]),
 )
 
+/**
+ * The Vaal Infusers the Masterwork Forge of a tier 3 or 4 Smithy works with, one per variant of the
+ * bench (https://poe2db.tw/us/Atziris_Temple, checked 2026-12-28). Which variant a Smithy gets, and
+ * how often, has no source, so the four are priced side by side and never averaged.
+ */
+export const smithyInfusers = [
+  { id: 'Vaal_Blacksmiths_Infuser', short: '鐵匠' },
+  { id: 'Vaal_Armourers_Infuser', short: '護甲鍛造師' },
+  { id: 'Vaal_Arcanists_Infuser', short: '奧術師' },
+  { id: 'Vaal_Catalysing_Infuser', short: '催化' },
+] as const
+
 /** The tracked reward a market entry names, by its English or 繁中 name. */
 export function findReward(name: string): RewardItem | undefined {
   return byName.get(normalizedName(name))
@@ -297,4 +309,33 @@ export function formatPrice(
   if (chaos && chaos >= 1) return `${amount(chaos)}c`
   const exalted = rates.exalted && divine * rates.exalted
   return exalted ? `${amount(exalted)}e` : `${amount(divine)}d`
+}
+
+/** What `count` tier 3 or 4 Smithies are worth per run at the latest prices, one Infuser each. */
+export function smithyValue(
+  state: PriceState,
+  count: number,
+  now: number,
+): string[] {
+  const latest = latestSnapshot(state)
+  if (!latest) return ['灌注器还没有市价，拿到后会显示在这里。']
+  const { rates } = latest
+  const priced = smithyInfusers
+    .flatMap(({ id, short }) => {
+      const entry = latest.quotes.find((quote) => quote.id === id)
+      return entry ? [{ ...entry, short }] : []
+    })
+    .sort((a, b) => b.value - a.value)
+  if (!priced.length) return ['市价里没有瓦爾灌注器。']
+  const [top, low] = [priced[0], priced[priced.length - 1]]
+  const show = (value: number) => formatPrice(value, top.unit, rates)
+  const complete = priced.length === smithyInfusers.length
+  return [
+    `瓦爾灌注器市价${isStale(state, now) ? '（超过 2 小时没更新）' : ''}：${priced.map(({ short, value }) => `${short} ${show(value)}`).join('、')}。每间出哪一种还没有依据。`,
+    ...(count && complete
+      ? [
+          `按每间出 1 个算，${count} 间一轮值 ${show(low.value * count)} 到 ${show(top.value * count)}。`,
+        ]
+      : []),
+  ]
 }
