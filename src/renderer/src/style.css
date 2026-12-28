@@ -824,3 +824,31 @@ svg text.tier.pays {
 svg text.tier.raised {
   fill: #8fe07a;
 }
+
+.bonuses h2 {
+  margin-top: 0;
+}
+.bonuses .muted {
+  font-size: 12px;
+}
+.bonuses h3 {
+  margin: 14px 0 2px;
+  color: var(--gold);
+  font-size: 13px;
+}
+.bonus-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.bonus-row strong.off {
+  color: var(--muted);
+  font-weight: 400;
+}
+.bonus-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
