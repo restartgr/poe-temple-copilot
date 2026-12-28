@@ -21,6 +21,10 @@ export type Replay = { id: string; stage: RoundStage }
 
 type Props = {
   history: Round[]
+  /** How many older rounds are in archive files. */
+  archived: number
+  archivable: Round[]
+  onArchive: (ids: string[]) => void
   active?: Round
   replay?: Replay
   onReplay: (replay?: Replay) => void
@@ -107,6 +111,9 @@ export function recentTotals(history: Round[]): string | undefined {
 
 export function HistoryPanel({
   history,
+  archived,
+  archivable,
+  onArchive,
   active,
   replay,
   onReplay,
@@ -140,13 +147,31 @@ export function HistoryPanel({
     }
   }
 
+  async function archive() {
+    const first = archived + 1
+    const last = archived + archivable.length
+    if (
+      !window.confirm(
+        `把第 ${first} 到 ${last} 轮存成单独的文件，并从日志里移走？当前地图和后面的轮次不变。`,
+      )
+    )
+      return
+    try {
+      const file = await window.temple.archive(archivable, first)
+      onArchive(archivable.map(({ id }) => id))
+      setImportMessage(`第 ${first} 到 ${last} 轮已存到 ${file}`)
+    } catch {
+      setImportMessage('归档失败，日志没有改动。')
+    }
+  }
+
   return (
     <>
       <h2>历史记录</h2>
       {record && replay ? (
         <>
           <button onClick={() => onReplay()}>返回编辑地图</button>
-          <h3>第 {history.indexOf(record) + 1} 轮回放</h3>
+          <h3>第 {archived + history.indexOf(record) + 1} 轮回放</h3>
           <p>
             游戏版本 {record.gameVersion ?? '未记录'} ·{' '}
             {record.createdAt
@@ -345,8 +370,8 @@ export function HistoryPanel({
           <option value="">选择历史记录（{history.length} 轮）</option>
           {history.map((round, index) => (
             <option key={round.id} value={round.id}>
-              第 {index + 1} 轮 · {round.gameVersion ?? '版本未记录'} ·{' '}
-              {round.afterCollapse ? '已完成' : '未完成'}
+              第 {archived + index + 1} 轮 · {round.gameVersion ?? '版本未记录'}{' '}
+              · {round.afterCollapse ? '已完成' : '未完成'}
             </option>
           ))}
         </select>
@@ -370,6 +395,11 @@ export function HistoryPanel({
         >
           导出不穩定研究表（CSV）
         </button>
+        {!active && !!archivable.length && (
+          <button onClick={() => void archive()}>
+            归档第 {archived + 1} 到 {archived + archivable.length} 轮
+          </button>
+        )}
         <label className={`file-button${importing ? ' disabled' : ''}`}>
           导入历史
           <input

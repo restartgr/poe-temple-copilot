@@ -275,6 +275,7 @@ export function parseSession(value: unknown): Session {
       schemaVersion: readableVersion.optional(),
       board,
       history: history.default([]),
+      archivedRounds: z.number().int().nonnegative().optional(),
       activeRoundId: text.nullable().optional(),
     })
     .parse(value)

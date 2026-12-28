@@ -2,9 +2,13 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createSessionStore, loadPlaybooks } from '../src/main/storage'
+import {
+  archiveRounds,
+  createSessionStore,
+  loadPlaybooks,
+} from '../src/main/storage'
 import { initial, schemaVersion } from '../src/shared/model'
-import { UnsupportedSchemaVersion } from '../src/shared/schema'
+import { parseHistory, UnsupportedSchemaVersion } from '../src/shared/schema'
 
 let dir: string
 let file: string
@@ -122,4 +126,22 @@ describe('session recovery', () => {
     expect(packs).toEqual([pack])
     expect(warnings).toHaveLength(3)
   })
+})
+
+it('writes archived rounds to a file that can be imported again', async () => {
+  await writeFile(
+    file,
+    JSON.stringify({
+      ...initial,
+      activeRoundId: null,
+      history: ['a', 'b'].map((id) => ({ id, before: initial.board })),
+    }),
+  )
+  const { history } = (await createSessionStore(file).load()).session
+  const written = await archiveRounds(dir, history, 1)
+  expect(written).toContain('rounds-1-2-')
+  expect(parseHistory(JSON.parse(await readFile(written, 'utf8')))).toEqual(
+    history,
+  )
+  await expect(archiveRounds(dir, [], 1)).rejects.toThrow()
 })

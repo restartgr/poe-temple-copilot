@@ -851,6 +851,13 @@ export function planHand(board: Board, pack: Playbook | undefined): HandPlan {
 
 const medallionOnly = new Set(['thaumaturge', 'spymaster'])
 
+/** Rooms that lose their way to the Foyer when this cell falls. */
+function roomsBehind(state: State, id: string): number {
+  const cells = new Map(state.cells)
+  cells.delete(id)
+  return reachable(state).size - 1 - reachable({ ...state, cells }).size
+}
+
 /** The linked rooms that can still take a Quipolatl's Medallion. */
 function raisable(board: Board, state: State): { cell: Cell; tier: number }[] {
   const reach = reachable(state)
@@ -883,10 +890,7 @@ export function quipolatlTarget(
   const focus = focusOf(pack)
   let best: { id: string; gain: number } | undefined
   for (const { cell, tier } of raisable(board, state)) {
-    const links = adjacentKinds(state, cell.id).filter((next) =>
-      linked(state, cell, next, 'strict'),
-    ).length
-    // Neighbours stop these two at tier 2 (1.0 slides, P.06). A dead end may fall with its medallion.
+    // Neighbours stop these two at tier 2 (1.0 slides, P.06).
     const stuck = medallionOnly.has(cell.kind) && tier === 2
     // The Smithy comes first: the player gets core currency from tier 3 (2026-12-27, not on
     // PoE2DB, which adds Infusers at tier 4). Without power its neighbours stop at tier 2.
@@ -895,7 +899,9 @@ export function quipolatlTarget(
       (focus.get(cell.kind) ?? 1) +
       smithy +
       (stuck ? 2 : 0) +
-      (links > 1 ? 1 : 0) +
+      // Rooms fall from the ends inward, so a room is as safe as the rooms that hang on it are many.
+      // In round 32 a side branch of three rooms fell whole, and a medallion with it.
+      Math.min(roomsBehind(state, cell.id), 6) / 2 +
       // Most rooms gain less with every tier: an Armoury's bonus is 10, 25, 35 and 40% (PoE2DB).
       (4 - tier) / 10
     if (!best || gain > best.gain) best = { id: cell.id, gain }

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  archivableRounds,
   exportRounds,
   reopenableRound,
+  roundNumber,
   sessionReducer,
   type SessionAction,
   validGridSize,
@@ -499,4 +501,31 @@ it('keeps only cards entered after opening as the next hand', () => {
   const replaced = end([hand(['Smithy']), hand([]), hand(['Garrison'])])
   expect(replaced.board.cards).toEqual(['Garrison'])
   expect(replaced.history[0].leftoverCards).toBeUndefined()
+})
+
+it('archives all but the last 12 rounds, keeps their numbers and takes them back', () => {
+  const history = Array.from({ length: 32 }, (_, index) => ({
+    ...round,
+    id: `r${index + 1}`,
+    createdAt: new Date(Date.UTC(2026, 0, index + 1)).toISOString(),
+    afterPlacement: board,
+    afterCollapse: board,
+  }))
+  const session: Session = { ...initial, board, history }
+  const old = archivableRounds(session)
+  expect(old).toHaveLength(20)
+  const after = sessionReducer(session, {
+    type: 'archive',
+    ids: old.map(({ id }) => id),
+  })
+  expect(after.board).toBe(board)
+  expect(after.history[0].id).toBe('r21')
+  expect(roundNumber(after, after.history[0])).toBe(21)
+  expect(archivableRounds(after)).toEqual([])
+  expect(parseSession(JSON.parse(JSON.stringify(after))).archivedRounds).toBe(
+    20,
+  )
+  const back = sessionReducer(after, { type: 'import', rounds: old })
+  expect(back.history.map(({ id }) => id)).toEqual(history.map(({ id }) => id))
+  expect(roundNumber(back, back.history[0])).toBe(1)
 })

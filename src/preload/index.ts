@@ -6,6 +6,7 @@ const temple: TempleApi = {
   restartToUpdate: (auto) => ipcRenderer.invoke('updates:restart', auto),
   load: () => ipcRenderer.invoke('load'),
   save: (session) => ipcRenderer.invoke('save', session),
+  archive: (rounds, first) => ipcRenderer.invoke('archive', rounds, first),
   strategies: () => ipcRenderer.invoke('strategies'),
   prices: () => ipcRenderer.invoke('prices'),
   refreshPrices: () => ipcRenderer.invoke('prices:refresh'),

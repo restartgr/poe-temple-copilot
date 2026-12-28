@@ -115,6 +115,8 @@ export type Session = {
   schemaVersion: typeof schemaVersion
   board: Board
   history: Round[]
+  /** Older rounds moved to a file of their own; the first round kept is number this plus one. */
+  archivedRounds?: number
   activeRoundId: string | null
 }
 export const initial: Session = {

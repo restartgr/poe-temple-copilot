@@ -77,6 +77,8 @@ import { UpdateControl } from './components/UpdateControl'
 import { useUnsaved } from './unsaved'
 import { useSessionPersistence } from './persistence'
 import {
+  archivableRounds,
+  roundNumber,
   reopenableRound,
   roundSnapshotVersion,
   roundVersionMatches,
@@ -689,7 +691,7 @@ function App({
   function backStep(): Step['back'] {
     const last = reopenableRound(session)
     if (!last) return
-    const number = session.history.indexOf(last) + 1
+    const number = roundNumber(session, last)
     return {
       label: `第 ${number} 轮塌房没记完？回去补填`,
       run: () => {
@@ -809,7 +811,7 @@ function App({
     }
     return {
       stage: active.reopened
-        ? `补填第 ${session.history.indexOf(active) + 1} 轮塌房`
+        ? `补填第 ${roundNumber(session, active)} 轮塌房`
         : '打完神廟后',
       title: pack?.snake
         ? '在棋盘上点塌掉的房。建築師换位时点新格，再点「记录建築師新位置」'
@@ -1184,6 +1186,12 @@ function App({
           <div className="panel">
             <HistoryPanel
               history={session.history}
+              archived={session.archivedRounds ?? 0}
+              archivable={archivableRounds(session)}
+              onArchive={(ids) => {
+                setReplay(undefined)
+                dispatch({ type: 'archive', ids })
+              }}
               active={active}
               replay={replay}
               onReplay={(value) => {
