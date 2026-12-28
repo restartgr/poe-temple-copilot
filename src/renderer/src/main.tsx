@@ -984,6 +984,14 @@ function App({
                       ]),
                     )
                   }
+                  ghosts={
+                    new Map(
+                      (handPlan?.steps ?? []).map(({ cell, card }) => [
+                        cell,
+                        card,
+                      ]),
+                    )
+                  }
                   current={handPlan?.steps[0]?.cell}
                   lost={new Set(losses.keys())}
                   onSelect={selectCell}
