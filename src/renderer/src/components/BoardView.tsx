@@ -1,8 +1,14 @@
 import { useState } from 'react'
 import type { Board } from '../../../shared/model'
-import { cardExits, catalogRoom, displayName } from '../../../shared/rooms'
+import {
+  cardExits,
+  catalogRoom,
+  displayName,
+  roomKind,
+} from '../../../shared/rooms'
 import { roomCatalog } from '../../../shared/poe2db'
 import { tierAt } from '../../../advisor/engine'
+import { infuserTier } from '../../../advisor/forge'
 import { exitVectors } from './PathIcon'
 import { gameIconUrl, roomColor } from './RoomIcon'
 
@@ -11,13 +17,36 @@ function position(id: string) {
   return [300 + (col - row) * 27, 35 + (col + row) * 27]
 }
 
-const numerals = ['I', 'II', 'III', 'IV']
-/** The tier as the game shows it, neighbours included. Paths and one-tier rooms have none. */
-function tierLabel(board: Board, id: string, type: string): string {
+/** The tier the game shows, neighbours included. Paths and one-tier rooms have none. */
+function shownTier(board: Board, id: string, type: string): number | undefined {
   const kind = catalogRoom(type)?.kind
   const tiers = roomCatalog.find((room) => room.kind === kind)?.tiers.length
-  const tier = tierAt(board, id)
-  return tiers && tiers > 1 && tier ? (numerals[tier - 1] ?? '') : ''
+  return tiers && tiers > 1 ? tierAt(board, id) : undefined
+}
+
+/** The tier as a digit on its own badge; Smithies that give an Infuser get a gold one. */
+function TierBadge({ board, room }: { board: Board; room: Board['rooms'][0] }) {
+  const [x, y] = position(room.id)
+  const tier = shownTier(board, room.id, room.type)
+  const pays = roomKind(room.type) === 'smithy' && (tier ?? 0) >= infuserTier
+  const names = ['badge', `t${tier}`, pays && 'pays', room.upgraded && 'raised']
+  return (
+    <g pointerEvents="none">
+      {tier !== undefined && (
+        <g className={names.filter(Boolean).join(' ')}>
+          <circle cx={x} cy={y + 13} r={pays ? 9.5 : 8} />
+          <text x={x} y={y + (pays ? 18.5 : 17.5)} textAnchor="middle">
+            {tier}
+          </text>
+        </g>
+      )}
+      {room.locked && (
+        <text x={x + 10} y={y + 11} className="locked">
+          保
+        </text>
+      )}
+    </g>
+  )
 }
 
 type Props = {
@@ -63,12 +92,13 @@ export function BoardView({
         const [x, y] = position(id)
         const room = board.rooms.find((item) => item.id === id)
         const reserved = board.reservedCells?.includes(id)
+        const tier = room && shownTier(board, id, room.type)
         return (
           <g
             key={id}
             className={onSelect ? 'editable-cell' : undefined}
             role={onSelect ? 'button' : undefined}
-            aria-label={`${id} ${room ? displayName(room.type) : reserved ? '保留' : '空'}`}
+            aria-label={`${id} ${tier ? `${tier} 階` : ''}${room ? displayName(room.type) : reserved ? '保留' : '空'}`}
             aria-pressed={onSelect ? id === selected : undefined}
             tabIndex={onSelect ? 0 : undefined}
             onClick={onSelect ? () => onSelect(id) : undefined}
@@ -90,7 +120,9 @@ export function BoardView({
                 : undefined
             }
           >
-            {room && <title>{displayName(room.type)}</title>}
+            {room && (
+              <title>{`${displayName(room.type)}${tier ? ` ${tier} 階` : ''}`}</title>
+            )}
             <rect
               x={x - 18}
               y={y - 18}
@@ -176,17 +208,6 @@ export function BoardView({
                 </text>
               </>
             )}
-            {room && (
-              <text
-                x={x}
-                y={icon(room.type) ? y + 16 : y + 12}
-                textAnchor="middle"
-                className={room.upgraded ? 'tier raised' : 'tier'}
-              >
-                {tierLabel(board, id, room.type)}
-                {room.locked ? ' 保' : ''}
-              </text>
-            )}
           </g>
         )
       })}
@@ -227,6 +248,9 @@ export function BoardView({
           />
         )
       })}
+      {board.rooms.map((room) => (
+        <TierBadge key={room.id} board={board} room={room} />
+      ))}
     </svg>
   )
 }
