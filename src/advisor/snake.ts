@@ -1,7 +1,7 @@
 import { refreshRoute } from './refresh'
 import { forgeWeights, growthRound, settleBarracks } from './growth'
 import { forgeReasons, forgeStatus, infuserForges } from './forge'
-import { vaultNotes } from './vaults'
+import { accessWarnings, awayFromAccess, vaultNotes } from './vaults'
 import { ringPlan } from './ring'
 import { medallionNotes, type MedallionNote } from './medallions'
 import { holeState, holeStep, square as squareOf } from './hole'
@@ -1604,8 +1604,8 @@ export function snakePlan(
     board.size === 9 &&
     isSupportedVersion(board.version)
   )
-    return ringPlan(board, pack)
-  const grown = snakeGrowthPlan(board, pack)
+    return ringPlan(awayFromAccess(board), pack)
+  const grown = snakeGrowthPlan(awayFromAccess(board), pack)
   if (grown) return grown
   const template = snakeTemplatePlan(board, pack, before)
   if (template) return template
@@ -1623,7 +1623,7 @@ export function snakeWarnings(
 ): string[] {
   const guide = pack?.snake
   if (!guide || !isSupportedVersion(board.version)) return []
-  const warnings: string[] = []
+  const warnings = accessWarnings(board)
 
   const reward = board.rooms.filter(
     (room) =>

@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { quipolatlTarget } from '../src/advisor/engine'
+import { snakePlan, snakeWarnings } from '../src/advisor/snake'
 import { vaultNotes } from '../src/advisor/vaults'
+import { loadPlaybooks } from '../src/main/storage'
 import { initial, type Board } from '../src/shared/model'
 
 const path = 'Path ↗↘↙↖'
@@ -32,10 +34,41 @@ it('counts only a neighbour that is linked to the Foyer', () => {
   ).toContain('已接上 7,5')
 })
 
-it('warns that the Royal Access Chamber leads to the Queen', () => {
-  expect(vaultNotes(board({ '0,2': 'Royal Access Chamber' }))[0]).toContain(
-    '打倒女王会多塌很多房',
+it('keeps the snake off a Royal Access Chamber and warns once it is linked', async () => {
+  const pack = (await loadPlaybooks('strategies')).packs.find(
+    ({ id }) => id === 'monster-snake',
   )
+  const rooms = {
+    '7,7': 'Royal Access Chamber',
+    '1,5': 'Architect',
+    '8,3': 'Garrison',
+  }
+  const cards = ['Commander', 'Armoury', 'Commander', 'Garrison', path, path]
+  const cellsOf = (kinds: Record<string, string>, strategy: string) =>
+    snakePlan({ ...board(kinds), cards, strategy }, pack).steps.map(
+      ({ cell }) => cell,
+    )
+  for (const strategy of ['monster-snake', 'road-snake']) {
+    const cells = cellsOf(rooms, strategy)
+    expect(cells.length).toBeGreaterThan(0)
+    for (const cell of ['6,7', '7,6', '7,8', '8,7'])
+      expect(cells).not.toContain(cell)
+  }
+  expect(vaultNotes(board(rooms))[0]).toContain(
+    '别去接：6,7、7,6、7,8、8,7 空着',
+  )
+  expect(snakeWarnings(board(rooms), pack)).toEqual([])
+  expect(
+    snakeWarnings(
+      board({
+        ...rooms,
+        '8,5': 'Garrison',
+        '8,6': 'Commander',
+        '8,7': 'Garrison',
+      }),
+      pack,
+    )[0],
+  ).toContain('8,7 接上了 7,7 皇家通道室')
 })
 
 it("keeps Quipolatl's Medallion off a side branch", () => {
