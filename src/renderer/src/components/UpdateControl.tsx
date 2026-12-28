@@ -3,9 +3,11 @@ import type { TempleApi } from '../../../shared/ipc'
 import { hasUnsaved, mayRestart } from '../unsaved'
 
 type State = Awaited<ReturnType<TempleApi['checkUpdate']>>
-// GitHub allows 60 requests an hour without a login. After an error, wait longer: each try may
-// download the whole package again.
-export const checkDelay = (failed: boolean) => (failed ? 30 : 5) * 60 * 1000
+const minute = 60 * 1000
+const checkEvery = 60 * minute
+// Coming back to the window also checks, but not more often than this. After an error it waits
+// longer: each try may download the whole package again.
+export const focusGap = (failed: boolean) => (failed ? 30 : 5) * minute
 
 export function updateLabel(state: State | undefined, busy: boolean) {
   if (busy) return '正在检查并准备更新…'
@@ -58,9 +60,17 @@ export function UpdateControl() {
   }, [])
   useEffect(() => {
     if (ready || busy) return
+    const checkedAt = Date.now()
     const failed = !state?.version || !!state.error
-    const timer = window.setTimeout(check, checkDelay(failed))
-    return () => window.clearTimeout(timer)
+    const timer = window.setTimeout(check, checkEvery)
+    const onFocus = () => {
+      if (Date.now() - checkedAt >= focusGap(failed)) check()
+    }
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', onFocus)
+    }
   }, [ready, busy, state])
   useEffect(() => {
     if (!ready || tried) return
@@ -89,7 +99,7 @@ export function UpdateControl() {
         state?.error ??
         (ready
           ? '重启前会先存档。摆牌途中或有没写完的内容时不会自动重启'
-          : '从 GitHub 检查更新，每 5 分钟自动检查一次')
+          : '从 GitHub 检查更新。切回窗口时和每小时会自动检查')
       }
     >
       {updateLabel(state, busy)}
