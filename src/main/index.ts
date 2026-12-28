@@ -6,8 +6,10 @@ import {
   restartTarget,
   noteRestart,
   restartedWindow,
+  removeOldVersions,
 } from './updates'
 import { app, BrowserWindow, dialog, ipcMain, net, shell } from 'electron'
+import { promises as plainFs } from 'original-fs'
 import { dirname, join } from 'node:path'
 import { isGuideSourceUrl } from '../shared/links'
 import { ninjaSource } from './ninja'
@@ -165,7 +167,13 @@ if (!app.requestSingleInstanceLock()) {
       if (event.sender === win.webContents) {
         closeHandlerReady = ready
         if (ready && portable && root !== exeDir)
-          void confirmBoot(root, version).catch(console.error)
+          void confirmBoot(root, version)
+            .then(() =>
+              removeOldVersions(root, version, (path) =>
+                plainFs.rm(path, { recursive: true, force: true }),
+              ),
+            )
+            .catch(console.error)
       }
     })
     ipcMain.on('close-flushed', (event, success: boolean) => {

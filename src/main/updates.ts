@@ -273,6 +273,37 @@ async function cleanStaging(dir: string) {
   }
 }
 
+/**
+ * Deletes installed versions older than the one before the running version. Only version folders
+ * directly inside .temple-updates are touched, and only once the running version is confirmed.
+ * `remove` must see app.asar as a plain file, so the App passes Electron's original-fs.
+ */
+export async function removeOldVersions(
+  root: string,
+  running: string,
+  remove: (path: string) => Promise<void>,
+) {
+  const dir = join(root, rootName)
+  if ((await lstat(dir).catch(() => null))?.isSymbolicLink()) return []
+  if ((await pointer(dir, 'current')) !== running) return []
+  const pending = await pointer(dir, 'pending')
+  const older = (await readdir(dir, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory() && safeVersion(entry.name))
+    .map(({ name }) => name)
+    .filter((name) => gt(running, name))
+    .sort(rcompare)
+  const removed: string[] = []
+  for (const name of older.slice(1)) {
+    if (name === pending) continue
+    // A locked file leaves the folder for the next launch.
+    await remove(join(dir, name)).then(
+      () => removed.push(name),
+      (error: unknown) => console.error(error),
+    )
+  }
+  return removed
+}
+
 type Fetcher = (url: string, options: RequestInit) => Promise<Response>
 export async function checkUpdate(
   root: string,

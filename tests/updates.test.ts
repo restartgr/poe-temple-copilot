@@ -2,7 +2,14 @@ import { it, expect } from 'vitest'
 import { ZipFile } from 'yazl'
 import { buffer } from 'node:stream/consumers'
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm, mkdir, readFile, writeFile } from 'node:fs/promises'
+import {
+  mkdtemp,
+  rm,
+  mkdir,
+  readdir,
+  readFile,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -15,6 +22,7 @@ import {
   restartTarget,
   noteRestart,
   restartedWindow,
+  removeOldVersions,
 } from '../src/main/updates'
 
 import { idleBeforeRestart, mayRestart } from '../src/renderer/src/unsaved'
@@ -163,4 +171,37 @@ it('waits for a quiet minute with nothing half done', () => {
   expect(mayRestart({ ...quiet, unsaved: true })).toBe(false)
   expect(mayRestart({ ...quiet, tried: true })).toBe(false)
   expect(mayRestart({ ...quiet, ready: false })).toBe(false)
+})
+it('keeps the running version and the one before it, and nothing outside version folders', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'temple-old-'))
+  const dir = join(root, '.temple-updates')
+  const remove = (path: string) => rm(path, { recursive: true })
+  try {
+    for (const name of [
+      '0.1.0-beta.9',
+      '0.1.0-beta.10',
+      '0.1.0-beta.40',
+      '0.1.0-beta.48',
+      '0.1.0-beta.49',
+      '0.1.0-beta.50',
+      'mine',
+    ])
+      await mkdir(join(dir, name), { recursive: true })
+    await mkdir(join(root, 'data'))
+    // Not confirmed yet: the older versions are still the way back.
+    await writeFile(join(dir, 'current'), '0.1.0-beta.48')
+    expect(await removeOldVersions(root, '0.1.0-beta.49', remove)).toEqual([])
+    await writeFile(join(dir, 'current'), '0.1.0-beta.49')
+    await removeOldVersions(root, '0.1.0-beta.49', remove)
+    expect((await readdir(dir)).sort()).toEqual([
+      '0.1.0-beta.48',
+      '0.1.0-beta.49',
+      '0.1.0-beta.50',
+      'current',
+      'mine',
+    ])
+    expect(await readdir(root)).toContain('data')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })
