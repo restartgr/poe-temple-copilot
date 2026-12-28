@@ -133,7 +133,7 @@ it('shows the tier with its neighbours on the board, as the game does', () => {
   )
   expect(html).toContain('8,3 2 階衛兵')
   expect(html).toContain('8,2 1 階軍械庫')
-  expect(html.match(/class="badge/g)).toHaveLength(2)
+  expect(html.match(/class="tier/g)).toHaveLength(2)
   expect(html).not.toContain('T1')
 })
 
@@ -158,6 +158,6 @@ it('marks Smithies that give an Infuser and rooms raised by a medallion', () => 
       }}
     />,
   )
-  expect(html).toContain('class="badge t3 pays raised"')
-  expect(html).toContain('class="badge t2 raised"')
+  expect(html).toContain('class="tier t3 pays raised"')
+  expect(html).toContain('class="tier t2 raised"')
 })
