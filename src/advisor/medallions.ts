@@ -90,14 +90,25 @@ export function medallionNotes(
         : tier === 2
           ? '。不用發電機供电也能到 3 階'
           : ''
+    // One waits for the next Smithy, unless the tray needs its slot: on any other room it brings
+    // no Infuser. In 64 simulated games this cost nothing and gave slightly more tier 3 Smithies.
+    const spare =
+      heldMedallions(board) - round.steps.filter(({ bonus }) => bonus).length <=
+      maxMedallions - freeMedallionSlots
+    const wait = !smithy && spare
     notes.push(
-      target
+      wait && count(quipolatl) === 1
         ? {
             name: quipolatl,
-            text: `摆完牌后用在 ${room(target.id)}${tier ? `，${tier} 階升到 ${tier + 1} 階` : ''}${why}。每间房只能用一次`,
-            use: { cell: target.id },
+            text: `现在没有能升的${displayName('smithy')}，留给下一间${displayName('smithy')}`,
           }
-        : { name: quipolatl, text: '没有还能升階的房间' },
+        : target
+          ? {
+              name: quipolatl,
+              text: `${wait ? `留 1 个给下一间${displayName('smithy')}，多的` : ''}摆完牌后用在 ${room(target.id)}${tier ? `，${tier} 階升到 ${tier + 1} 階` : ''}${why}。每间房只能用一次`,
+              use: { cell: target.id },
+            }
+          : { name: quipolatl, text: '没有还能升階的房间' },
     )
   }
   if (count(juatalotli)) {

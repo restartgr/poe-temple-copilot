@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { quipolatlTarget } from '../src/advisor/engine'
-import { snakePlan, snakeWarnings } from '../src/advisor/snake'
+import { snakeGrowthPlan, snakePlan, snakeWarnings } from '../src/advisor/snake'
 import { vaultNotes } from '../src/advisor/vaults'
 import { loadPlaybooks } from '../src/main/storage'
 import { initial, type Board } from '../src/shared/model'
@@ -91,4 +91,41 @@ it("keeps Quipolatl's Medallion off a side branch", () => {
       undefined,
     )?.id,
   ).not.toBe('8,6')
+})
+
+it('keeps one tier medallion for the next Smithy and says when a card raises one', async () => {
+  const pack = (await loadPlaybooks('strategies')).packs.find(
+    ({ id }) => id === 'monster-snake',
+  )
+  const made = board({
+    '1,5': 'Architect',
+    '8,3': 'Garrison',
+    '8,2': 'Armoury',
+    '8,1': 'Smithy',
+  })
+  const rooms = made.rooms.map((room) =>
+    room.id === '8,1' ? { ...room, tier: 2, upgraded: true } : room,
+  )
+  const quip = "Quipolatl's Medallion"
+  const plan = (held: number, added: string[] = []) =>
+    snakeGrowthPlan(
+      {
+        ...made,
+        rooms,
+        medallions: { [quip]: held, "Uromoti's Medallion": added.length },
+        uromotiRooms: added,
+      },
+      pack,
+    )!
+  const note = (held: number) =>
+    plan(held).medallions!.find(({ name }) => name === quip)!
+  expect(note(1).use).toBeUndefined()
+  expect(note(1).text).toContain('留给下一间鑄造師')
+  expect(note(2).use).toBeDefined()
+  expect(note(2).text).toContain('留 1 个给下一间鑄造師')
+  // A full tray needs the slot more.
+  expect(note(6).text).not.toContain('留 1 个')
+  const [step] = plan(1, ['golem works']).steps
+  expect(step.card).toBe('golem works')
+  expect(step.reason).toContain('8,1 鑄造師升到 3 階')
 })
