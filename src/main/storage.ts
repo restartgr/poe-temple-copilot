@@ -10,8 +10,14 @@ import {
 } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
-import { initial, type Playbook, type Session } from '../shared/model'
 import {
+  initial,
+  schemaVersion,
+  type Playbook,
+  type Session,
+} from '../shared/model'
+import {
+  parseHistory,
   parsePlaybook,
   parseSession,
   UnsupportedSchemaVersion,
@@ -140,6 +146,25 @@ export function createSessionStore(file: string) {
       return job
     },
   }
+}
+
+/** Old rounds in the export format, so 导入历史 can read them back. Reads the file to be sure. */
+export async function archiveRounds(
+  directory: string,
+  value: unknown,
+  first: number,
+): Promise<string> {
+  const rounds = parseHistory({ schemaVersion, rounds: value })
+  if (!rounds.length || !Number.isInteger(first))
+    throw new Error('没有可归档的轮次')
+  const file = join(
+    directory,
+    `rounds-${first}-${first + rounds.length - 1}-${Date.now()}.json`,
+  )
+  await writeAtomic(file, { schemaVersion, rounds })
+  const written = parseHistory(JSON.parse(await readFile(file, 'utf8')))
+  if (written.length !== rounds.length) throw new Error('归档文件不完整')
+  return file
 }
 
 export async function loadPlaybooks(directory: string) {

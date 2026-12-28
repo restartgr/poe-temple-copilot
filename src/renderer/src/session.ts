@@ -42,6 +42,8 @@ type Action =
   | { type: 'restoreRoom'; id: string }
   | { type: 'import'; rounds: Round[] }
   | { type: 'delete'; id: string }
+  /** Drops rounds that were just written to an archive file. */
+  | { type: 'archive'; ids: string[] }
   | { type: 'note'; id: string; note: string }
   /** A free-text line in the active round's step log. */
   | { type: 'stepNote'; note: string }
@@ -389,9 +391,26 @@ function reduce(session: Session, action: Action): Session {
     case 'import': {
       const ids = new Set(session.history.map(({ id }) => id))
       const newRounds = action.rounds.filter(({ id }) => !ids.has(id))
-      return newRounds.length
-        ? { ...session, history: [...session.history, ...newRounds] }
-        : session
+      if (!newRounds.length) return session
+      // Archived rounds that come back take their old places and numbers.
+      const archived = session.archivedRounds ?? 0
+      const first = session.history[0]?.createdAt
+      const back = first
+        ? newRounds
+            .filter(({ createdAt }) => createdAt && createdAt < first)
+            .slice(-archived || newRounds.length)
+        : []
+      if (!archived || !back.length)
+        return { ...session, history: [...session.history, ...newRounds] }
+      return {
+        ...session,
+        archivedRounds: archived - back.length,
+        history: [
+          ...back,
+          ...session.history,
+          ...newRounds.filter((round) => !back.includes(round)),
+        ],
+      }
     }
     case 'delete':
       return {
@@ -400,6 +419,19 @@ function reduce(session: Session, action: Action): Session {
         activeRoundId:
           session.activeRoundId === action.id ? null : session.activeRoundId,
       }
+    case 'archive': {
+      const history = session.history.filter(
+        ({ id }) => id === session.activeRoundId || !action.ids.includes(id),
+      )
+      return {
+        ...session,
+        history,
+        archivedRounds:
+          (session.archivedRounds ?? 0) +
+          session.history.length -
+          history.length,
+      }
+    }
     case 'stepNote':
       // The step log wrapper records the note; a new object marks the session as changed.
       return active && action.note.trim() ? { ...session } : session
@@ -413,6 +445,19 @@ function reduce(session: Session, action: Action): Session {
         ),
       }
   }
+}
+
+/** The number the player knows a round by, counting archived rounds. */
+export const roundNumber = (session: Session, round: Round) =>
+  (session.archivedRounds ?? 0) + session.history.indexOf(round) + 1
+
+const keptRounds = 12
+/** Rounds old enough to archive. Offered once ten have piled up. */
+export function archivableRounds(session: Session): Round[] {
+  const old = session.history.slice(0, -keptRounds)
+  return old.length >= 10 && old.every(({ afterCollapse }) => afterCollapse)
+    ? old
+    : []
 }
 
 /** The newest ended round, while nothing has been placed in the next one yet. */

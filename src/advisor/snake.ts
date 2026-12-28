@@ -1,6 +1,7 @@
 import { refreshRoute } from './refresh'
 import { forgeWeights, growthRound, settleBarracks } from './growth'
 import { forgeReasons, forgeStatus, infuserForges } from './forge'
+import { vaultNotes } from './vaults'
 import { ringPlan } from './ring'
 import { medallionNotes, type MedallionNote } from './medallions'
 import { holeState, holeStep, square as squareOf } from './hole'
@@ -1585,7 +1586,7 @@ export function snakeGrowthPlan(
       `本轮摆 ${steps.length} 张${uses ? `（其中聖徽 ${uses} 个）` : ''}，摆完左链 ${chains.left} 间，右链 ${chains.right} 间。`,
       `建築師四边的空格不摆。每间新房只和一间相连，避免接出闭环。`,
     ],
-    notes: forgeStatus(after),
+    notes: [...forgeStatus(after), ...vaultNotes(after)],
     infuserForges: infuserForges(after),
     problems: [],
     medallions: medallionNotes(board, after, round, pack),

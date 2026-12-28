@@ -169,8 +169,8 @@ describe('rule engine', () => {
     const used = rooms.map((r) =>
       r.type === 'Smithy' ? { ...r, upgraded: true } : r,
     )
-    // Among Armouries the lower tier gains more.
-    expect(target(used)).toBe('7,1')
+    // Three rooms hang on 7,3 and it falls last; 7,1 would fall sooner, with the medallion.
+    expect(target(used)).toBe('7,3')
     expect(quipolatlCells(board(used, []))).toEqual(['7,3', '7,1', '7,0'])
   })
 

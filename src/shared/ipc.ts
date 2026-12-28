@@ -1,4 +1,4 @@
-import type { Playbook, Session } from './model'
+import type { Playbook, Round, Session } from './model'
 import type { PriceState } from './prices'
 
 export type TempleApi = {
@@ -15,6 +15,8 @@ export type TempleApi = {
   restartToUpdate(auto: boolean): Promise<boolean>
   load(): Promise<{ session: Session; warnings: string[] }>
   save(session: Session): Promise<void>
+  /** Writes old rounds to a new file beside the session and gives its path. */
+  archive(rounds: Round[], first: number): Promise<string>
   strategies(): Promise<{ packs: Playbook[]; warnings: string[] }>
   onCloseRequested(flush: () => Promise<void>): () => void
   prices(): Promise<PriceState>

@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path'
 import { isGuideSourceUrl } from '../shared/links'
 import { ninjaSource } from './ninja'
 import { createPriceService } from './prices'
-import { createSessionStore, loadPlaybooks } from './storage'
+import { archiveRounds, createSessionStore, loadPlaybooks } from './storage'
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
@@ -71,6 +71,9 @@ if (!app.requestSingleInstanceLock()) {
     const strategies = app.isPackaged ? process.resourcesPath : root
     ipcMain.handle('load', () => store.load())
     ipcMain.handle('save', (_event, session: unknown) => store.save(session))
+    ipcMain.handle('archive', (_event, rounds: unknown, first: unknown) =>
+      archiveRounds(join(root, 'data'), rounds, Number(first)),
+    )
     ipcMain.handle('strategies', () =>
       loadPlaybooks(join(strategies, 'strategies')),
     )
