@@ -131,8 +131,33 @@ it('shows the tier with its neighbours on the board, as the game does', () => {
       }}
     />,
   )
-  expect([...html.matchAll(/class="tier">([^<]*)</g)].map((m) => m[1])).toEqual(
-    expect.arrayContaining(['II', 'I']),
-  )
+  expect(html).toContain('8,3 2 階衛兵')
+  expect(html).toContain('8,2 1 階軍械庫')
+  expect(html.match(/class="badge/g)).toHaveLength(2)
   expect(html).not.toContain('T1')
+})
+
+it('marks Smithies that give an Infuser and rooms raised by a medallion', () => {
+  const smithy = (id: string, upgraded: boolean) => ({
+    id,
+    type: 'Smithy',
+    tier: 1,
+    locked: false,
+    upgraded,
+  })
+  const html = renderToStaticMarkup(
+    <BoardView
+      board={{
+        ...initial.board,
+        rooms: [
+          { id: '8,4', type: 'Path ↗↘↙↖', tier: 1, locked: false },
+          smithy('8,3', true),
+          { id: '8,2', type: 'Golem Works', tier: 1, locked: false },
+          smithy('1,1', true),
+        ],
+      }}
+    />,
+  )
+  expect(html).toContain('class="badge t3 pays raised"')
+  expect(html).toContain('class="badge t2 raised"')
 })

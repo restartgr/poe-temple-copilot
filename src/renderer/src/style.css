@@ -260,7 +260,7 @@ svg .landmark {
   font-weight: 600;
 }
 svg .step-mark {
-  fill: #e4ba67;
+  fill: #6cb8f5;
 }
 svg text.step-text {
   fill: #15191e;
@@ -750,6 +750,43 @@ table.collapse td {
   margin: 3px;
 }
 
-svg text.tier.raised {
+/* Tier badges: grey, white, then bright; gold for Smithies that pay, green ring for a medallion. */
+svg .badge circle {
+  fill: #14181d;
+  stroke: #7b8490;
+}
+svg .badge text {
+  fill: #aab2bd;
+  font-size: 13px;
+  font-weight: 700;
+}
+svg .badge.t2 text {
+  fill: #fff;
+}
+svg .badge:is(.t3, .t4) circle {
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+svg .badge:is(.t3, .t4) text {
+  fill: #fff;
+}
+svg .badge.raised circle {
+  stroke: #7be05f;
+  stroke-width: 2.5;
+}
+svg .badge.raised:not(.pays) text {
   fill: #9be08a;
+}
+svg .badge.pays circle {
+  fill: #ffcf4a;
+}
+svg .badge.pays text {
+  fill: #1a1405;
+  font-size: 16px;
+}
+svg text.locked {
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: #14181d;
+  stroke-width: 2.5;
 }
