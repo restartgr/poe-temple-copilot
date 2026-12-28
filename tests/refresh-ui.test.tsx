@@ -161,3 +161,33 @@ it('marks Smithies that give an Infuser and rooms raised by a medallion', () => 
   expect(html).toContain('class="tier t3 pays raised"')
   expect(html).toContain('class="tier t2 raised"')
 })
+
+it('draws a ghost of each planned room and the exits of each planned Path', () => {
+  const html = renderToStaticMarkup(
+    <BoardView
+      board={{
+        ...initial.board,
+        rooms: [{ id: '8,4', type: 'Path ↗↘↙↖', tier: 1, locked: false }],
+      }}
+      marks={
+        new Map([
+          ['8,3', '1'],
+          ['7,4', '2'],
+        ])
+      }
+      ghosts={
+        new Map([
+          ['8,3', 'Smithy'],
+          ['7,4', 'Path ↗↙'],
+        ])
+      }
+      current="8,3"
+    />,
+  )
+  expect(html).toContain('aria-label="8,3 第 1 步放鑄造師"')
+  expect(html).toContain('class="cell ghost now"')
+  expect(html.match(/IconSmithy/g)).toHaveLength(1)
+  // Four exits on the placed Path and two on the planned one.
+  expect(html.match(/class="exit"/g)).toHaveLength(6)
+  expect(html.match(/class="tier/g)).toBeNull()
+})

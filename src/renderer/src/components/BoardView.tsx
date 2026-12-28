@@ -72,6 +72,8 @@ type Props = {
   highlighted?: ReadonlySet<string>
   /** Numbers on empty cells: the steps of the turn plan, or the choices of a reward. */
   marks?: ReadonlyMap<string, string>
+  /** What each marked cell will hold, drawn faintly so the board can be copied from. */
+  ghosts?: ReadonlyMap<string, string>
   /** The cell to fill now. The other marks then step back. */
   current?: string
   /** Cells whose room was recorded as lost this round. */
@@ -86,6 +88,7 @@ export function BoardView({
   selected,
   highlighted,
   marks,
+  ghosts,
   current,
   lost,
   onSelect,
@@ -112,12 +115,14 @@ export function BoardView({
         const id = `${Math.floor(index / board.size)},${index % board.size}`
         const [x, y] = position(id)
         const room = board.rooms.find((item) => item.id === id)
-        const exits = room && cardExits(room.type)
+        const ghost = room ? undefined : ghosts?.get(id)
+        const type = room?.type ?? ghost
+        const exits = type ? cardExits(type) : undefined
         const reserved = !room && board.reservedCells?.includes(id)
         const tier = room && shownTier(board, id, room.type)
         const pays =
           room && roomKind(room.type) === 'smithy' && (tier ?? 0) >= infuserTier
-        const url = room && icon(room.type)
+        const url = type && icon(type)
         const mark = room ? undefined : marks?.get(id)
         const gone = !room && lost?.has(id)
         return (
@@ -125,7 +130,7 @@ export function BoardView({
             key={id}
             className={onSelect ? 'editable-cell' : undefined}
             role={onSelect ? 'button' : undefined}
-            aria-label={`${id} ${tier ? `${tier} 階` : ''}${room ? displayName(room.type) : reserved ? '保留' : '空'}`}
+            aria-label={`${id} ${tier ? `${tier} 階` : ''}${room ? displayName(room.type) : ghost ? `第 ${marks?.get(id)} 步放${displayName(ghost)}` : reserved ? '保留' : '空'}`}
             aria-pressed={onSelect ? id === selected : undefined}
             tabIndex={onSelect ? 0 : undefined}
             onClick={onSelect ? () => onSelect(id) : undefined}
@@ -147,10 +152,11 @@ export function BoardView({
                 : undefined
             }
           >
-            {(room || reserved) && (
+            {(type || reserved) && (
               <title>
                 {[
-                  `${id} ${room ? displayName(room.type) : '保留的空格'}`,
+                  `${id} ${type ? displayName(type) : '保留的空格'}`,
+                  ghost && `第 ${marks?.get(id)} 步要放`,
                   tier && `${tier} 階`,
                   room?.upgraded && '用过聖徽',
                   room?.locked && '受保护',
@@ -164,7 +170,7 @@ export function BoardView({
               y={y}
               className={classes(
                 'cell',
-                room ? 'room' : 'empty',
+                room ? 'room' : ghost ? 'ghost' : 'empty',
                 pays && 'pays',
                 reserved && 'reserved',
                 highlighted?.has(id) && 'open',
@@ -172,43 +178,50 @@ export function BoardView({
                 lost?.has(id) && 'lost',
                 id === selected && 'selected',
               )}
-              fill={room && color(room.type)}
-              stroke={room && color(room.type)}
+              fill={type && color(type)}
+              stroke={type && color(type)}
             />
-            {exits?.map((exit) => {
-              const [dx, dy] = exitVectors[exit]
-              return (
-                <line
-                  key={exit}
-                  className="exit"
-                  x1={x}
-                  y1={y}
-                  x2={x + dx * 10.5}
-                  y2={y + dy * 10.5}
+            <g
+              className={classes(
+                ghost && 'ghost-art',
+                ghost && id === current && 'now',
+              )}
+            >
+              {exits?.map((exit) => {
+                const [dx, dy] = exitVectors[exit]
+                return (
+                  <line
+                    key={exit}
+                    className="exit"
+                    x1={x}
+                    y1={y}
+                    x2={x + dx * 10.5}
+                    y2={y + dy * 10.5}
+                  />
+                )
+              })}
+              {url && (
+                <image
+                  href={url}
+                  onError={fail(url)}
+                  x={x - (tier || ghost ? 17.5 : 14)}
+                  y={y - 14}
+                  width="28"
+                  height="28"
+                  pointerEvents="none"
                 />
-              )
-            })}
-            {url && (
-              <image
-                href={url}
-                onError={fail(url)}
-                x={x - (tier ? 17.5 : 14)}
-                y={y - 14}
-                width="28"
-                height="28"
-                pointerEvents="none"
-              />
-            )}
-            {room && !url && !exits && (
-              <text
-                x={x - (tier ? 3 : 0)}
-                y={y + 5}
-                textAnchor="middle"
-                className="glyph"
-              >
-                {roomGlyph(room.type) ?? displayName(room.type).slice(0, 1)}
-              </text>
-            )}
+              )}
+              {type && !url && !exits && (
+                <text
+                  x={x - (tier || ghost ? 3 : 0)}
+                  y={y + 5}
+                  textAnchor="middle"
+                  className="glyph"
+                >
+                  {roomGlyph(type) ?? displayName(type).slice(0, 1)}
+                </text>
+              )}
+            </g>
             {tier && (
               <text
                 x={x + 13}
@@ -226,11 +239,12 @@ export function BoardView({
             )}
             {mark && (
               <text
-                x={x}
-                y={y + 5}
+                x={ghost ? x + 13.5 : x}
+                y={ghost ? y + 4 : y + 5}
                 textAnchor="middle"
                 className={classes(
                   'mark',
+                  ghost && 'small',
                   current && id !== current && 'later',
                 )}
               >

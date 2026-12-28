@@ -765,6 +765,21 @@ svg .cell.pays {
   stroke-opacity: 1;
   stroke-width: 2;
 }
+/* Rooms to place this round: the same art as a placed room, but faint and with a dashed edge. */
+svg .cell.ghost {
+  fill-opacity: 0.07;
+  stroke-opacity: 0.9;
+  stroke-dasharray: 2.6 2;
+}
+svg .ghost-art {
+  opacity: 0.55;
+}
+svg .ghost-art.now {
+  opacity: 0.9;
+}
+svg .ghost-art .exit {
+  opacity: 1;
+}
 svg .cell.now {
   fill: #6cb8f5;
   fill-opacity: 0.18;
@@ -804,10 +819,12 @@ svg text.mark {
   font-size: 15px;
   font-weight: 700;
 }
+svg text.mark.small {
+  font-size: 12px;
+}
 svg text.mark.later {
-  fill: #6d8296;
+  fill: #8fb3d1;
   font-size: 11px;
-  font-weight: 400;
 }
 svg text.tier {
   fill: #cfa653;
