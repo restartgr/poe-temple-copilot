@@ -73,6 +73,8 @@ import {
 import { NextStep, type Step } from './components/NextStep'
 import { QueenPanel } from './components/QueenPanel'
 import { RoomEditor } from './components/RoomEditor'
+import { UpdateControl } from './components/UpdateControl'
+import { useUnsaved } from './unsaved'
 import { useSessionPersistence } from './persistence'
 import {
   reopenableRound,
@@ -128,35 +130,6 @@ function formatMedallions(board: Board): string {
   return [...counts, board.badges.trim()].filter(Boolean).join('、')
 }
 
-function UpdateControl() {
-  const [state, setState] =
-    useState<Awaited<ReturnType<TempleApi['checkUpdate']>>>()
-  const [busy, setBusy] = useState(true)
-  function check() {
-    setBusy(true)
-    void window.temple
-      .checkUpdate()
-      .then(setState, () =>
-        setState({ version: '', message: '更新检查失败，点击重试' }),
-      )
-      .finally(() => setBusy(false))
-  }
-  useEffect(() => {
-    check()
-  }, [])
-  return (
-    <button
-      disabled={busy}
-      onClick={check}
-      title={state?.error ?? '从 GitHub 检查更新，下载完成后下次打开生效'}
-    >
-      {busy
-        ? '正在检查并准备更新…'
-        : (state?.version ? 'v' + state.version + ' · ' : '') + state?.message}
-    </button>
-  )
-}
-
 function App({
   loaded,
   packs,
@@ -190,6 +163,17 @@ function App({
     (active?.afterPlacement ? active.roomRemovals : [])
       .filter(({ kind }) => kind === 'collapse')
       .map((loss) => [loss.room.id, loss]),
+  )
+  // Things a restart would lose or disturb: a hand being placed, choices kept only on screen, or
+  // changes that could not be saved.
+  useUnsaved(
+    (!!active && !active.afterPlacement) ||
+      (!!active && skipped.some((key) => key.startsWith(active.id))) ||
+      linking ||
+      markingAccess ||
+      !!replay ||
+      !!saveError ||
+      gridDraft !== String(board.size),
   )
   const replayBoard =
     replay && session.history.find(({ id }) => id === replay.id)?.[replay.stage]

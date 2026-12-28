@@ -51,6 +51,10 @@ jobs:
             }
             if ($archive.Entries | Where-Object { $_.FullName -match '(^|/)(private|data|logs|screenshots)(/|$)' -or $_.FullName -match '\.local\.json$' }) { throw 'Private path in archive' }
           } finally { $archive.Dispose() }
+      - name: Restart into a downloaded version
+        shell: pwsh
+        timeout-minutes: 8
+        run: ./scripts/test-update-restart.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: TempleCopilot-Windows-preview

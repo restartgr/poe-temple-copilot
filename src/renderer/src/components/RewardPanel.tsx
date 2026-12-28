@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useUnsaved } from '../unsaved'
 import {
   parseRewardCells,
   rankRewards,
@@ -30,6 +31,7 @@ export function RewardPanel({ board, pack, save }: Props) {
   const [cells, setCells] = useState<string[]>([])
   const [choice, choose] = useState('')
   const [typed, setTyped] = useState('')
+  useUnsaved(cells.length > 0 || !!choice || !!typed)
   const hasRoyal = board.rooms.some((r) => isRoyal(r.type))
   const { bad } = parseRewardCells(typed, board.size)
   function reset() {
