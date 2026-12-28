@@ -9,6 +9,8 @@ import type {
   SnakeStage,
 } from '../../../shared/model'
 import { isGuideSourceUrl, isGuideVideoUrl } from '../../../shared/links'
+import { smithyValue } from '../../../shared/prices'
+import { usePrices } from '../prices'
 import { isSupportedVersion, normalizeVersion } from '../../../shared/version'
 
 function label({ card, cell, anchor }: RecordedPlacement) {
@@ -31,6 +33,7 @@ export function AdvicePanel({
   snakeWarnings = [],
   snakeStatus = [],
   notes = [],
+  infuserForges = 0,
   onSnakeStage,
 }: {
   recommendations: Recommendation[]
@@ -49,9 +52,12 @@ export function AdvicePanel({
   snakeStatus?: string[]
   /** Shown under the plan: Smithy tiers and what each room is for. */
   notes?: string[]
+  /** Smithies that give an Infuser after this round, for their market value. */
+  infuserForges?: number
   onSnakeStage?: (stage: SnakeStage | undefined) => void
 }) {
   const snakeStage = manualStage ?? autoStage
+  const [prices, , now] = usePrices()
   return (
     <>
       {canPlace && handPlan && (
@@ -83,7 +89,11 @@ export function AdvicePanel({
             <>
               <h4>鑄造師</h4>
               <ul aria-label="鑄造師">
-                {notes.map((line) => (
+                {[
+                  notes[0],
+                  ...smithyValue(prices, infuserForges, now),
+                  ...notes.slice(1),
+                ].map((line) => (
                   <li key={line}>{line}</li>
                 ))}
               </ul>

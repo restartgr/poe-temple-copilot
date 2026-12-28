@@ -14,7 +14,7 @@ import {
   settleBarracks,
   type GrowthRound,
 } from './growth'
-import { forgeReasons, forgeStatus } from './forge'
+import { forgeReasons, forgeStatus, infuserForges } from './forge'
 import { medallionNotes } from './medallions'
 import { adjacentOffsets, offsetCell } from './placements'
 import type { SnakeTemplatePlan } from './snake'
@@ -161,6 +161,7 @@ const planOf = (
     medallions: medallionNotes(board, after, round, pack),
     ...rest,
     notes: [...forgeStatus(after), ...roleNotes(board)],
+    infuserForges: infuserForges(after),
   }
 }
 

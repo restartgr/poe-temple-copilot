@@ -1,16 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   canRefreshManually,
   change24h,
-  initialPrices,
   isStale,
   latestSnapshot,
   templeRewards,
   formatPrice,
   type PriceQuote,
-  type PriceState,
   type RewardGroup,
 } from '../../../shared/prices'
+import { usePrices } from '../prices'
 
 const groups: { group: RewardGroup; title: string }[] = [
   { group: 'currency', title: '通貨' },
@@ -80,24 +79,7 @@ function Icon({ src }: { src?: string }) {
 
 /** Market prices of the temple's rewards, fetched hourly by the main process. */
 export function PricesPanel() {
-  const [state, setState] = useState<PriceState>(initialPrices)
-  const [now, setNow] = useState(() => Date.now())
-
-  useEffect(() => {
-    let alive = true
-    void window.temple.prices().then((loaded) => {
-      if (!alive) return
-      setState(loaded)
-    })
-    const unsubscribe = window.temple.onPrices(setState)
-    const clock = setInterval(() => setNow(Date.now()), 30_000)
-    return () => {
-      alive = false
-      unsubscribe()
-      clearInterval(clock)
-    }
-  }, [])
-
+  const [state, setState, now] = usePrices()
   const [tab, setTab] = useState<RewardGroup>('currency')
   const latest = latestSnapshot(state)
   const rates = latest?.rates ?? {}
@@ -230,7 +212,7 @@ export function PricesPanel() {
       </div>
       <p className="price-note">
         价格右侧为最近 7 天涨跌。奖励列表取自 PoE2DB，价格取自 poe.ninja
-        通貨分类；物品与傳奇暂无价格来源。价格只作参考，不参与摆放建议。
+        通貨分类；物品与傳奇暂无价格来源。「鑄造師」一栏用这里的灌注器价格估值，价格不改变摆放建议。
       </p>
     </div>
   )

@@ -19,6 +19,8 @@ import {
   parsePriceState,
   priceInterval,
   recordFailure,
+  smithyInfusers,
+  smithyValue,
   templeRewards,
   type PriceState,
 } from '../src/shared/prices'
@@ -215,5 +217,51 @@ describe('price format', () => {
     expect(formatPrice(40, 'chaos', rates)).toBe('2.0d')
     expect(formatPrice(0.5, 'divine', {})).toBe('0.50d')
     expect(formatPrice(3, 'ex', {})).toBe('3.0 ex')
+  })
+})
+
+describe('smithy value', () => {
+  const at = '2026-01-01T00:00:00.000Z'
+  const now = Date.parse(at)
+  const ids = smithyInfusers.map(({ id }) => id)
+  const state = (values: number[]) =>
+    addSnapshot(
+      initialPrices,
+      {
+        fetchedAt: at,
+        league: initialPrices.league,
+        source: 'test',
+        quotes: values.map((value, index) => ({
+          id: ids[index],
+          value,
+          unit: 'divine',
+        })),
+        rates: { chaos: 20 },
+      },
+      now,
+    )
+
+  it('names four rewards the market panel tracks', () => {
+    for (const id of ids)
+      expect(templeRewards.some((item) => item.id === id)).toBe(true)
+  })
+
+  it('gives the lowest and highest total, dearest first', () => {
+    expect(smithyValue(state([2, 0.5, 1, 4]), 3, now)).toEqual([
+      '瓦爾灌注器市价：催化 4.0d、鐵匠 2.0d、奧術師 1.0d、護甲鍛造師 10.0c。每间出哪一种还没有依据。',
+      '按每间出 1 个算，3 间一轮值 1.5d 到 12.0d。',
+    ])
+  })
+
+  it('gives no total without a Smithy or without all four prices', () => {
+    expect(smithyValue(state([2, 1, 1, 4]), 0, now)).toHaveLength(1)
+    expect(smithyValue(state([2]), 3, now)).toHaveLength(1)
+    expect(smithyValue(initialPrices, 3, now)[0]).toContain('还没有市价')
+  })
+
+  it('says when the prices are old', () => {
+    expect(smithyValue(state([2]), 1, now + 3 * 3600_000)[0]).toContain(
+      '超过 2 小时没更新',
+    )
   })
 })
