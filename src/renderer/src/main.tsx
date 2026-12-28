@@ -983,6 +983,7 @@ function App({
                       ]),
                     )
                   }
+                  current={handPlan?.steps[0]?.cell}
                   lost={new Set(losses.keys())}
                   onSelect={selectCell}
                   onRemove={removeAt}
@@ -990,11 +991,7 @@ function App({
                 <p className="board-hint">
                   {active?.afterPlacement
                     ? '左键点塌掉的房 · 再点变路徑 · 第三次恢复'
-                    : '左键选格 · 空格上点房间图标直接添加 · 右键删除房间'}
-                </p>
-                <p className="board-hint">
-                  圆圈数字是階級 · 金色是会出灌注器的鑄造師（3 階起）·
-                  绿圈用过聖徽
+                    : '左键选格 · 右键删除房间 · 金框是会出灌注器的鑄造師'}
                 </p>
               </>
             )}

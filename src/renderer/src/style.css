@@ -136,7 +136,6 @@ svg .editable-cell rect {
 }
 svg .editable-cell:hover rect {
   filter: brightness(1.35);
-  stroke: var(--gold);
 }
 .panel {
   background: var(--panel);
@@ -255,17 +254,6 @@ button[aria-pressed='true'] {
   }
 }
 
-svg .landmark {
-  font-size: 13px;
-  font-weight: 600;
-}
-svg .step-mark {
-  fill: #6cb8f5;
-}
-svg text.step-text {
-  fill: #15191e;
-  font-weight: 700;
-}
 .panel a {
   color: #aad2f0;
 }
@@ -498,10 +486,10 @@ summary {
   font-size: 14px;
 }
 svg .exit {
-  stroke: #e4ba67;
-  stroke-width: 3;
-  opacity: 0.6;
+  stroke: #b39a66;
+  stroke-width: 2.4;
   stroke-linecap: round;
+  opacity: 0.55;
 }
 .room-icon text {
   fill: #fff7e6;
@@ -750,43 +738,89 @@ table.collapse td {
   margin: 3px;
 }
 
-/* Tier badges: grey, white, then bright; gold for Smithies that pay, green ring for a medallion. */
-svg .badge circle {
-  fill: #14181d;
-  stroke: #7b8490;
+/* The board: faint empty cells, tinted rooms, and only three bright things: the step to do now,
+   the selected cell, and Smithies that give an Infuser. */
+.board {
+  background: #121417;
 }
-svg .badge text {
-  fill: #aab2bd;
-  font-size: 13px;
-  font-weight: 700;
+svg .cell.empty {
+  fill: transparent;
+  stroke: #363c44;
+  stroke-dasharray: 2.6 2;
 }
-svg .badge.t2 text {
-  fill: #fff;
+svg .cell.room {
+  fill-opacity: 0.2;
+  stroke-opacity: 0.6;
 }
-svg .badge:is(.t3, .t4) circle {
+svg .cell.reserved {
+  fill: #403653;
+  fill-opacity: 0.45;
+}
+svg .cell.open {
+  stroke: #6f9a68;
+}
+svg .cell.pays {
+  fill-opacity: 0.4;
+  stroke: #ffc93c;
+  stroke-opacity: 1;
+  stroke-width: 2;
+}
+svg .cell.now {
+  fill: #6cb8f5;
+  fill-opacity: 0.18;
+  stroke: #6cb8f5;
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+svg .cell.lost {
+  stroke: #d06a5c;
+  stroke-dasharray: none;
+}
+svg .cell.selected {
   stroke: #fff;
+  stroke-opacity: 1;
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+svg .queen {
+  fill: #b98a3c;
+  fill-opacity: 0.15;
+  stroke: #b98a3c;
   stroke-width: 1.5;
 }
-svg .badge:is(.t3, .t4) text {
-  fill: #fff;
+svg .link line {
+  stroke: #9aa1ab;
+  stroke-width: 1.4;
 }
-svg .badge.raised circle {
-  stroke: #7be05f;
-  stroke-width: 2.5;
+svg .link circle {
+  fill: #b7bdc6;
 }
-svg .badge.raised:not(.pays) text {
-  fill: #9be08a;
+svg text.glyph {
+  font-size: 14px;
+  font-weight: 600;
 }
-svg .badge.pays circle {
-  fill: #ffcf4a;
-}
-svg .badge.pays text {
-  fill: #1a1405;
-  font-size: 16px;
-}
-svg text.locked {
+svg text.mark {
+  fill: #a9d8ff;
+  font-size: 15px;
   font-weight: 700;
-  paint-order: stroke;
-  stroke: #14181d;
-  stroke-width: 2.5;
+}
+svg text.mark.later {
+  fill: #6d8296;
+  font-size: 11px;
+  font-weight: 400;
+}
+svg text.tier {
+  fill: #cfa653;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+svg text.tier.t1 {
+  fill: #9a8354;
+}
+svg text.tier.pays {
+  fill: #ffd766;
+  font-size: 12px;
+}
+svg text.tier.raised {
+  fill: #8fe07a;
 }

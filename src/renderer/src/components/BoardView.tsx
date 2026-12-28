@@ -10,12 +10,18 @@ import { roomCatalog } from '../../../shared/poe2db'
 import { tierAt } from '../../../advisor/engine'
 import { infuserTier } from '../../../advisor/forge'
 import { exitVectors } from './PathIcon'
-import { gameIconUrl, roomColor } from './RoomIcon'
+import { gameIconUrl, roomColor, roomGlyph } from './RoomIcon'
 
+const step = 27
 function position(id: string) {
   const [row, col] = id.split(',').map(Number)
-  return [300 + (col - row) * 27, 35 + (col + row) * 27]
+  return [300 + (col - row) * step, 35 + (col + row) * step]
 }
+
+const numerals = ['I', 'II', 'III', 'IV']
+const classes = (...names: unknown[]) => names.filter(Boolean).join(' ')
+/** Paths and unknown rooms get a plain stone colour. */
+const color = (type: string) => roomColor(type) ?? '#8a7a58'
 
 /** The tier the game shows, neighbours included. Paths and one-tier rooms have none. */
 function shownTier(board: Board, id: string, type: string): number | undefined {
@@ -24,27 +30,38 @@ function shownTier(board: Board, id: string, type: string): number | undefined {
   return tiers && tiers > 1 ? tierAt(board, id) : undefined
 }
 
-/** The tier as a digit on its own badge; Smithies that give an Infuser get a gold one. */
-function TierBadge({ board, room }: { board: Board; room: Board['rooms'][0] }) {
-  const [x, y] = position(room.id)
-  const tier = shownTier(board, room.id, room.type)
-  const pays = roomKind(room.type) === 'smithy' && (tier ?? 0) >= infuserTier
-  const names = ['badge', `t${tier}`, pays && 'pays', room.upgraded && 'raised']
+function Diamond({
+  x,
+  y,
+  ...rest
+}: { x: number; y: number } & Omit<React.SVGProps<SVGRectElement>, 'x' | 'y'>) {
   return (
-    <g pointerEvents="none">
-      {tier !== undefined && (
-        <g className={names.filter(Boolean).join(' ')}>
-          <circle cx={x} cy={y + 13} r={pays ? 9.5 : 8} />
-          <text x={x} y={y + (pays ? 18.5 : 17.5)} textAnchor="middle">
-            {tier}
-          </text>
-        </g>
-      )}
-      {room.locked && (
-        <text x={x + 10} y={y + 11} className="locked">
-          保
-        </text>
-      )}
+    <rect
+      x={x - 15}
+      y={y - 15}
+      width="30"
+      height="30"
+      rx="2"
+      transform={`rotate(45 ${x} ${y})`}
+      {...rest}
+    />
+  )
+}
+
+/** A short link with round ends over the gap between two cells, clear of both icons. */
+function Link({ from, to }: { from: string; to: string }) {
+  const [x, y] = position(from)
+  const [targetX, targetY] = position(to)
+  const at = (share: number) => [
+    x + (targetX - x) * share,
+    y + (targetY - y) * share,
+  ]
+  const [[ax, ay], [bx, by]] = [at(0.37), at(0.63)]
+  return (
+    <g className="link" pointerEvents="none">
+      <line x1={ax} y1={ay} x2={bx} y2={by} />
+      <circle cx={ax} cy={ay} r="1.9" />
+      <circle cx={bx} cy={by} r="1.9" />
     </g>
   )
 }
@@ -53,8 +70,10 @@ type Props = {
   board: Board
   selected?: string
   highlighted?: ReadonlySet<string>
-  /** Step numbers of the turn plan, drawn on their cells. */
+  /** Numbers on empty cells: the steps of the turn plan, or the choices of a reward. */
   marks?: ReadonlyMap<string, string>
+  /** The cell to fill now. The other marks then step back. */
+  current?: string
   /** Cells whose room was recorded as lost this round. */
   lost?: ReadonlySet<string>
   onSelect?: (id: string) => void
@@ -67,23 +86,25 @@ export function BoardView({
   selected,
   highlighted,
   marks,
+  current,
   lost,
   onSelect,
   onRemove,
 }: Props) {
-  // Icons load from PoE2DB at run time; offline or blocked, fall back to the drawn label.
+  // Icons load from PoE2DB at run time; offline or blocked, fall back to one drawn character.
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
   const icon = (type: string) => {
     const url = gameIconUrl(type)
     return url && !failed.has(url) ? url : undefined
   }
-  // The queen is outside the grid. Neither the portrait nor the label occupies a cell.
+  const fail = (url: string) => () => setFailed((old) => new Set([...old, url]))
+  // The queen is outside the grid and occupies no cell.
   const [queenX, queenY] = position('-1,' + Math.floor(board.size / 2))
   const portrait = icon("Atziri's Chamber")
+  const half = Math.max((board.size - 1) * step + 28, queenX - 300 + 28)
   return (
     <svg
-      // Tall enough for the bottom cell of this grid size, so smaller grids leave no empty band.
-      viewBox={`0 0 600 ${70 + 2 * (board.size - 1) * 27}`}
+      viewBox={`${300 - half} 7 ${2 * half} ${56 + 2 * (board.size - 1) * step}`}
       aria-label="神廟地图，左下为入口方向，阿茲里的密室固定在右上"
       role={onSelect ? undefined : 'img'}
     >
@@ -91,8 +112,14 @@ export function BoardView({
         const id = `${Math.floor(index / board.size)},${index % board.size}`
         const [x, y] = position(id)
         const room = board.rooms.find((item) => item.id === id)
-        const reserved = board.reservedCells?.includes(id)
+        const exits = room && cardExits(room.type)
+        const reserved = !room && board.reservedCells?.includes(id)
         const tier = room && shownTier(board, id, room.type)
+        const pays =
+          room && roomKind(room.type) === 'smithy' && (tier ?? 0) >= infuserTier
+        const url = room && icon(room.type)
+        const mark = room ? undefined : marks?.get(id)
+        const gone = !room && lost?.has(id)
         return (
           <g
             key={id}
@@ -120,137 +147,130 @@ export function BoardView({
                 : undefined
             }
           >
-            {room && (
-              <title>{`${displayName(room.type)}${tier ? ` ${tier} 階` : ''}`}</title>
+            {(room || reserved) && (
+              <title>
+                {[
+                  `${id} ${room ? displayName(room.type) : '保留的空格'}`,
+                  tier && `${tier} 階`,
+                  room?.upgraded && '用过聖徽',
+                  room?.locked && '受保护',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </title>
             )}
-            <rect
-              x={x - 18}
-              y={y - 18}
-              width="36"
-              height="36"
-              transform={`rotate(45 ${x} ${y})`}
-              fill={
-                room
-                  ? (roomColor(room.type) ?? '#615031')
-                  : reserved
-                    ? '#403653'
-                    : '#252a30'
-              }
-              stroke={
-                id === selected
-                  ? '#e4ba67'
-                  : lost?.has(id)
-                    ? '#d06a5c'
-                    : highlighted?.has(id)
-                      ? '#82cc78'
-                      : '#59616c'
-              }
-              strokeWidth={id === selected ? 3 : 1}
+            <Diamond
+              x={x}
+              y={y}
+              className={classes(
+                'cell',
+                room ? 'room' : 'empty',
+                pays && 'pays',
+                reserved && 'reserved',
+                highlighted?.has(id) && 'open',
+                !room && id === current && 'now',
+                lost?.has(id) && 'lost',
+                id === selected && 'selected',
+              )}
+              fill={room && color(room.type)}
+              stroke={room && color(room.type)}
             />
-            {room &&
-              cardExits(room.type)?.map((exit) => {
-                const [dx, dy] = exitVectors[exit]
-                return (
-                  <line
-                    key={exit}
-                    className="exit"
-                    x1={x + dx * 6}
-                    y1={y + dy * 6}
-                    x2={x + dx * 12.5}
-                    y2={y + dy * 12.5}
-                  />
-                )
-              })}
-            {room && icon(room.type) && (
+            {exits?.map((exit) => {
+              const [dx, dy] = exitVectors[exit]
+              return (
+                <line
+                  key={exit}
+                  className="exit"
+                  x1={x}
+                  y1={y}
+                  x2={x + dx * 10.5}
+                  y2={y + dy * 10.5}
+                />
+              )
+            })}
+            {url && (
               <image
-                href={icon(room.type)}
-                onError={() =>
-                  setFailed((old) => new Set([...old, icon(room.type)!]))
-                }
-                x={x - 13}
-                y={y - 21}
-                width="26"
-                height="26"
+                href={url}
+                onError={fail(url)}
+                x={x - (tier ? 17.5 : 14)}
+                y={y - 14}
+                width="28"
+                height="28"
                 pointerEvents="none"
               />
             )}
-            {!(room && icon(room.type)) && (
+            {room && !url && !exits && (
               <text
-                x={x}
-                y={y}
+                x={x - (tier ? 3 : 0)}
+                y={y + 5}
                 textAnchor="middle"
-                className={
-                  room || reserved || lost?.has(id) ? undefined : 'coord'
-                }
+                className="glyph"
               >
-                {room
-                  ? displayName(room.type)
-                      .replace(/[↗↘↙↖]/g, '')
-                      .trim()
-                      .slice(0, 4)
-                  : lost?.has(id)
-                    ? '塌了'
-                    : reserved
-                      ? '保留'
-                      : id}
+                {roomGlyph(room.type) ?? displayName(room.type).slice(0, 1)}
               </text>
             )}
-            {marks?.has(id) && !room && (
-              <>
-                <circle cx={x} cy={y + 11} r="7" className="step-mark" />
-                <text
-                  x={x}
-                  y={y + 14}
-                  textAnchor="middle"
-                  className="step-text"
-                >
-                  {marks.get(id)}
-                </text>
-              </>
+            {tier && (
+              <text
+                x={x + 13}
+                y={y + 4}
+                textAnchor="middle"
+                className={classes(
+                  'tier',
+                  `t${tier}`,
+                  pays && 'pays',
+                  room?.upgraded && 'raised',
+                )}
+              >
+                {numerals[tier - 1]}
+              </text>
+            )}
+            {mark && (
+              <text
+                x={x}
+                y={y + 5}
+                textAnchor="middle"
+                className={classes(
+                  'mark',
+                  current && id !== current && 'later',
+                )}
+              >
+                {mark}
+              </text>
+            )}
+            {!room && !mark && (
+              <text
+                x={x}
+                y={y + 3}
+                textAnchor="middle"
+                className={gone ? 'gone' : 'coord'}
+              >
+                {gone ? '塌了' : id}
+              </text>
             )}
           </g>
         )
       })}
-      <g role="img" aria-label="阿茲里的密室" pointerEvents="none">
-        {portrait && (
+      {board.edges.map(([a, b]) => (
+        <Link key={`${a}:${b}`} from={a} to={b} />
+      ))}
+      <g role="img" aria-label="阿茲里的密室">
+        <title>阿茲里的密室</title>
+        <Diamond x={queenX} y={queenY} className="queen" />
+        {portrait ? (
           <image
             href={portrait}
-            x={queenX - 17}
-            y={queenY - 17}
-            width="34"
-            height="34"
-            onError={() => setFailed((old) => new Set([...old, portrait]))}
+            x={queenX - 14}
+            y={queenY - 14}
+            width="28"
+            height="28"
+            onError={fail(portrait)}
           />
+        ) : (
+          <text x={queenX} y={queenY + 5} textAnchor="middle" className="glyph">
+            {roomGlyph("Atziri's Chamber")}
+          </text>
         )}
-        <text
-          x={queenX + (portrait ? 21 : 0)}
-          y={queenY + 4}
-          textAnchor="start"
-          className="landmark"
-        >
-          阿茲里的密室
-        </text>
       </g>
-      {board.edges.map(([a, b]) => {
-        const [x, y] = position(a)
-        const [targetX, targetY] = position(b)
-        return (
-          <line
-            key={`${a}:${b}`}
-            x1={x}
-            y1={y}
-            x2={targetX}
-            y2={targetY}
-            stroke="#9bdb8a"
-            strokeWidth="3"
-            opacity=".7"
-            pointerEvents="none"
-          />
-        )
-      })}
-      {board.rooms.map((room) => (
-        <TierBadge key={room.id} board={board} room={room} />
-      ))}
     </svg>
   )
 }

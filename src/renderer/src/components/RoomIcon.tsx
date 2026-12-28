@@ -88,6 +88,11 @@ export function roomColor(type: string): string | undefined {
   return icon && groups[icon[1]]
 }
 
+/** One character for a room, drawn where its icon cannot load. */
+export function roomGlyph(type: string): string | undefined {
+  return icons[roomKind(type)]?.[0]
+}
+
 export function RoomIcon({ type, size = 40 }: { type: string; size?: number }) {
   const icon = icons[roomKind(type)]
   const url = gameIconUrl(type)
