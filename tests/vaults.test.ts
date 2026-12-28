@@ -39,7 +39,7 @@ it('keeps the snake off a Royal Access Chamber and warns once it is linked', asy
     ({ id }) => id === 'monster-snake',
   )
   const rooms = {
-    '6,3': 'Royal Access Chamber',
+    '7,7': 'Royal Access Chamber',
     '1,5': 'Architect',
     '8,3': 'Garrison',
   }
@@ -51,16 +51,24 @@ it('keeps the snake off a Royal Access Chamber and warns once it is linked', asy
   for (const strategy of ['monster-snake', 'road-snake']) {
     const cells = cellsOf(rooms, strategy)
     expect(cells.length).toBeGreaterThan(0)
-    for (const cell of ['5,3', '7,3', '6,2', '6,4'])
+    for (const cell of ['6,7', '7,6', '7,8', '8,7'])
       expect(cells).not.toContain(cell)
   }
   expect(vaultNotes(board(rooms))[0]).toContain(
-    '别去接：5,3、6,2、6,4、7,3 空着',
+    '别去接：6,7、7,6、7,8、8,7 空着',
   )
   expect(snakeWarnings(board(rooms), pack)).toEqual([])
   expect(
-    snakeWarnings(board({ ...rooms, '7,3': 'Commander' }), pack)[0],
-  ).toContain('7,3 接上了 6,3 皇家通道室')
+    snakeWarnings(
+      board({
+        ...rooms,
+        '8,5': 'Garrison',
+        '8,6': 'Commander',
+        '8,7': 'Garrison',
+      }),
+      pack,
+    )[0],
+  ).toContain('8,7 接上了 7,7 皇家通道室')
 })
 
 it("keeps Quipolatl's Medallion off a side branch", () => {

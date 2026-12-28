@@ -36,9 +36,7 @@ export function accessWarnings(board: Board): string[] {
     if (roomKind(type) !== accessKind) return []
     const door = around(board, id).find((cell) => linked.has(cell))
     return door
-      ? [
-          `${door} 接上了 ${id} ${displayName(type)}，这样开神廟会多塌很多房（你的日志里有一次塌了 16 间）。`,
-        ]
+      ? [`${door} 接上了 ${id} ${displayName(type)}，这样开神廟会多塌很多房。`]
       : []
   })
 }
