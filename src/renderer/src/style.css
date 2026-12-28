@@ -828,9 +828,6 @@ svg text.tier.raised {
 .bonuses h2 {
   margin-top: 0;
 }
-.bonuses .muted {
-  font-size: 12px;
-}
 .bonuses h3 {
   margin: 14px 0 2px;
   color: var(--gold);
@@ -842,10 +839,6 @@ svg text.tier.raised {
   gap: 12px;
   padding: 5px 0;
   border-bottom: 1px solid var(--line);
-}
-.bonus-row strong.off {
-  color: var(--muted);
-  font-weight: 400;
 }
 .bonus-note {
   margin: 10px 0 0;

@@ -1,4 +1,4 @@
-import type { Board, TempleTalent } from '../shared/model'
+import type { Board } from '../shared/model'
 import { roomKind } from '../shared/rooms'
 import { tierAt } from './engine'
 import { growthTiers } from './growth'
@@ -94,17 +94,15 @@ export type Bonuses = {
   totals: Partial<Record<BonusKey, [low: number, high: number]>>
   /** Extra effect on the kinds each booster room serves. */
   boosts: { kind: string; value: [low: number, high: number] }[]
-  /** Percent from Xipocado's Machinations and rooms counted by Efficient Arteries. */
-  different: number
-  surrounded: number
+  /** Percent that the talents add to every room. */
+  talents: number
   /** Whether any kind has four or more copies, so the totals are a range. */
   repeated: boolean
 }
 
 function sum(
   rooms: { kind: string; tier: number; full: boolean }[],
-  general: number,
-  arteries: boolean,
+  talents: number,
   repeat: number,
 ) {
   const seen = new Map<string, number>()
@@ -125,8 +123,8 @@ function sum(
   const totals: Partial<Record<BonusKey, number>> = {}
   for (const { kind, tier, full, scale } of scaled) {
     const boost =
-      general +
-      (arteries && full ? 15 : 0) +
+      talents +
+      (full ? 15 : 0) +
       boosts.reduce(
         (all, item) =>
           boosters[item.kind].includes(kind) ? all + item.value : all,
@@ -142,11 +140,12 @@ function sum(
   return { totals, boosts }
 }
 
-/** The listed bonuses of the rooms linked to the Foyer, with the temple talents taken. */
-export function templeBonuses(
-  board: Board,
-  talents: readonly TempleTalent[] = board.templeTalents ?? [],
-): Bonuses {
+/**
+ * The listed bonuses of the rooms linked to the Foyer. The temple talents count as all taken:
+ * Power Relays 10%, Xipocado's Machinations 1% per different room, and Efficient Arteries 15% for
+ * a room with rooms on all four sides (https://www.pathofkalandra.com/poe2/atlas-tree).
+ */
+export function templeBonuses(board: Board): Bonuses {
   const linked = growthTiers(board)
   const rooms = board.rooms
     .filter(
@@ -162,12 +161,8 @@ export function templeBonuses(
   const different = rooms.length
     ? new Set(rooms.map(({ kind }) => kind)).size + 1
     : 0
-  const general =
-    (talents.includes('relays') ? 10 : 0) +
-    (talents.includes('machinations') ? different : 0)
-  const [low, high] = repeats.map((repeat) =>
-    sum(rooms, general, talents.includes('arteries'), repeat),
-  )
+  const talents = rooms.length ? 10 + different : 0
+  const [low, high] = repeats.map((repeat) => sum(rooms, talents, repeat))
   return {
     totals: Object.fromEntries(
       Object.entries(high.totals).map(([key, value]) => [
@@ -185,8 +180,7 @@ export function templeBonuses(
           ]
         : [],
     ),
-    different,
-    surrounded: rooms.filter(({ full }) => full).length,
+    talents,
     repeated: rooms.some(
       ({ kind }) => rooms.filter((room) => room.kind === kind).length > 3,
     ),

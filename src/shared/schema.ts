@@ -2,7 +2,6 @@ import { z } from 'zod'
 import {
   initial,
   schemaVersion,
-  templeTalents,
   type Board,
   type Playbook,
   type Round,
@@ -65,7 +64,6 @@ const board = snapshot
     refreshPaths: z.array(coordinate).optional(),
     reservedCells: z.array(coordinate).optional(),
     tierFour: z.boolean().optional(),
-    templeTalents: z.array(z.enum(templeTalents)).optional(),
     uromotiRooms: z
       .array(z.string().refine((k) => k === '' || cardKinds.includes(k)))
       .max(99)
