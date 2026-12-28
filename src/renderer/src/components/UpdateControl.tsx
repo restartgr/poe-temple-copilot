@@ -3,7 +3,9 @@ import type { TempleApi } from '../../../shared/ipc'
 import { hasUnsaved, mayRestart } from '../unsaved'
 
 type State = Awaited<ReturnType<TempleApi['checkUpdate']>>
-const checkEvery = 30 * 60 * 1000
+// GitHub allows 60 requests an hour without a login. After an error, wait longer: each try may
+// download the whole package again.
+export const checkDelay = (failed: boolean) => (failed ? 30 : 5) * 60 * 1000
 
 export function updateLabel(state: State | undefined, busy: boolean) {
   if (busy) return '正在检查并准备更新…'
@@ -55,10 +57,11 @@ export function UpdateControl() {
     check()
   }, [])
   useEffect(() => {
-    if (ready) return
-    const timer = window.setInterval(check, checkEvery)
-    return () => window.clearInterval(timer)
-  }, [ready])
+    if (ready || busy) return
+    const failed = !state?.version || !!state.error
+    const timer = window.setTimeout(check, checkDelay(failed))
+    return () => window.clearTimeout(timer)
+  }, [ready, busy, state])
   useEffect(() => {
     if (!ready || tried) return
     const timer = window.setInterval(() => {
@@ -86,7 +89,7 @@ export function UpdateControl() {
         state?.error ??
         (ready
           ? '重启前会先存档。摆牌途中或有没写完的内容时不会自动重启'
-          : '从 GitHub 检查更新，每 30 分钟自动检查一次')
+          : '从 GitHub 检查更新，每 5 分钟自动检查一次')
       }
     >
       {updateLabel(state, busy)}
