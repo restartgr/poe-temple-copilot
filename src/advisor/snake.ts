@@ -1558,13 +1558,15 @@ export function snakeGrowthPlan(
       cell,
       anchor,
       reason:
-        bonus && role === 'bait'
-          ? `聖徽栏要空出 ${freeMedallionSlots} 格，不然新掉的捡不了。先用掉最难接链的这个，挂在旁边当诱饵`
-          : roleReason[role] +
-            turned([cell, anchor])
-              .map((note) => `；${note}`)
-              .join('') +
-            raises[index],
+        bonus && role === 'bait' && raises[index]
+          ? `聖徽现在就用${raises[index]}`
+          : bonus && role === 'bait'
+            ? `聖徽栏要空出 ${freeMedallionSlots} 格，不然新掉的捡不了。先用掉最难接链的这个，挂在旁边当诱饵`
+            : roleReason[role] +
+              turned([cell, anchor])
+                .map((note) => `；${note}`)
+                .join('') +
+              raises[index],
       ruleId: bonus ? 'snake-refresh-medallion' : 'snake-growth',
       tier: 1,
       score: 0,
