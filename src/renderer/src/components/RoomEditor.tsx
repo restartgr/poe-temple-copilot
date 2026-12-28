@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useUnsaved } from '../unsaved'
 import type { Placement, Room, RoomRemoval } from '../../../shared/model'
 import { roomCatalog } from '../../../shared/poe2db'
 import {
@@ -54,6 +55,7 @@ export function RoomEditor({
   const shown = roomTier ?? room?.tier ?? 1
   const [tier, setTier] = useState(String(placement ? 1 : shown))
   const [changed, setChanged] = useState(false)
+  useUnsaved(changed)
   const tierValue = Number(tier)
   const kind = roomKind(type)
   const entry = roomCatalog.find((candidate) => candidate.kind === kind)

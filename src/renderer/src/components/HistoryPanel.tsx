@@ -1,5 +1,6 @@
 import { placementLabel } from '../../../advisor/placements'
 import { useState } from 'react'
+import { useUnsaved } from '../unsaved'
 import type { Round, RoundStage } from '../../../shared/model'
 import { parseHistory } from '../../../shared/schema'
 import { displayName } from '../../../shared/rooms'
@@ -122,6 +123,7 @@ export function HistoryPanel({
   const [stepNote, setStepNote] = useState('')
   const [importMessage, setImportMessage] = useState('')
   const [importing, setImporting] = useState(false)
+  useUnsaved(!!stepNote || importing)
   const record = history.find(({ id }) => id === replay?.id)
   const recent = recentTotals(history)
 

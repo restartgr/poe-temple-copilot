@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useUnsaved } from '../unsaved'
 import type { Board } from '../../../shared/model'
 import { medallionCatalog, roomCatalog } from '../../../shared/poe2db'
 import {
@@ -55,6 +56,7 @@ export function CardsPanel({
   const [query, setQuery] = useState('')
 
   const [editing, setEditing] = useState<number>()
+  useUnsaved((!!picker && !!query) || editing !== undefined)
   const held = heldMedallions(board)
   const extras = addedRooms(board)
   // The red Sacrifice Room card comes while a Sacrificial Chamber stands. It is one of the six

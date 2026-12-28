@@ -195,6 +195,68 @@ export async function confirmBoot(root: string, version: string) {
   await rm(join(dir, 'trial'), { force: true })
 }
 
+/** What the window looked like when the App restarted itself, and for which version. */
+const restartNote = z.object({
+  version: z.string(),
+  at: z.number(),
+  focused: z.boolean(),
+  minimized: z.boolean(),
+  maximized: z.boolean(),
+  bounds: z.object({
+    x: z.number().int(),
+    y: z.number().int(),
+    width: z.number().int().positive(),
+    height: z.number().int().positive(),
+  }),
+})
+export type WindowNote = Omit<z.infer<typeof restartNote>, 'version' | 'at'>
+const noteFile = 'restart.json'
+async function readNote(root: string) {
+  try {
+    return restartNote.parse(
+      JSON.parse(await readFile(join(root, rootName, noteFile), 'utf8')),
+    )
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The downloaded version a restart would open. `tried` means the App already restarted once for
+ * it and still runs the old version, so it must not restart on its own again.
+ */
+export async function restartTarget(root: string, current: string) {
+  const dir = join(root, rootName)
+  const version = await pointer(dir, 'pending')
+  if (
+    !version ||
+    !gt(version, current) ||
+    !(await stat(join(dir, version, exe)).catch(() => null))?.isFile()
+  )
+    return
+  return { version, tried: (await readNote(root))?.version === version }
+}
+/** Written before the restart; if this fails the App must not restart on its own. */
+export async function noteRestart(
+  root: string,
+  version: string,
+  view: WindowNote,
+  now = Date.now(),
+) {
+  const dir = join(root, rootName)
+  const tmp = join(dir, randomUUID() + '.tmp')
+  await writeFile(tmp, JSON.stringify({ ...view, version, at: now }), {
+    flag: 'wx',
+  })
+  await rename(tmp, join(dir, noteFile))
+}
+/** The window to put back, only when this launch is the restart itself. */
+export async function restartedWindow(root: string, now = Date.now()) {
+  const note = await readNote(root)
+  if (!note || now < note.at || now - note.at > 2 * 60 * 1000) return
+  return note
+}
+
 // Remove only abandoned download scratch directories created by this updater.
 // Installed versions and all user files outside this namespace are retained.
 async function cleanStaging(dir: string) {
