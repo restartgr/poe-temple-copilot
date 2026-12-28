@@ -15,6 +15,11 @@ New-Item -ItemType Directory $updates | Out-Null
 foreach ($v in $running, $next) { Copy-Item "$env:RUNNER_TEMP/build-$v/win-unpacked" (Join-Path $updates $v) -Recurse }
 Set-Content (Join-Path $updates 'current') $running -NoNewline
 Set-Content (Join-Path $updates 'pending') $next -NoNewline
+# Older versions pile up on a player's disk. The new version must delete all but the last one.
+$old1 = '0.1.0-beta.89998'
+$old2 = '0.1.0-beta.89999'
+foreach ($v in $old1, $old2) { Copy-Item dist/win-unpacked (Join-Path $updates $v) -Recurse }
+New-Item -ItemType Directory (Join-Path $updates 'mine') | Out-Null
 $session = Join-Path $root 'data/session.json'
 New-Item -ItemType Directory (Split-Path $session) | Out-Null
 $saved = '{"schemaVersion":4,"board":{"rooms":[],"edges":[],"cards":["Smithy"],"badges":"kept","version":"1.0","strategy":"monster-snake","size":9},"history":[],"activeRoundId":null}'
@@ -42,6 +47,11 @@ try {
   $waited = ((Get-Date) - $began).TotalSeconds
   if ($waited -lt 55) { throw "Restarted after $waited s, before the idle minute was over" }
   Wait-Until { (Get-Content (Join-Path $updates 'current')) -eq $next } 60 'the new version to confirm its start'
+  Wait-Until { -not (Test-Path (Join-Path $updates $old1)) -and -not (Test-Path (Join-Path $updates $old2)) } 60 'old versions to be deleted'
+  foreach ($kept in $running, $next, 'mine') {
+    if (-not (Test-Path (Join-Path $updates $kept))) { throw "$kept was deleted" }
+  }
+  if (-not (Test-Path (Join-Path $root 'TempleCopilot.exe'))) { throw 'The original App was deleted' }
   if (Test-Path (Join-Path $updates 'pending')) { throw 'The update is still pending' }
   if (-not $old.HasExited) { throw 'The old version is still running' }
   $mains = Get-Mains
@@ -49,7 +59,7 @@ try {
   if ((Get-Content $session -Raw) -notmatch '"badges":\s*"kept"') { throw 'The session changed' }
   $note = Get-Content (Join-Path $updates 'restart.json') -Raw | ConvertFrom-Json
   if ($note.version -ne $next) { throw 'The restart was not noted' }
-  "Restarted from $running into $next after $([int]$waited) s; session kept."
+  "Restarted from $running into $next after $([int]$waited) s; session kept, old versions deleted."
 } finally {
   Get-Process TempleCopilot -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$root*" } | Stop-Process -Force
 }
