@@ -3,6 +3,7 @@ import type { TempleApi } from '../shared/ipc'
 
 const temple: TempleApi = {
   checkUpdate: () => ipcRenderer.invoke('updates:check'),
+  restartToUpdate: (auto) => ipcRenderer.invoke('updates:restart', auto),
   load: () => ipcRenderer.invoke('load'),
   save: (session) => ipcRenderer.invoke('save', session),
   strategies: () => ipcRenderer.invoke('strategies'),

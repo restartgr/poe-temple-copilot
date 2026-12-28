@@ -12,7 +12,12 @@ import {
   launchTarget,
   portableRoot,
   confirmBoot,
+  restartTarget,
+  noteRestart,
+  restartedWindow,
 } from '../src/main/updates'
+
+import { idleBeforeRestart, mayRestart } from '../src/renderer/src/unsaved'
 
 const base = '0.1.0-beta.6.1'
 const v = '0.1.0-beta.10'
@@ -111,4 +116,51 @@ it('stages once, falls back after an unsuccessful trial and retains portable dat
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+it('restarts on its own only once for a version, and puts the window back only right after', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'temple-restart-'))
+  const view = {
+    focused: false,
+    minimized: false,
+    maximized: false,
+    bounds: { x: -1200, y: 40, width: 900, height: 700 },
+  }
+  try {
+    expect(await restartTarget(root, base)).toBeUndefined()
+    expect(await restartedWindow(root)).toBeUndefined()
+    await checkUpdate(root, base, await mockRelease())
+    expect(await restartTarget(root, base)).toEqual({
+      version: v,
+      tried: false,
+    })
+    // Already on that version: nothing to restart into.
+    expect(await restartTarget(root, v)).toBeUndefined()
+    await noteRestart(root, v, view, 1000)
+    // The old version came up again with the update still pending.
+    expect((await restartTarget(root, base))?.tried).toBe(true)
+    expect(await restartedWindow(root, 5000)).toMatchObject(view)
+    expect(await restartedWindow(root, 1000 + 3 * 60 * 1000)).toBeUndefined()
+    // A failed trial leaves nothing pending, so nothing restarts again.
+    await launchTarget(root, base)
+    expect(await restartTarget(root, base)).toBeUndefined()
+    await expect(checkUpdate(root, base, await mockRelease())).rejects.toThrow(
+      '启动失败',
+    )
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+it('waits for a quiet minute with nothing half done', () => {
+  const quiet = {
+    ready: true,
+    tried: false,
+    unsaved: false,
+    lastInput: 0,
+    now: idleBeforeRestart,
+  }
+  expect(mayRestart(quiet)).toBe(true)
+  expect(mayRestart({ ...quiet, now: idleBeforeRestart - 1 })).toBe(false)
+  expect(mayRestart({ ...quiet, unsaved: true })).toBe(false)
+  expect(mayRestart({ ...quiet, tried: true })).toBe(false)
+  expect(mayRestart({ ...quiet, ready: false })).toBe(false)
 })

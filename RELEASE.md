@@ -15,4 +15,6 @@ Windows CI and the release workflow install dependencies from the committed lock
 
 Keep the asset names above, the GitHub SHA-256 asset digest, the portable-update-v1.txt resource and the portable data-root resolver. Publish a higher stable SemVer or a beta.N tag. The updater scans the latest 30 public release records. Its trust boundary is the GitHub release account and workflow. Checksums are not independent publisher signatures.
 
+A running App restarts itself through the original executable once a build is pending (src/main/index.ts, `updates:restart`). It writes .temple-updates/restart.json first; a version already named there is never restarted into automatically again.
+
 The original executable dispatches to a staged version under .temple-updates on the next launch. Do not point shortcuts into the staging directory. New versions share the original data directory. A pending build only becomes current after renderer initialization. Keep previous builds for fallback. Remove unused version directories only with the app closed, keeping the versions referenced by current and pending. Test a staged upgrade and failed boot with synthetic data before publishing.

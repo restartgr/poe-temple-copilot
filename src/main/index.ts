@@ -1,4 +1,12 @@
-import { checkUpdate, portableRoot, launchTarget, confirmBoot } from './updates'
+import {
+  checkUpdate,
+  portableRoot,
+  launchTarget,
+  confirmBoot,
+  restartTarget,
+  noteRestart,
+  restartedWindow,
+} from './updates'
 import { app, BrowserWindow, dialog, ipcMain, net, shell } from 'electron'
 import { dirname, join } from 'node:path'
 import { isGuideSourceUrl } from '../shared/links'
@@ -44,9 +52,9 @@ if (!app.requestSingleInstanceLock()) {
         const pending = await checking
         return {
           version,
-          message: pending
-            ? '已准备 ' + pending + '，下次打开自动更新'
-            : '已是最新版本',
+          message: pending ? pending + ' 已下载' : '已是最新版本',
+          ready: pending,
+          tried: !!pending && !!(await restartTarget(root, version))?.tried,
         }
       } catch (e) {
         return {
@@ -103,9 +111,14 @@ if (!app.requestSingleInstanceLock()) {
     })
     app.on('before-quit', () => prices.stop())
 
+    // After an update restart the window comes back where it was, and does not take the focus
+    // from the game.
+    const back = portable ? await restartedWindow(root) : undefined
     const win = new BrowserWindow({
       width: 1200,
       height: 900,
+      ...back?.bounds,
+      show: !back,
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
         contextIsolation: true,
@@ -114,6 +127,37 @@ if (!app.requestSingleInstanceLock()) {
       },
     })
     window = win
+    if (back) {
+      if (back.minimized) win.minimize()
+      else if (back.maximized) win.maximize()
+      else win.showInactive()
+      if (back.focused) win.focus()
+    }
+    let restarting = false
+    ipcMain.handle('updates:restart', async (_event, auto: unknown) => {
+      if (!portable || restarting) return false
+      restarting = true
+      try {
+        const target = await restartTarget(root, version)
+        if (!target || (auto !== false && target.tried)) {
+          restarting = false
+          return false
+        }
+        await noteRestart(root, target.version, {
+          focused: win.isFocused(),
+          minimized: win.isMinimized(),
+          maximized: win.isMaximized(),
+          bounds: win.getNormalBounds(),
+        })
+      } catch (error) {
+        restarting = false
+        console.error(error)
+        return false
+      }
+      // Closing saves the session first. The restart itself waits for 'closed'.
+      win.close()
+      return true
+    })
     let closeHandlerReady = false
     let closePending = false
     let safeToClose = false
@@ -132,6 +176,7 @@ if (!app.requestSingleInstanceLock()) {
         win.close()
         return
       }
+      restarting = false
       // A read-only folder or a locked file would otherwise keep the window open for good.
       void dialog
         .showMessageBox(win, {
@@ -159,6 +204,9 @@ if (!app.requestSingleInstanceLock()) {
     })
     win.on('closed', () => {
       window = undefined
+      // The original executable picks the pending version, as on any other launch.
+      if (restarting)
+        app.relaunch({ execPath: join(root, 'TempleCopilot.exe'), args: [] })
     })
     win.webContents.setWindowOpenHandler(({ url }) => {
       if (isGuideSourceUrl(url))
