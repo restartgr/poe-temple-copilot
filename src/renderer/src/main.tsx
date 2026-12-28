@@ -1016,14 +1016,7 @@ function App({
             </div>
           )}
           <div className="panel">
-            <BonusPanel
-              board={replayBoard ?? board}
-              onChange={
-                replayBoard
-                  ? undefined
-                  : (templeTalents) => patch({ templeTalents })
-              }
-            />
+            <BonusPanel board={replayBoard ?? board} />
           </div>
         </div>
         <div className="col-side">

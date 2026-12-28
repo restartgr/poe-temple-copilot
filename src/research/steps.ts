@@ -41,7 +41,6 @@ const trackedFields = [
   'queen',
   'reservedCells',
   'tierFour',
-  'templeTalents',
 ] as const
 
 /** What changed between two boards, or undefined when nothing did. */
