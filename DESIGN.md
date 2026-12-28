@@ -63,6 +63,8 @@ Hydra 与蛇链攻略会给出本轮计划，由 `src/advisor/engine.ts` 计算�
 
 ## 神廟奖励市价
 
+「目前加成」列出连到入口的房间给整座神廟的加成合计。每种房间各階的数值取自 PoE2DB [阿茲里的神廟](https://poe2db.tw/tw/Atziris_Temple)，2026-12-28 查看；魔像工坊、情報師、奇術師各放大哪些房间，见 [th.gl](https://pathofexile2.th.gl/guides/all-atziris-temple-rooms)；三个神廟天赋的数值见 [Path of Kalandra 的 1.0 天赋树](https://www.pathofkalandra.com/poe2/atlas-tree)，由玩家自己勾选，默认都不算。放大的百分比先相加再乘。同种房间第 4 间起的折扣没有官方说明，Wiki 写每间剩 90%，a-temple-solver 用 50%，所以合计写成范围。入口算一种房间、四面有路徑也算有房，这两点按其他规划工具的结果处理，没有在游戏里证实。
+
 价格面板列出 PoE2DB [阿茲里的神廟](https://poe2db.tw/tw/Atziris_Temple)页面上的全部奖励：通貨 14 种（默认展开），物品 7 种，傳奇 6 种。名称用 PoE2DB 繁中写法，按英文或繁中名称匹配市场数据。主进程每小时拉取一次价格，启动时如果缓存已超过 1 小时会先拉一次。每次随机错开最多 5 分钟；失败后依次隔 5 分钟、15 分钟、1 小时重试。手动刷新两次之间至少隔 5 分钟，也可以在面板里关掉自动更新。请求只发 GET，User-Agent 写 `TempleCopilot/版本号`，不发送任何玩家数据。遇到 Cloudflare 验证按失败处理，不做绕过。价格缓存写在 `data/prices.json`，与存档分开，保留 7 天的逐小时记录，用来计算 24 小时涨跌。拉取失败时显示上一次成功的价格；超过 2 小时没有更新时提示。赛季默认 `conquerorsofwraeclast`，面板里用下拉选，列表取自 poe.ninja。「鑄造師」一栏用同一份价格，列出 3、4 階鑄造師对应的四种瓦爾灌注器，并按间数给出一轮的最低到最高值；每间出哪一种没有依据，所以不取平均。价格不参与摆放建议：它对每间鑄造師都一样，改变不了先摆哪里。
 
 价格来源是 poe.ninja 的 PoE2 接口：每次先读 `/poe2/api/data/index-state` 拿赛季列表，把赛季网址名换成接口要的赛季名，再读 `/poe2/api/economy/exchange/current/overview?league=<赛季名>&type=Currency`。接口价格以神聖石计（`core.primary`），按 `core.rates` 换算后只显示一个价格：1 神聖石以上显示 `d`，否则 1 混沌石以上显示 `c`，再低显示崇高石 `e`；交易量也按同样规则显示。汇率随每小时的价格一起拉取，存进当次记录，面板显示当前汇率（如 `1d = 20.2c = 90.8e`）。换算结果与 poe.ninja 页面一致；7 天涨跌取 `sparkline.totalChange`，交易量取 `volumePrimaryValue`。14 种通貨和瓦爾虹吸器都在通貨分类里；其他物品与傳奇不在这个分类，显示「—」。

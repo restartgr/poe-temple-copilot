@@ -59,6 +59,7 @@ import {
 } from '../../shared/version'
 import { AdvicePanel } from './components/AdvicePanel'
 import { BoardView } from './components/BoardView'
+import { BonusPanel } from './components/BonusPanel'
 import { CardsPanel } from './components/CardsPanel'
 import { HistoryPanel, type Replay } from './components/HistoryPanel'
 import { PricesPanel } from './components/PricesPanel'
@@ -1014,6 +1015,16 @@ function App({
               />
             </div>
           )}
+          <div className="panel">
+            <BonusPanel
+              board={replayBoard ?? board}
+              onChange={
+                replayBoard
+                  ? undefined
+                  : (templeTalents) => patch({ templeTalents })
+              }
+            />
+          </div>
         </div>
         <div className="col-side">
           <div className="panel advice">

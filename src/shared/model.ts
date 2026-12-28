@@ -24,9 +24,13 @@ export type Board = {
   medallions?: Record<string, number>
   /** False when the temple talent that allows tier 4 is not taken yet. */
   tierFour?: boolean
+  /** Temple talents that raise room bonuses, ticked by the player. None are assumed. */
+  templeTalents?: TempleTalent[]
   /** Per Uromoti instance, room kind or empty if not identified. */
   uromotiRooms?: string[]
 }
+export const templeTalents = ['relays', 'machinations', 'arteries'] as const
+export type TempleTalent = (typeof templeTalents)[number]
 export type SnakeStage = 'architect' | 'chains' | 'fodder' | 'expand'
 export type QueenProgress = {
   goal: 'architect' | 'atziri'
