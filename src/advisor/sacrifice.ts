@@ -20,7 +20,7 @@ export const altarKind = 'sacrificial chamber'
 const altarTop = 3
 
 /** Fixed rooms and the Architect's rewards. A Sacrifice Room card is not known to take them. */
-const fixed =
+export const fixed =
   /^(architect|entrance|atziri's chamber|royal access chamber|extraction chamber|terraforming research|(currency|lineage gems|augments|tablets|uniques) vault)$/
 
 /** Road cells of the long snake: those it still needs, and those it is done with. */
@@ -30,8 +30,8 @@ export type SacrificeChoice = { cell: string; gain: number }
 const around = (id: string) =>
   adjacentOffsets.map((offset) => offsetCell(id, offset))
 
-/** Linked cells with nothing further from the Foyer hanging on them. */
-function outermost(board: Board): Set<string> {
+/** Whether two neighbouring cells of this board are linked. */
+export function linksOf(board: Board): (a: string, b: string) => boolean {
   const rooms = new Map(board.rooms.map((room) => [room.id, room.type]))
   const kindAt = (id: string) => {
     const kind = roomKind(rooms.get(id)!)
@@ -43,7 +43,7 @@ function outermost(board: Board): Set<string> {
       (exit) => exitTarget(from, exit) === to,
     ) ??
       true)
-  const linked = (a: string, b: string) => {
+  return (a: string, b: string) => {
     if (board.edges.some((edge) => edge.includes(a) && edge.includes(b)))
       return true
     const pair = [kindAt(a), kindAt(b)]
@@ -54,10 +54,16 @@ function outermost(board: Board): Set<string> {
         interacts(pair[0], pair[1]))
     )
   }
+}
+
+/** Linked cells with nothing further from the Foyer hanging on them. */
+function outermost(board: Board): Set<string> {
+  const rooms = new Map(board.rooms.map((room) => [room.id, room.type]))
+  const linked = linksOf(board)
   const foyer = foyerCell(board.size)
   const seen = new Map<string, number>(rooms.has(foyer) ? [[foyer, 0]] : [])
   for (const [id, steps] of seen) {
-    if (fixed.test(kindAt(id))) continue
+    if (fixed.test(roomKind(rooms.get(id)!))) continue
     for (const next of around(id))
       if (rooms.has(next) && !seen.has(next) && linked(id, next))
         seen.set(next, steps + 1)

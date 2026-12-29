@@ -1,7 +1,7 @@
 import { forgeKinds, forgeWeights, growthRound, settleBarracks } from './growth'
 import { forgeReasons, forgeStatus, infuserForges } from './forge'
 import { accessWarnings, awayFromAccess, vaultNotes } from './vaults'
-import { ringPlan } from './ring'
+import { queenChainPlan } from './queenChain'
 import { medallionNotes, type MedallionNote } from './medallions'
 import type { Board, Playbook, Room } from '../shared/model'
 import {
@@ -18,8 +18,8 @@ import { interacts, planStep, tierAt, type HandPlan } from './engine'
 import { foyerCell } from './placements'
 
 /**
- * The two Smithy strategies. `monster-snake` grows both chains where the board stands (growth.ts);
- * `road-snake` builds the long ring along the wall (ring.ts). The warnings come from the 1.0 slide
+ * The Smithy strategies. `monster-snake` grows both chains where the board stands (growth.ts);
+ * `road-snake` starts at Atziri's Chamber and works back to the Foyer (queenChain.ts). The warnings come from the 1.0 slide
  * deck (strategies/research/deck-snake-1.0.md).
  */
 
@@ -232,9 +232,9 @@ export function smithySnake(board: Board, pack: Playbook): SnakePlan {
 /** The round plan of either Smithy strategy. */
 export function snakePlan(board: Board, pack: Playbook): SnakePlan {
   const safe = awayFromAccess(board)
-  return pack.id === 'road-snake' && board.size === 9
-    ? ringPlan(safe, pack)
-    : smithySnake(safe, pack)
+  if (board.size === 9 && pack.id === 'road-snake')
+    return queenChainPlan(safe, pack)
+  return smithySnake(safe, pack)
 }
 
 /** The deck's pitfalls that the recorded board shows. */
