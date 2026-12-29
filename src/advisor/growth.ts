@@ -98,6 +98,8 @@ export const growthWeights: GrowthWeights = {
 /** The same search, for boards that farm Smithies. */
 export const forgeWeights: GrowthWeights = {
   ...growthWeights,
+  // Ten plans side by side instead of two: about 0.2 more tier 3 Smithies a run from round 4 on.
+  beam: 10,
   forge: {
     smithy: [5, 20, 60, 80],
     golemCell: 6,

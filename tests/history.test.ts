@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   archivableRounds,
+  earlyLosses,
+  earlyLossRound,
   exportRounds,
   reopenableRound,
   roundNumber,
@@ -528,4 +530,91 @@ it('archives all but the last 12 rounds, keeps their numbers and takes them back
   const back = sessionReducer(after, { type: 'import', rounds: old })
   expect(back.history.map(({ id }) => id)).toEqual(history.map(({ id }) => id))
   expect(roundNumber(back, back.history[0])).toBe(1)
+})
+
+describe('rooms deleted before the temple was marked open', () => {
+  const log = withStepLog(sessionReducer)
+  const room = (id: string, type = 'Path') => ({
+    id,
+    type,
+    tier: 1,
+    locked: false,
+  })
+  const from = {
+    ...board,
+    size: 9,
+    rooms: [room('8,4'), room('7,4'), room('6,4')],
+    edges: [
+      ['8,4', '7,4'],
+      ['7,4', '6,4'],
+    ] as [string, string][],
+    cards: ['Commander', 'Smithy'],
+  }
+  const place = (cell: string, card: string): SessionAction => ({
+    type: 'place',
+    room: { ...room(cell, card), tier: 1 },
+    placement: {
+      cell,
+      card,
+      anchor: '8,4',
+      evidence: 'candidate',
+      source: 'test',
+      timestamp: '00:00',
+    },
+  })
+  const drop = (id: string): SessionAction => ({
+    type: 'removeRoom',
+    id,
+    kind: 'manual',
+  })
+  const run = (session: Session, ...actions: SessionAction[]) =>
+    actions.reduce<Session>((now, action) => log(now, action), session)
+  const placing = run(
+    { ...initial, board: from },
+    { type: 'start', round: { ...round, id: 'one', before: from } },
+    drop('6,4'), // before the last card: a correction, not a loss
+    place('8,3', 'Commander'),
+    drop('7,4'),
+    drop('8,3'),
+  )
+  const fixed = (session: Session) => {
+    const back = parseSession(run(session, { type: 'earlyLosses' }))
+    const [item] = back.history
+    expect(item.roomRemovals.map((r) => [r.kind, r.room.id])).toEqual([
+      ['manual', '6,4'],
+      ['collapse', '7,4'],
+      ['collapse', '8,3'],
+    ])
+    expect(item.afterPlacement?.rooms.map(({ id }) => id)).toEqual([
+      '8,4',
+      '7,4',
+      '8,3',
+    ])
+    expect(item.afterPlacement?.edges).toEqual([
+      ['8,4', '7,4'],
+      ['8,4', '8,3'],
+    ])
+    expect(back.board).toEqual(session.board)
+    expect(earlyLossRound(back)).toBeUndefined()
+    return back
+  }
+
+  it('moves the open round on to its losses', () => {
+    expect(earlyLosses(placing.history[0]).map((r) => r.room.id)).toEqual([
+      '7,4',
+      '8,3',
+    ])
+    const back = run(fixed(placing), { type: 'mark', stage: 'afterCollapse' })
+    expect(back.activeRoundId).toBeNull()
+    expect(back.board.cards).toEqual([])
+  })
+
+  it('also corrects the last ended round', () => {
+    const ended = run(
+      placing,
+      { type: 'mark', stage: 'afterPlacement' },
+      { type: 'mark', stage: 'afterCollapse' },
+    )
+    expect(fixed(ended).activeRoundId).toBeNull()
+  })
 })
