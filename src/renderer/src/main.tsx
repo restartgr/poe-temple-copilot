@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { createRoot } from 'react-dom/client'
 import { hydra } from '../../advisor/hydra'
+import { queenCellLost } from '../../advisor/queenChain'
 import { snakePlan, snakeWarnings, type SnakePlan } from '../../advisor/snake'
 import { queenEntrance, queenGate, queenRoute } from '../../advisor/queen'
 import {
@@ -205,7 +206,13 @@ function App({
   const phase =
     snakeReport &&
     { architect: '刷新建築師', chains: '铺双链' }[snakeReport.stage]
-  const snakeNotes = canPlace && pack?.snake ? snakeWarnings(board, pack) : []
+  const snakeNotes =
+    canPlace && pack?.snake
+      ? [
+          ...snakeWarnings(board, pack),
+          ...(pack.id === 'road-snake' ? queenCellLost(session.history) : []),
+        ]
+      : []
   const guide = pack?.hydra ?? pack?.snake
   const activePlacements = [
     ...candidates,
@@ -845,7 +852,7 @@ function App({
             >
               <option value="smithy-hydra">鑄造師 Hydra</option>
               <option value="road-snake">
-                铁匠链（Fubgun、Fearless 的外圈，要重盖）
+                铁匠链（接阿茲里之廳，锁住鑄造師）
               </option>
               <option value="monster-snake">蛇链（就地升鑄造師）</option>
               <option value="queen-rush">阿茲里短线</option>

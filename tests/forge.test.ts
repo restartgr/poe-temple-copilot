@@ -2,7 +2,6 @@ import { expect, it } from 'vitest'
 import { tierAt } from '../src/advisor/engine'
 import { forgeReasons, forges, forgeStatus } from '../src/advisor/forge'
 import { forgeWeights, growthPlan, growthRound } from '../src/advisor/growth'
-import { ringRoles } from '../src/advisor/ring'
 import { initial, type Board, type Room } from '../src/shared/model'
 
 const open = 'Path ↗↘↙↖'
@@ -77,18 +76,4 @@ it('uses a Golem Works medallion at once when it raises a Smithy', () => {
   )
   expect(round.steps).toHaveLength(1)
   expect(round.steps[0]).toMatchObject({ card: 'golem works', bonus: true })
-})
-
-it('sorts the rooms of an older temple for the smithy chain', () => {
-  const board = make([
-    room('7,4', open),
-    room('8,8', 'Smithy'),
-    room('6,8', 'Garrison'),
-    room('6,2', 'Commander'),
-  ])
-  expect(ringRoles(board)).toEqual({
-    keep: ['7,4 路徑 ↗↘↙↖', '8,8 鑄造師'],
-    blocking: ['6,8 衛兵'],
-    fodder: ['6,2 指揮官'],
-  })
 })

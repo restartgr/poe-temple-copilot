@@ -1,6 +1,6 @@
 # Fubgun 的长蛇链文档（2026-12-26 读）
 
-来源：[Google 文档](https://docs.google.com/document/d/e/2PACX-1vTYeJK9R82UbHkMOjNj_J5xdP4KfgzohI6MuC17fPCozKKtuyn4h8_uGTCot9XhCgxoQ6qQV9I3tSg6/pub)，布局出自 Fearless（[讲解录像](https://www.twitch.tv/videos/2966215006)）。对应 App 里的可选攻略「长蛇链」（`strategies/road-snake.json`、`src/advisor/ring.ts`），默认不用。
+来源：[Google 文档](https://docs.google.com/document/d/e/2PACX-1vTYeJK9R82UbHkMOjNj_J5xdP4KfgzohI6MuC17fPCozKKtuyn4h8_uGTCot9XhCgxoQ6qQV9I3tSg6/pub)，布局出自 Fearless（[讲解录像](https://www.twitch.tv/videos/2966215006)）。App 里照它做的外圈（`ring.ts`）已在 2026-12-29 换成接阿茲里之廳的搭法，见 [queen-chain.md](queen-chain.md)。这份只留作记录。
 
 ## 搭法
 
