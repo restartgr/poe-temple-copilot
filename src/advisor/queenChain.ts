@@ -468,7 +468,7 @@ export function queenChainPlan(board: Board, pack: Playbook): SnakePlan {
     ...(waiting
       ? standing.length
         ? [
-            `${standing.map(name).join('、')} 占着长链的位置，现在不用拆。先照「蛇链」摆，手牌够时会把现有的链接到 ${queenCell}。`,
+            `${standing.map(name).join('、')} 占着长链的位置。这套是给下赛季从空盘搭的，这个盘面请用「蛇链」。`,
           ]
         : []
       : [
