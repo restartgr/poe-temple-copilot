@@ -123,6 +123,7 @@ const actionLabels: Record<string, string> = {
   queenAction: '女王短线操作',
   observeCards: '记下本轮手牌',
   reopen: '回到本轮补填塌房',
+  earlyLosses: '开启神廟前删掉的房记成塌房',
   stepNote: '备注',
 }
 

@@ -78,6 +78,8 @@ import { useUnsaved } from './unsaved'
 import { useSessionPersistence } from './persistence'
 import {
   archivableRounds,
+  earlyLosses,
+  earlyLossRound,
   roundNumber,
   reopenableRound,
   roundSnapshotVersion,
@@ -674,7 +676,12 @@ function App({
 
   // The single next action, so the player can follow the tool without reading the panels.
   function nextStep(): Step {
-    const step = { ...roundStep(), back: backStep() }
+    const step: Step = {
+      ...roundStep(),
+      back: backStep(),
+      also: earlyLossStep(),
+    }
+    if (step.also) return step
     if (!road) return step
     const roadAction = road.blocked
       ? { label: '查看冲突格', run: () => selectCell(road.cell) }
@@ -685,6 +692,20 @@ function App({
     // The game has no way to remove a road by hand, so this never leads: the round's own step
     // (place cards, start the temple, end the round) always shows, the road rides along.
     return { ...step, also: { text: road.title, action: roadAction } }
+  }
+
+  /** For rooms deleted before the temple was marked open, which the round does not count as lost. */
+  function earlyLossStep(): Step['also'] {
+    const round = earlyLossRound(session)
+    if (!round) return
+    const cells = earlyLosses(round).map(({ room }) => room.id)
+    return {
+      text: `第 ${roundNumber(session, round)} 轮开启神廟前删掉了 ${cells.join('、')}，没算进塌房。`,
+      action: {
+        label: '是塌掉的，记成塌房',
+        run: () => dispatch({ type: 'earlyLosses' }),
+      },
+    }
   }
 
   /** For a round ended by a wrong click, before its losses were recorded. */

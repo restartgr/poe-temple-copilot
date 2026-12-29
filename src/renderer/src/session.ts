@@ -29,6 +29,8 @@ type Action =
   /** Goes back to the last ended round to finish recording its losses. */
   | { type: 'reopen' }
   | { type: 'observeCards' }
+  /** Rooms deleted before the temple was marked open are this round's losses after all. */
+  | { type: 'earlyLosses' }
   | { type: 'queenAction'; label: string; patch: Partial<Board> }
   | { type: 'draft'; id: string; note: string }
   | { type: 'place'; placement: RecordedPlacement; room: Room }
@@ -205,6 +207,50 @@ function reduce(session: Session, action: Action): Session {
               : item,
           ),
         activeRoundId: last.id,
+      }
+    }
+    case 'earlyLosses': {
+      const round = earlyLossRound(session)
+      if (!round) return session
+      const lost = earlyLosses(round)
+      const opened = round.afterPlacement ?? session.board
+      const rooms = [...opened.rooms, ...lost.map(({ room }) => room)]
+      const ids = new Set(rooms.map(({ id }) => id))
+      const gone = new Set(lost.map(({ room }) => room.id))
+      return {
+        ...session,
+        history: session.history.map((item) =>
+          item !== round
+            ? item
+            : {
+                ...round,
+                afterPlacement: {
+                  ...opened,
+                  rooms,
+                  edges: [
+                    ...opened.edges,
+                    // Links of the rooms put back: from the round's start and its placements.
+                    ...[
+                      ...round.before.edges,
+                      ...round.placements.map(
+                        ({ anchor, cell }): [string, string] => [anchor, cell],
+                      ),
+                    ].filter(
+                      (edge) =>
+                        edge.some((id) => gone.has(id)) &&
+                        edge.every((id) => ids.has(id)),
+                    ),
+                  ],
+                },
+                availableCards: mergeObservedCards(
+                  round.availableCards,
+                  opened.cards,
+                ),
+                roomRemovals: round.roomRemovals.map((item) =>
+                  lost.includes(item) ? { ...item, kind: 'collapse' } : item,
+                ),
+              },
+        ),
       }
     }
     case 'observeCards':
@@ -474,6 +520,51 @@ export function reopenableRound(session: Session): Round | undefined {
           : round,
       undefined,
     )
+}
+
+/**
+ * Rooms deleted by hand after the last card was placed, still gone when the temple was marked open.
+ * The game cannot remove a room by hand, so they most likely collapsed and the player deleted them
+ * before marking the temple open.
+ */
+export function earlyLosses(round: Round): RoomRemoval[] {
+  const steps = round.steps ?? []
+  const end = steps.findIndex(({ action }) => action === 'mark')
+  const placing = end < 0 ? steps : steps.slice(0, end)
+  const last = placing.map(({ action }) => action).lastIndexOf('place')
+  if (last < 0) return []
+  const late = new Set(
+    placing
+      .slice(last + 1)
+      .filter(({ action }) => action === 'removeRoom')
+      .flatMap(({ diff }) => diff?.roomsRemoved?.map(({ id }) => id) ?? []),
+  )
+  const real = new Set([
+    ...round.before.rooms.map(({ id }) => id),
+    ...round.placements.map(({ cell }) => cell),
+  ])
+  const back = new Set(round.afterPlacement?.rooms.map(({ id }) => id))
+  return round.roomRemovals.filter(
+    ({ kind, room }, index) =>
+      kind === 'manual' &&
+      late.has(room.id) &&
+      real.has(room.id) &&
+      !back.has(room.id) &&
+      // The last removal of a cell counts, not a slip corrected earlier.
+      !round.roomRemovals
+        .slice(index + 1)
+        .some((other) => other.room.id === room.id),
+  )
+}
+
+/** The round whose early deletions can still be turned into losses: the active or the last one. */
+export function earlyLossRound(session: Session): Round | undefined {
+  const active = session.history.find(({ id }) => id === session.activeRoundId)
+  const round =
+    active && (active.placements.length || active.afterPlacement)
+      ? active
+      : reopenableRound(session)
+  return round && earlyLosses(round).length ? round : undefined
 }
 
 /**
