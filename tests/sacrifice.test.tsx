@@ -41,6 +41,13 @@ describe('Sacrifice Room card', () => {
     expect(branchEnds(loop)).toEqual(['4,5', '5,6'])
   })
 
+  it('finds the same ends when the Foyer is recorded as an entrance', () => {
+    const rooms = loop.rooms.map((item) =>
+      item.id === '8,4' ? { ...item, type: 'Entrance' } : item,
+    )
+    expect(branchEnds({ ...loop, rooms })).toEqual(['4,5', '5,6'])
+  })
+
   it('gives up a spare Path before a room and raises the altar', () => {
     const [best] = sacrificeChoices(loop)
     expect(best.cell).toBe('4,5')

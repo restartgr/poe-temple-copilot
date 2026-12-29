@@ -63,7 +63,7 @@ function outermost(board: Board): Set<string> {
   const foyer = foyerCell(board.size)
   const seen = new Map<string, number>(rooms.has(foyer) ? [[foyer, 0]] : [])
   for (const [id, steps] of seen) {
-    if (fixed.test(roomKind(rooms.get(id)!))) continue
+    if (id !== foyer && fixed.test(roomKind(rooms.get(id)!))) continue
     for (const next of around(id))
       if (rooms.has(next) && !seen.has(next) && linked(id, next))
         seen.set(next, steps + 1)

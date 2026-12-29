@@ -851,9 +851,7 @@ function App({
               }}
             >
               <option value="smithy-hydra">鑄造師 Hydra</option>
-              <option value="road-snake">
-                铁匠链（接阿茲里之廳，锁住鑄造師）
-              </option>
+              <option value="road-snake">铁匠链（下赛季从空盘搭）</option>
               <option value="monster-snake">蛇链（就地升鑄造師）</option>
               <option value="queen-rush">阿茲里短线</option>
               {packs
