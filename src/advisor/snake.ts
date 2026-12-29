@@ -1,5 +1,5 @@
 import { refreshRoute } from './refresh'
-import { forgeWeights, growthRound, settleBarracks } from './growth'
+import { forgeKinds, forgeWeights, growthRound, settleBarracks } from './growth'
 import { forgeReasons, forgeStatus, infuserForges } from './forge'
 import { accessWarnings, awayFromAccess, vaultNotes } from './vaults'
 import { ringPlan } from './ring'
@@ -1561,8 +1561,10 @@ export function snakeGrowthPlan(
         bonus && role === 'bait' && raises[index]
           ? `聖徽现在就用${raises[index]}`
           : bonus && role === 'bait'
-            ? `聖徽栏要空出 ${freeMedallionSlots} 格，不然新掉的捡不了。先用掉最难接链的这个，挂在旁边当诱饵`
-            : roleReason[role] +
+            ? `聖徽栏要空出 ${freeMedallionSlots} 格，不然新掉的捡不了。先用掉最难接链的这个，${forgeKinds.has(roomKind(card)) ? '先放在旁边' : '挂在旁边当诱饵'}`
+            : (role === 'bait' && forgeKinds.has(roomKind(card))
+                ? '不当诱饵，先放在旁边，等相邻的房把鑄造師升階'
+                : roleReason[role]) +
               turned([cell, anchor])
                 .map((note) => `；${note}`)
                 .join('') +

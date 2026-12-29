@@ -719,6 +719,21 @@ export function growthPlan(
   }
   const onRoute = (state: State, cell: number) =>
     wall(state, cell) || ground.next[cell].some(([c]) => wall(state, c))
+  /**
+   * A Smithy or Golem Works that can lengthen a chain is not spent beside it. The player asked for
+   * this (2026-12-29); the scores alone preferred a cell beside a Path, for power that may never come.
+   */
+  const extendsChain = (state: State, kind: string) => {
+    const left = Math.min(...state.chain)
+    const right = Math.max(...state.chain)
+    return state.kind.some((taken, cell) => {
+      if (taken) return false
+      const anchor = anchorOf(ground, state, kind, 0, cell)
+      if (anchor < 0 || (anchor === foyer && poorStarts.has(kind))) return false
+      const chain = chainOf(foyer, state.chain, cell, anchor)
+      return chain < left || chain > right
+    })
+  }
   const grow = (beam: State[]) => {
     const found = new Map<string, State>()
     for (const state of beam)
@@ -728,6 +743,8 @@ export function growthPlan(
         if (kind === 'sacrificial chamber' && state.kind.includes(kind))
           continue
         const exits = kind === 'path' ? exitMask(card) : 0
+        const chainOnly =
+          !!weights.forge && forgeKinds.has(kind) && extendsChain(state, kind)
         for (let cell = 0; cell < cells; cell++) {
           let anchor = anchorOf(ground, state, kind, exits, cell)
           const loop = anchor < 0 && kind !== 'path'
@@ -737,6 +754,7 @@ export function growthPlan(
           const chain =
             kind === 'path' ? 0 : chainOf(foyer, state.chain, cell, anchor)
           if (chain ? loop : onRoute(state, cell)) continue
+          if (chainOnly && !chain && !loop) continue
           const steps = [...state.steps, { card, cell, anchor }]
           const key = steps
             .map((s) => `${s.cell}${s.card}`)
