@@ -111,12 +111,9 @@ describe('session recovery', () => {
   })
 
   it('skips invalid and duplicate strategy packs individually', async () => {
-    const pack = { id: 'synthetic', version: 'test', rules: [] }
+    const pack = { id: 'synthetic', version: 'test' }
     await writeFile(join(dir, 'a.json'), '{bad')
-    await writeFile(
-      join(dir, 'b.json'),
-      JSON.stringify({ id: 'broken', version: 'test' }),
-    )
+    await writeFile(join(dir, 'b.json'), JSON.stringify({ id: 'broken' }))
     await writeFile(join(dir, 'c.json'), JSON.stringify(pack))
     await writeFile(
       join(dir, 'd.json'),

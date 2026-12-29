@@ -14,7 +14,6 @@ import { sessionReducer } from '../src/renderer/src/session'
 const pack: Playbook = {
   id: 'queen-rush',
   version: 'synthetic',
-  rules: [],
   candidateVersions: ['1.0', '0.5.5'],
   queen: {
     sourceVersion: '0.5.5',

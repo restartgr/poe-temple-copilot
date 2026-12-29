@@ -24,7 +24,6 @@ const hydraPack: Playbook = {
     source: 'synthetic',
     timestamp: '00:01',
   },
-  rules: [],
 }
 const room = (id: string, type: string, tier = 1): Room => ({
   id,

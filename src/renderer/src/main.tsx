@@ -8,13 +8,8 @@ import {
   type ReactNode,
 } from 'react'
 import { createRoot } from 'react-dom/client'
-import { advise } from '../../advisor'
 import { hydra } from '../../advisor/hydra'
-import {
-  snakePlan,
-  snakeWarnings,
-  type SnakeTemplatePlan,
-} from '../../advisor/snake'
+import { snakePlan, snakeWarnings, type SnakePlan } from '../../advisor/snake'
 import { queenEntrance, queenGate, queenRoute } from '../../advisor/queen'
 import {
   foyerCell,
@@ -189,7 +184,6 @@ function App({
     pack?.queen && canMarkRound
       ? queenRoute(board, pack, { canPlace, accessCells })
       : undefined
-  const recommendations = advise(board, packs, canPlace)
   // Rule-engine plan for the whole hand, for the farming strategies only.
   const planReady =
     canPlace &&
@@ -202,55 +196,28 @@ function App({
       ...board,
       cards: board.cards.filter((card) => !isSacrificeCard(card)),
     }
-    return pack?.snake
-      ? snakePlan(placeable, pack, active?.before)
-      : planHand(placeable, pack)
-  }, [planReady, board, pack, active?.before])
-  // The snake template plan already holds its fodder steps.
+    return pack?.snake ? snakePlan(placeable, pack) : planHand(placeable, pack)
+  }, [planReady, board, pack])
   const candidates = pack?.snake ? [] : hydra(board, packs, canPlace)
   const snakeReport =
-    handPlan && 'status' in handPlan
-      ? (handPlan as SnakeTemplatePlan)
-      : undefined
-  const road = snakeReport?.road
+    handPlan && 'status' in handPlan ? (handPlan as SnakePlan) : undefined
   const medallions = snakeReport?.medallions
   const phase =
     snakeReport &&
-    {
-      architect: '刷新建築師',
-      chains: '铺双链',
-      fodder: '补消耗房与合链',
-      expand: '维护与扩建',
-    }[snakeReport.stage]
-  const snakeNotes =
-    canPlace && pack?.snake
-      ? [...(snakeReport?.problems ?? []), ...snakeWarnings(board, pack)]
-      : []
+    { architect: '刷新建築師', chains: '铺双链' }[snakeReport.stage]
+  const snakeNotes = canPlace && pack?.snake ? snakeWarnings(board, pack) : []
   const guide = pack?.hydra ?? pack?.snake
   const activePlacements = [
-    ...recommendations.flatMap(({ placement }) =>
-      placement ? [placement] : [],
-    ),
     ...candidates,
     ...(queenPlan?.candidates ?? []),
     ...(handPlan?.steps.slice(0, 1) ?? []),
   ]
   const usableVersion = isSupportedVersion(board.version)
-  const validVersion =
-    usableVersion &&
-    (!!pack?.rules.some(
-      (rule) =>
-        rule.enabled &&
-        rule.evidence === 'verified' &&
-        isSupportedVersion(rule.version),
-    ) ||
-      !!(guide || pack?.queen))
+  const validVersion = usableVersion && !!(guide || pack?.queen)
   const canStart = !!normalizeVersion(board.version)
 
   // Advice shown right now, attached to each logged step so a wrong strategy call can be traced.
   const shownAdvice = [
-    ...(road ? [road.title] : []),
-    ...recommendations.map(({ text }) => text),
     ...(handPlan?.steps ?? []).map(
       (step, index) => `计划${index + 1}：${placementLabel(step)}`,
     ),
@@ -481,10 +448,6 @@ function App({
         },
       ],
       ...(typeChanged &&
-        board.refreshPaths && {
-          refreshPaths: board.refreshPaths.filter((id) => id !== value.id),
-        }),
-      ...(typeChanged &&
         board.queen && {
           queen: {
             ...board.queen,
@@ -518,8 +481,6 @@ function App({
         before: board,
         availableCards: board.cards,
         recommendations: [
-          ...(road ? [road.title] : []),
-          ...recommendations.map(({ text }) => text),
           ...[...candidates, ...(queenPlan?.candidates ?? [])].map(
             (placement) => `${placementLabel(placement)}（未实测候选）`,
           ),
@@ -676,22 +637,7 @@ function App({
 
   // The single next action, so the player can follow the tool without reading the panels.
   function nextStep(): Step {
-    const step: Step = {
-      ...roundStep(),
-      back: backStep(),
-      also: earlyLossStep(),
-    }
-    if (step.also) return step
-    if (!road) return step
-    const roadAction = road.blocked
-      ? { label: '查看冲突格', run: () => selectCell(road.cell) }
-      : {
-          label: road.cell + ' 已在游戏中消失',
-          run: () => removeAt(road.cell),
-        }
-    // The game has no way to remove a road by hand, so this never leads: the round's own step
-    // (place cards, start the temple, end the round) always shows, the road rides along.
-    return { ...step, also: { text: road.title, action: roadAction } }
+    return { ...roundStep(), back: backStep(), also: earlyLossStep() }
   }
 
   /** For rooms deleted before the temple was marked open, which the round does not count as lost. */
@@ -1040,7 +986,7 @@ function App({
               canMarkRound &&
               board.size === 9 &&
               pack &&
-              (pack.queen || pack.snake?.layout) && (
+              (pack.queen || pack.id === 'monster-snake') && (
                 <RewardPanel
                   key={board.strategy}
                   board={board}
@@ -1083,7 +1029,6 @@ function App({
                   />
                 ) : (
                   <AdvicePanel
-                    recommendations={recommendations}
                     candidates={candidates}
                     handPlan={handPlan}
                     medallions={medallions}
@@ -1098,20 +1043,11 @@ function App({
                     canPlace={canPlace}
                     guide={guide}
                     hasPuhuarte={hasMedallion(board, "Puhuarte's Medallion")}
-                    snakeStage={pack?.snake ? board.snakeStage : undefined}
-                    autoStage={snakeReport?.stage}
+                    snake={!!pack?.snake}
                     snakeWarnings={snakeNotes}
                     snakeStatus={snakeReport?.status}
                     notes={snakeReport?.notes}
                     infuserForges={snakeReport?.infuserForges}
-                    onSnakeStage={
-                      pack?.snake
-                        ? (value) => {
-                            setSelectedPlacement(undefined)
-                            patch({ snakeStage: value })
-                          }
-                        : undefined
-                    }
                     gameVersion={board.version}
                   />
                 )}

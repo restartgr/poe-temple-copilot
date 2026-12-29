@@ -16,15 +16,6 @@
         "Corruption Chamber",
         "Sacrificial Chamber"
       ]
-    ],
-    "fodder": {
-      "id": "road-snake-fodder",
-      "timestamp": "Step 2",
-      "priority": 20,
-      "min": 1,
-      "max": 8,
-      "explanation": "門廳左边一直补路徑和单格房，不和长链相连，替长链挡塌房（Fubgun 文档 Step 2）。"
-    }
-  },
-  "rules": []
+    ]
+  }
 }

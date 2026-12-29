@@ -8,7 +8,7 @@ import {
 } from '../shared/rooms'
 import { anchorFor } from './engine'
 import { growthRound, growthWeights, settleBarracks } from './growth'
-import { landingScores, reached, square } from './hole'
+import { emptyHoles, landingScores, reached, square } from './hole'
 import { adjacentOffsets, foyerCell, offsetCell } from './placements'
 
 export type WrapRole = 'reach' | 'wrap' | 'press' | 'fodder'
@@ -250,8 +250,6 @@ export function wrapRound(
   for (const { card, cell, bonus } of spare.steps)
     put(card, cell, 'fodder', bonus)
 
-  const scores = landingScores(board, true)
-  const low = Math.min(...scores.values())
   return {
     steps,
     board,
@@ -259,6 +257,6 @@ export function wrapRound(
     held: spare.held.filter(({ card }) => extras.includes(card)),
     blockers,
     met: !!architect && reached(board).has(architect),
-    landing: [...scores].filter(([, n]) => n === low).map(([id]) => id),
+    landing: emptyHoles(board),
   }
 }

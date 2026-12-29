@@ -823,6 +823,28 @@ function greedy(board: Board, pack: Playbook | undefined, first: Move) {
   return { steps, end: current }
 }
 
+/** A step of a plan drawn up as a whole, not scored card by card. */
+export const planStep = (
+  at: { card: string; cell: string; anchor: string },
+  reason: string,
+  ruleId: string,
+  source: string,
+  timestamp = '15:10',
+): Move => ({
+  ...at,
+  reason,
+  ruleId,
+  tier: 1,
+  score: 0,
+  gain: 0,
+  changes: [],
+  possible: [],
+  stage: 'plan',
+  evidence: 'candidate',
+  source,
+  timestamp,
+})
+
 /**
  * The approach of ex3ma1/atziri-temple-assistant, reimplemented: try each card's best move
  * first, place the rest greedily, and keep the plan that leaves the most valuable temple.

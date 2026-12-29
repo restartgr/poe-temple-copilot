@@ -16,8 +16,6 @@ export type Board = {
   version: string
   strategy: string
   size: number
-  refreshPaths?: string[]
-  snakeStage?: SnakeStage
   queen?: QueenProgress
   reservedCells?: string[]
   /** Medallion counts keyed by PoE2DB English name, e.g. "Puhuarte's Medallion". */
@@ -27,7 +25,6 @@ export type Board = {
   /** Per Uromoti instance, room kind or empty if not identified. */
   uromotiRooms?: string[]
 }
-export type SnakeStage = 'architect' | 'chains' | 'fodder' | 'expand'
 export type QueenProgress = {
   goal: 'architect' | 'atziri'
   foyerLinked?: boolean
@@ -134,28 +131,6 @@ export const initial: Session = {
   activeRoundId: null,
 }
 
-// Relative coordinates use "row,column" offsets from an actual board room.
-export type PatternRoom = Partial<Omit<Room, 'id'>> & { id: string }
-export type MatchPattern = {
-  mode: 'pattern'
-  anchor: Omit<PatternRoom, 'id'> & { type: string }
-  rooms?: PatternRoom[]
-  edges?: Edge[]
-  cards?: string[]
-  badges?: string
-  size?: number
-}
-export type Rule = {
-  id: string
-  enabled: boolean
-  version: string
-  source: string
-  timestamp: string
-  evidence: 'verified' | 'candidate'
-  match: Snapshot | MatchPattern
-  advice: string
-  placement?: { card: string; offset: string }
-}
 export type Playbook = {
   id: string
   version: string
@@ -168,10 +143,6 @@ export type Playbook = {
     timestamp: string
     /** Room kinds of each chain the guide builds; the round plan weights them. */
     chains: string[][]
-    /** Tier-1 dead-end rooms on both sides of a Path, kept to absorb destabilisation. */
-    fodder: SnakeCandidateRule & { min: number; max: number }
-    /** The finished board the guide builds toward, cell by cell, with its links. */
-    layout?: SnakeLayout
   }
   queen?: {
     sourceVersion: string
@@ -184,29 +155,4 @@ export type Playbook = {
     source: string
     timestamp: string
   }
-  rules: Rule[]
-}
-
-export type SnakeLayout = {
-  /** Cell the Architect must stand on before the chains are laid. */
-  architect: string
-  /** The Architect side waits until the Foyer side reaches this cell: one chain at a time. */
-  innerAfter?: string
-  /** The cell that joins the two sides; each side only lays the cells on its own side of it. */
-  merge?: string
-  /** Paths from the Foyer that carry the fodder, in laying order; each touches an earlier one. */
-  spine: string[]
-  /** Dead-end cells beside the spine for fodder rooms. */
-  fodder: string[]
-  /** Room type of every chain cell. */
-  rooms: Record<string, string>
-  /** Links of the finished board; any other pair of neighbours must stay unlinked. */
-  links: Edge[]
-}
-
-type SnakeCandidateRule = {
-  id: string
-  timestamp: string
-  priority: number
-  explanation: string
 }

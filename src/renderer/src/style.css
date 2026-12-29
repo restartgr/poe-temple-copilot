@@ -408,6 +408,9 @@ button.primary {
   font-size: 15px;
   padding: 10px 18px;
 }
+button.primary:hover:not(:disabled) {
+  background: #f0cb80;
+}
 details {
   margin-top: 12px;
 }

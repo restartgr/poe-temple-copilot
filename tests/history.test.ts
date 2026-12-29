@@ -243,36 +243,6 @@ describe('fixed game version', () => {
   })
 })
 
-it('retains temporary paths across reload and clears the tag on removal', () => {
-  const b = { ...initial.board, cards: ['Path'] }
-  let session = sessionReducer(
-    { ...initial, board: b },
-    { type: 'start', round: { ...round, before: b } },
-  )
-  session = sessionReducer(session, {
-    type: 'place',
-    room: { id: '8,4', tier: 1, type: 'Path', locked: false },
-    placement: {
-      cell: '8,4',
-      anchor: 'foyer',
-      card: 'Path',
-      ruleId: 'snake-refresh',
-      evidence: 'candidate',
-      stage: 'plan',
-      source: 'synthetic',
-      timestamp: 'P.08',
-    },
-  })
-  session = parseSession(session)
-  expect(session.board.refreshPaths).toEqual(['8,4'])
-  session = sessionReducer(session, {
-    type: 'removeRoom',
-    id: '8,4',
-    kind: 'manual',
-  })
-  expect(session.board.refreshPaths).toEqual([])
-})
-
 it('spends only the confirmed room medallion, leaving hand cards unchanged', () => {
   const b = {
     ...initial.board,
@@ -302,7 +272,6 @@ it('spends only the confirmed room medallion, leaving hand cards unchanged', () 
   expect(placed.board.cards).toEqual(b.cards)
   expect(placed.board.uromotiRooms).toEqual(['smithy'])
   expect(placed.board.medallions).toEqual({ "Uromoti's Medallion": 1 })
-  expect(parseSession(placed).board.refreshPaths).toEqual(['8,5'])
 })
 
 it('takes back a loss recorded by mistake', () => {
@@ -617,4 +586,14 @@ describe('rooms deleted before the temple was marked open', () => {
     )
     expect(fixed(ended).activeRoundId).toBeNull()
   })
+})
+
+it('opens saves that still hold the fields of the removed snake template', () => {
+  const read = parseSession({
+    ...initial,
+    board: { ...board, snakeStage: 'outer', refreshPaths: ['10,10'] },
+  })
+  expect(read.board.rooms).toEqual(board.rooms)
+  expect(read.board).not.toHaveProperty('snakeStage')
+  expect(read.board).not.toHaveProperty('refreshPaths')
 })

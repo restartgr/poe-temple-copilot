@@ -248,7 +248,7 @@ describe('road snake', () => {
 
   it('is only used when chosen', () => {
     const board = start(ringTarget, [open, 'Garrison'])
-    const other = packs.find(({ id }) => id === 'monster-snake')
+    const other = packs.find(({ id }) => id === 'monster-snake')!
     expect(snakePlan(board, pack).steps[0].source).toBe(pack.snake!.source)
     expect(
       snakePlan({ ...board, strategy: 'monster-snake' }, other).steps[0]

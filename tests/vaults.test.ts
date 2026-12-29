@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { quipolatlTarget } from '../src/advisor/engine'
-import { snakeGrowthPlan, snakePlan, snakeWarnings } from '../src/advisor/snake'
+import { smithySnake, snakePlan, snakeWarnings } from '../src/advisor/snake'
 import { vaultNotes } from '../src/advisor/vaults'
 import { loadPlaybooks } from '../src/main/storage'
 import { initial, type Board } from '../src/shared/model'
@@ -37,7 +37,7 @@ it('counts only a neighbour that is linked to the Foyer', () => {
 it('keeps the snake off a Royal Access Chamber and warns once it is linked', async () => {
   const pack = (await loadPlaybooks('strategies')).packs.find(
     ({ id }) => id === 'monster-snake',
-  )
+  )!
   const rooms = {
     '7,7': 'Royal Access Chamber',
     '1,5': 'Architect',
@@ -96,7 +96,7 @@ it("keeps Quipolatl's Medallion off a side branch", () => {
 it('keeps one tier medallion for the next Smithy and says when a card raises one', async () => {
   const pack = (await loadPlaybooks('strategies')).packs.find(
     ({ id }) => id === 'monster-snake',
-  )
+  )!
   const made = board({
     '1,5': 'Architect',
     '8,3': 'Garrison',
@@ -108,7 +108,7 @@ it('keeps one tier medallion for the next Smithy and says when a card raises one
   )
   const quip = "Quipolatl's Medallion"
   const plan = (held: number, added: string[] = []) =>
-    snakeGrowthPlan(
+    smithySnake(
       {
         ...made,
         rooms,
@@ -133,7 +133,7 @@ it('keeps one tier medallion for the next Smithy and says when a card raises one
 it('puts a Smithy on the end of a chain, not beside the road as bait', async () => {
   const pack = (await loadPlaybooks('strategies')).packs.find(
     ({ id }) => id === 'monster-snake',
-  )
+  )!
   // The left side of a real board, whose right chain could take the Smithy at 8,6.
   const rooms = {
     '1,5': 'Architect',
