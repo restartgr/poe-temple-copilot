@@ -305,9 +305,6 @@ function reduce(session: Session, action: Action): Session {
               board,
               extras.filter((_, i) => i !== index),
             )),
-          ...((bonus || placement.ruleId === 'snake-refresh') && {
-            refreshPaths: [...(board.refreshPaths ?? []), room.id],
-          }),
           rooms: ['monster-snake', 'road-snake'].includes(board.strategy)
             ? settleBarracks({ ...board, rooms: [...board.rooms, room] })
             : [...board.rooms, room],
@@ -347,11 +344,6 @@ function reduce(session: Session, action: Action): Session {
         ...session,
         board: {
           ...session.board,
-          ...(session.board.refreshPaths && {
-            refreshPaths: session.board.refreshPaths.filter(
-              (id) => id !== action.id,
-            ),
-          }),
           rooms: action.becamePath
             ? session.board.rooms.map((item) =>
                 item.id === action.id

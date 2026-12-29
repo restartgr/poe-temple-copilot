@@ -17,11 +17,7 @@ import {
 } from '../src/advisor/engine'
 import { placementIsAvailable } from '../src/advisor/placements'
 import { spendMedallion } from '../src/advisor/medallions'
-import {
-  snakePlan,
-  snakeWarnings,
-  type SnakeTemplatePlan,
-} from '../src/advisor/snake'
+import { snakePlan, snakeWarnings, type SnakePlan } from '../src/advisor/snake'
 import { loadPlaybooks } from '../src/main/storage'
 import { sessionReducer } from '../src/renderer/src/session'
 import { initial, type Board, type Room } from '../src/shared/model'
@@ -348,7 +344,7 @@ it('says what to do with every held medallion', async () => {
     "Quipolatl's Medallion": 1,
     "Estazunti's Medallion": 1,
   })
-  const { steps, medallions = [] } = snakePlan(board, pack) as SnakeTemplatePlan
+  const { steps, medallions = [] } = snakePlan(board, pack) as SnakePlan
   expect(steps).toEqual([])
   expect(medallions.map(({ name }) => name).sort()).toEqual([
     "Estazunti's Medallion",
@@ -376,7 +372,7 @@ it('rerolls only the cards left after the steps', async () => {
       snakePlan(
         { ...trayBoard([], { "Puhuarte's Medallion": 1 }), cards },
         pack,
-      ) as SnakeTemplatePlan
+      ) as SnakePlan
     ).medallions!
   expect(notes([])[0].use).toBeUndefined()
   expect(notes(['Unknown room', 'Unknown room'])[0].use).toEqual({})
@@ -422,7 +418,7 @@ it.each([
       '0,2 > 0,3',
     ].map((at) => `${at} Golem Works`),
   ],
-  ['strategies/monster-snake.json', []],
+  ['strategies/research/snoobae85-layout.json', []],
 ])('lays the finished board in %s from the Foyer', async (file, stops) => {
   const { layout } = JSON.parse(await readFile(file, 'utf8')).snake
   const from = (id: string): string[] =>
@@ -536,7 +532,7 @@ it('throws an idle medallion away before it spends a room on a full tray', async
   )!
   const rooms = ['smithy', 'golem works', 'smithy', 'smithy']
   const board = trayBoard(rooms, { "Hayoxi's Medallion": 1 })
-  const { steps, medallions = [] } = snakePlan(board, pack) as SnakeTemplatePlan
+  const { steps, medallions = [] } = snakePlan(board, pack) as SnakePlan
   expect(steps).toEqual([])
   const thrown = medallions.filter(({ discard }) => discard)
   expect(thrown.map(({ name }) => name)).toEqual(["Hayoxi's Medallion"])

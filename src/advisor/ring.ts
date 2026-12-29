@@ -6,7 +6,7 @@ import {
   roomKind,
   withoutCard,
 } from '../shared/rooms'
-import { anchorFor } from './engine'
+import { anchorFor, planStep } from './engine'
 import {
   growthRound,
   forgeKinds,
@@ -17,7 +17,7 @@ import {
 import { forgeReasons, forgeStatus, infuserForges } from './forge'
 import { medallionNotes } from './medallions'
 import { adjacentOffsets, offsetCell } from './placements'
-import type { SnakeTemplatePlan } from './snake'
+import type { SnakePlan } from './snake'
 import { wrapRound, type WrapRole } from './wrap'
 
 /**
@@ -133,31 +133,22 @@ const planOf = (
   steps: readonly Placed[],
   after: Board,
   round: GrowthRound,
-  rest: Pick<SnakeTemplatePlan, 'stage' | 'status' | 'roads'>,
-): SnakeTemplatePlan => {
+  rest: Pick<SnakePlan, 'stage' | 'status' | 'roads'>,
+): SnakePlan => {
   const raises = forgeReasons(board, steps)
   return {
-    steps: steps.map(({ card, cell, anchor, role, bonus }, index) => ({
-      card,
-      cell,
-      anchor,
-      reason: reasons[role] + raises[index],
-      ruleId: bonus ? 'snake-refresh-medallion' : 'snake-growth',
-      tier: 1,
-      score: 0,
-      gain: 0,
-      changes: [],
-      possible: [],
-      stage: 'plan',
-      evidence: 'candidate',
-      source: pack.snake!.source,
-      timestamp: pack.snake!.timestamp,
-    })),
+    steps: steps.map(({ role, bonus, ...at }, index) =>
+      planStep(
+        at,
+        reasons[role] + raises[index],
+        bonus ? 'snake-refresh-medallion' : 'snake-growth',
+        pack.snake!.source,
+        pack.snake!.timestamp,
+      ),
+    ),
     kept: round.kept,
     reasons: round.reasons,
     gain: 0,
-    fodder: steps.filter(({ role }) => role === 'fodder').length,
-    problems: [],
     medallions: medallionNotes(board, after, round, pack),
     ...rest,
     notes: [...forgeStatus(after), ...roleNotes(board)],
@@ -170,7 +161,7 @@ function openingPlan(
   board: Board,
   pack: Playbook,
   architect: string,
-): SnakeTemplatePlan {
+): SnakePlan {
   const ring = [...ringRoad, ...herding]
   const opening = wrapRound(
     board,
@@ -227,7 +218,7 @@ function openingPlan(
   )
 }
 
-export function ringPlan(board: Board, pack: Playbook): SnakeTemplatePlan {
+export function ringPlan(board: Board, pack: Playbook): SnakePlan {
   let now = board
   let hand = [...board.cards]
   let extras = (board.uromotiRooms ?? []).filter(Boolean)

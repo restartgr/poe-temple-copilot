@@ -1,13 +1,8 @@
-import type { Recommendation } from '../../../advisor'
 import type { Candidate } from '../../../advisor/placements'
 import { beneficial, ruleSources, type HandPlan } from '../../../advisor/engine'
 import { medallionLabel, type MedallionNote } from '../../../advisor/medallions'
 import { displayName } from '../../../shared/rooms'
-import type {
-  Playbook,
-  RecordedPlacement,
-  SnakeStage,
-} from '../../../shared/model'
+import type { Playbook, RecordedPlacement } from '../../../shared/model'
 import { isGuideSourceUrl, isGuideVideoUrl } from '../../../shared/links'
 import { smithyValue } from '../../../shared/prices'
 import { usePrices } from '../prices'
@@ -18,7 +13,6 @@ function label({ card, cell, anchor }: RecordedPlacement) {
 }
 
 export function AdvicePanel({
-  recommendations,
   candidates,
   handPlan,
   quipolatl,
@@ -28,15 +22,12 @@ export function AdvicePanel({
   guide,
   gameVersion,
   hasPuhuarte,
-  snakeStage: manualStage,
-  autoStage,
+  snake,
   snakeWarnings = [],
   snakeStatus = [],
   notes = [],
   infuserForges = 0,
-  onSnakeStage,
 }: {
-  recommendations: Recommendation[]
   candidates: Candidate[]
   handPlan?: HandPlan
   quipolatl?: { id: string; gain: number }
@@ -46,17 +37,14 @@ export function AdvicePanel({
   guide?: Playbook['hydra'] | Playbook['snake']
   gameVersion: string
   hasPuhuarte: boolean
-  autoStage?: SnakeStage
-  snakeStage?: SnakeStage
+  snake: boolean
   snakeWarnings?: string[]
   snakeStatus?: string[]
   /** Shown under the plan: Smithy tiers and what each room is for. */
   notes?: string[]
   /** Smithies that give an Infuser after this round, for their market value. */
   infuserForges?: number
-  onSnakeStage?: (stage: SnakeStage | undefined) => void
 }) {
-  const snakeStage = manualStage ?? autoStage
   const [prices, , now] = usePrices()
   return (
     <>
@@ -76,7 +64,7 @@ export function AdvicePanel({
                 </li>
               ))}
             </ol>
-          ) : onSnakeStage ? (
+          ) : snake ? (
             <p>{snakeStatus[0] ?? '暂未找到模板落点。'}</p>
           ) : (
             <p>
@@ -101,7 +89,7 @@ export function AdvicePanel({
           )}
           {!!handPlan.kept.length && (
             <>
-              <h4>{onSnakeStage ? '当前计划未用的牌' : '本轮可以不摆的牌'}</h4>
+              <h4>{snake ? '当前计划未用的牌' : '本轮可以不摆的牌'}</h4>
               <ul aria-label="没用上的牌">
                 {handPlan.kept.map((card, index) => {
                   const reason = handPlan.reasons?.[index]
@@ -161,28 +149,9 @@ export function AdvicePanel({
           ；摆放与连接规则来自 0.5.5 的 PoE2
           Wiki（含路徑开口朝向；没选形状的路徑按四面都通算），電力按發電機階級的范围沿路徑计算并加階，聖徽加成未计入。以游戏内高亮为准。
         </p>
-        <h2>建议</h2>
-        {!canPlace ? (
-          <p>本轮摆放已结束或版本待校正。</p>
-        ) : recommendations.length ? (
-          recommendations.map(({ text, placement }) => (
-            <div
-              key={JSON.stringify([text, placement?.anchor, placement?.cell])}
-            >
-              <p>{text}</p>
-              {placement && (
-                <button onClick={() => onPick(placement)}>
-                  {label(placement)}
-                </button>
-              )}
-            </div>
-          ))
-        ) : (
-          <p className="warn">当前没有经过验证的匹配规则。请手动搭建。</p>
-        )}
         {guide && (
           <>
-            <h2>{onSnakeStage ? '蛇链' : 'Hydra'} 攻略候选（未实测）</h2>
+            <h2>{snake ? '蛇链' : 'Hydra'} 攻略候选（未实测）</h2>
             <p>
               基于 {guide.sourceVersion}，0.5 起通用
               {'chain' in guide &&
@@ -199,58 +168,8 @@ export function AdvicePanel({
                 guide.source
               )}
             </p>
-            {onSnakeStage && canPlace && (
+            {snake && canPlace && (
               <>
-                <label>
-                  蛇链阶段
-                  <select
-                    value={manualStage ?? ''}
-                    onChange={(event) =>
-                      onSnakeStage(
-                        (event.target.value || undefined) as
-                          SnakeStage | undefined,
-                      )
-                    }
-                  >
-                    <option value="">
-                      自动跟随盘面
-                      {autoStage &&
-                        ' · ' +
-                          {
-                            architect: '定位建築師',
-                            chains: '铺双链',
-                            fodder: '准备合链',
-                            expand: '维护与扩建',
-                          }[autoStage]}
-                    </option>
-                    <option value="architect">1. 洗建築師位置</option>
-                    <option value="chains">2. 分开铺两条链</option>
-                    <option value="fodder">3. 挂消耗房，然后合链</option>
-                    <option value="expand">4. 扩建与补消耗房</option>
-                  </select>
-                </label>
-                {snakeStage === 'architect' && (
-                  <p>
-                    先标出建築師之室，按下方模板坐标核对位置。到位后停手，保留链尾。
-                  </p>
-                )}
-                {snakeStage === 'chains' && (
-                  <p>
-                    从門廳左右两侧各铺一条房间链，贴墙往上接，多出的房挂在中路下半段两侧挡刀。按本轮计划一张一张摆，每间新房只和一间相连，确认游戏内连线后再点下一步。
-                  </p>
-                )}
-                {snakeStage === 'fodder' && (
-                  <p>
-                    从入口拉一条独立的直路徑，按本轮计划在两侧挂 1
-                    階单格消耗房。挂满并确认没有闭环后，下一轮再放合链的那张牌。
-                  </p>
-                )}
-                {snakeStage === 'expand' && (
-                  <p>
-                    往预留的转角空地延伸主链。选中消耗区的路徑，把被删掉的消耗房补回去。放错的房间可以用獻祭之室拆掉（不要拆连着两段的那格），或者把放错的腐化之室、鍊金實驗室、奇術師升到
-                    3 階后进场领奖励，让它变成路徑，等下一轮被删。
-                  </p>
-                )}
                 {snakeStatus.map((line) => (
                   <p key={line}>{line}</p>
                 ))}

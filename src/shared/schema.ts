@@ -25,7 +25,6 @@ const readableVersion = z.union([
   z.literal(schemaVersion),
 ])
 const coordinate = z.string().regex(/^(0|[1-9]\d*),(0|[1-9]\d*)$/)
-const offset = z.string().regex(/^(0|-?[1-9]\d*),(0|-?[1-9]\d*)$/)
 const gridSize = z.number().int().min(5).max(11)
 // Older builds accepted fractional tiers. Preserve recorded values when reading their data.
 const room = z.object({
@@ -61,7 +60,6 @@ const board = snapshot
     badges: z.string().default(''),
     version: z.string().default(''),
     strategy: text.default(initial.board.strategy),
-    refreshPaths: z.array(coordinate).optional(),
     reservedCells: z.array(coordinate).optional(),
     tierFour: z.boolean().optional(),
     uromotiRooms: z
@@ -77,18 +75,6 @@ const board = snapshot
             '未知的聖徽',
           ),
         z.number().int().min(0).max(99),
-      )
-      .optional(),
-    snakeStage: z
-      .preprocess(
-        // Saves before the deck-based snake used outer / inner / maintenance.
-        (value) =>
-          value === 'outer' || value === 'inner'
-            ? 'chains'
-            : value === 'maintenance'
-              ? 'expand'
-              : value,
-        z.enum(['architect', 'chains', 'fodder', 'expand']),
       )
       .optional(),
     queen: z
@@ -303,140 +289,39 @@ export function parseHistory(value: unknown): Round[] {
     .parse(value).rounds
 }
 
-const roomCondition = z.object({
-  type: text.optional(),
-  tier: room.shape.tier.int().optional(),
-  locked: z.boolean().optional(),
-})
-const pattern = z
-  .strictObject({
-    mode: z.literal('pattern'),
-    anchor: roomCondition.extend({ type: text }).strict(),
-    rooms: z.array(roomCondition.extend({ id: offset }).strict()).optional(),
-    edges: z.array(z.tuple([offset, offset])).optional(),
-    cards: z.array(text).optional(),
-    badges: z.string().optional(),
-    size: gridSize.optional(),
-  })
-  .refine((value) => {
-    const ids = new Set(['0,0', ...(value.rooms ?? []).map(({ id }) => id)])
-    return (
-      ids.size === 1 + (value.rooms?.length ?? 0) &&
-      (value.edges ?? []).every(
-        ([a, b]) => ids.has(a) && ids.has(b) && adjacent(a, b),
-      )
-    )
-  }, '模式连接必须引用已定义的相邻节点')
-
 const version = text.refine(
   (value) => !!normalizeVersion(value),
   '无效的游戏版本',
 )
-const snakeRule = z.object({
+const strategy = z.object({
   id: text,
-  timestamp: text,
-  priority: z.number().int(),
-  explanation: text,
+  version: text,
+  supportedVersions: z.array(version).optional(),
+  candidateVersions: z.array(version).optional(),
+  queen: z
+    .object({
+      sourceVersion: version,
+      source: text,
+      chapters: z.object({ architect: text, access: text, atziri: text }),
+    })
+    .optional(),
+  snake: z
+    .object({
+      sourceVersion: version,
+      source: text,
+      timestamp: text,
+      chains: z.array(z.array(text).min(2)).min(1),
+    })
+    .optional(),
+  hydra: z
+    .object({
+      sourceVersion: version,
+      chain: z.array(text).min(2),
+      source: text,
+      timestamp: text,
+    })
+    .optional(),
 })
-
-const strategy = z
-  .object({
-    id: text,
-    version: text,
-    supportedVersions: z.array(version).optional(),
-    candidateVersions: z.array(version).optional(),
-    queen: z
-      .object({
-        sourceVersion: version,
-        source: text,
-        chapters: z.object({ architect: text, access: text, atziri: text }),
-      })
-      .optional(),
-    snake: z
-      .object({
-        sourceVersion: version,
-        source: text,
-        timestamp: text,
-        chains: z.array(z.array(text).min(2)).min(1),
-        fodder: snakeRule
-          .extend({
-            min: z.number().int().min(1),
-            max: z.number().int().min(1),
-          })
-          .refine(({ min, max }) => min <= max, '消耗房下限不能大于上限'),
-        layout: z
-          .object({
-            architect: coordinate,
-            innerAfter: coordinate.optional(),
-            merge: coordinate.optional(),
-            spine: z.array(coordinate).min(1),
-            fodder: z.array(coordinate),
-            rooms: z.record(coordinate, text),
-            links: z.array(z.tuple([coordinate, coordinate])),
-          })
-          .refine(({ architect, spine, fodder, rooms }) => {
-            const cells = [
-              architect,
-              ...spine,
-              ...fodder,
-              ...Object.keys(rooms),
-            ]
-            return new Set(cells).size === cells.length
-          }, '目标布局的格子不能重复')
-          .refine(({ architect, spine, rooms, links }) => {
-            const known = new Set([architect, ...spine, ...Object.keys(rooms)])
-            return links.every(
-              ([a, b]) => known.has(a) && known.has(b) && adjacent(a, b),
-            )
-          }, '目标布局的连线必须连接两个相邻的已定义格子')
-          .refine(
-            ({ innerAfter, merge, rooms }) =>
-              (!innerAfter || innerAfter in rooms) &&
-              (!merge || merge in rooms),
-            '内链起步格和合链格必须是布局里的房间',
-          )
-          .optional(),
-      })
-      .optional(),
-    hydra: z
-      .object({
-        sourceVersion: version,
-        chain: z.array(text).min(2),
-        source: text,
-        timestamp: text,
-      })
-      .optional(),
-    rules: z.array(
-      z
-        .object({
-          id: text,
-          enabled: z.boolean(),
-          version,
-          source: z.string(),
-          timestamp: z.string(),
-          evidence: z.enum(['verified', 'candidate']),
-          match: z.union([pattern, snapshot.strict().refine(validGraph)]),
-          advice: text,
-          placement: z
-            .object({
-              card: text,
-              offset: offset.refine(
-                (value) => adjacent('0,0', value),
-                '摆放目标必须与锚点相邻',
-              ),
-            })
-            .optional(),
-        })
-        .refine(
-          (rule) => !rule.placement || 'mode' in rule.match,
-          '摆放动作需要锚点模式',
-        ),
-    ),
-  })
-  .refine(
-    ({ rules }) => new Set(rules.map(({ id }) => id)).size === rules.length,
-    '重复的规则 ID',
-  )
 
 export function parsePlaybook(value: unknown): Playbook {
   return strategy.parse(value)

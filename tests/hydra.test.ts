@@ -12,7 +12,6 @@ const pack: Playbook = {
     source: 'synthetic',
     timestamp: '00:01',
   },
-  rules: [],
 }
 const board: Board = {
   ...initial.board,

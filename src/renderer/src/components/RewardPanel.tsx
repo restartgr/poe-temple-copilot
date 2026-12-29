@@ -1,10 +1,6 @@
 import { useRef, useState } from 'react'
 import { useUnsaved } from '../unsaved'
-import {
-  parseRewardCells,
-  rankRewards,
-  shouldSkipReward,
-} from '../../../advisor/reward'
+import { parseRewardCells, shouldSkipReward } from '../../../advisor/reward'
 import { queenRoute } from '../../../advisor/queen'
 import type { Board, Playbook } from '../../../shared/model'
 import { roomKind } from '../../../shared/rooms'
@@ -40,16 +36,14 @@ export function RewardPanel({ board, pack, save }: Props) {
     setTyped('')
   }
   const valid = cells.filter((id) => !board.rooms.some((r) => r.id === id))
-  const options = pack.snake?.layout
-    ? rankRewards(board, pack.snake.layout, valid)
-    : valid.map((id) => ({
-        id,
-        warning: board.reservedCells?.includes(id)
-          ? '保留格'
-          : id.endsWith(',4')
-            ? '女王中路'
-            : '',
-      }))
+  const options = valid.map((id) => ({
+    id,
+    warning: board.reservedCells?.includes(id)
+      ? '保留格'
+      : pack.queen && id.endsWith(',4')
+        ? '女王中路'
+        : '',
+  }))
   const plan =
     pack.queen && name === royal
       ? queenRoute({ ...board, cards: [royal] }, pack, {

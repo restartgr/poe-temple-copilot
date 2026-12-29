@@ -28,7 +28,6 @@ describe('shipped strategy packs', () => {
       const names = [
         ...(pack.hydra?.chain ?? []),
         ...(pack.snake?.chains.flat() ?? []),
-        ...Object.values(pack.snake?.layout?.rooms ?? {}),
       ]
       for (const name of names) expect(catalogRoom(name), name).toBeDefined()
     }

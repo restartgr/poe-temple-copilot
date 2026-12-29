@@ -43,9 +43,8 @@ it('does not claim low value when the snake planner has stopped', () => {
       canPlace
       gameVersion="1.0"
       hasPuhuarte
-      recommendations={[]}
       candidates={[]}
-      onSnakeStage={noop}
+      snake
       onPick={noop}
       snakeStatus={['已接通']}
       handPlan={{ steps: [], kept: ['Commander'], gain: 0 }}
