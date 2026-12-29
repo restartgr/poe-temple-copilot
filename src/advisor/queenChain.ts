@@ -137,6 +137,13 @@ function lockedWorth(board: Board, net: Net, gone?: string): number {
   }, 0)
 }
 
+/** The worth after one loop cell fell, on average; without a loop, as it stands. */
+const expectedWorth = (board: Board, net: Net, loop: readonly string[]) =>
+  loop.length
+    ? loop.reduce((sum, gone) => sum + lockedWorth(board, net, gone), 0) /
+      loop.length
+    : lockedWorth(board, net)
+
 type Extra = { card: string; cell: string; bonus: boolean }
 
 /**
@@ -152,7 +159,7 @@ function bestSwap(
   const taken = new Set(board.rooms.map(({ id }) => id))
   if (!foyerHops(board).has(queenCell)) return undefined
   const net = netOf(board)
-  const base = lockedWorth(board, net)
+  const base = expectedWorth(board, net, hold(net).loop)
   const corners: string[] = []
   for (let row = 0; row < 9; row++)
     for (let column = 0; column < 9; column++) {
@@ -191,10 +198,7 @@ function bestSwap(
       for (const other of links) wider.set(other, [...net.get(other)!, cell])
       const { loop } = hold(wider)
       if (loop.length < 2 || !loop.includes(cell)) continue
-      const gain =
-        loop.reduce((sum, gone) => sum + lockedWorth(next, wider, gone), 0) /
-          loop.length -
-        base
+      const gain = expectedWorth(next, wider, loop) - base
       if (gain > (best?.gain ?? swapGain)) best = { card, cell, bonus, gain }
     }
   }
