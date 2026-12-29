@@ -129,3 +129,37 @@ it('keeps one tier medallion for the next Smithy and says when a card raises one
   expect(step.card).toBe('golem works')
   expect(step.reason).toContain('8,1 鑄造師升到 3 階')
 })
+
+it('puts a Smithy on the end of a chain, not beside the road as bait', async () => {
+  const pack = (await loadPlaybooks('strategies')).packs.find(
+    ({ id }) => id === 'monster-snake',
+  )
+  // The left side of a real board, whose right chain could take the Smithy at 8,6.
+  const rooms = {
+    '1,5': 'Architect',
+    '4,4': path,
+    '5,4': 'Path ↗↘↙',
+    '6,4': path,
+    '7,4': path,
+    '7,3': 'Alchemy Lab',
+    '7,5': 'Flesh Surgeon',
+    '6,3': 'Spymaster',
+    '8,3': 'Garrison',
+    '8,2': 'Armoury',
+    '8,1': 'Alchemy Lab',
+    '8,0': 'Armoury',
+    '7,0': 'Smithy',
+    '7,1': 'Golem Works',
+    '6,0': 'Armoury',
+    '6,1': 'Garrison',
+    '6,2': 'Commander',
+    '8,5': 'Armoury',
+  }
+  const { steps } = snakePlan(
+    { ...board(rooms), cards: [path, 'Smithy'] },
+    pack,
+  )
+  const smithy = steps.find(({ card }) => card === 'Smithy')!
+  expect(smithy.cell).toBe('8,6')
+  expect(smithy.reason).not.toContain('诱饵')
+})
